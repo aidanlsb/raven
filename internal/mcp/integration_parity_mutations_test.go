@@ -291,10 +291,11 @@ type: page
 
 		mcpResult := server.callTool("update", map[string]interface{}{
 			"stdin":     true,
+			"trait":     "priority",
 			"trait_ids": []interface{}{"tasks/task1.md:trait:1"},
 			"value":     "high",
 		})
-		cliResult := vCLI.RunCLIWithStdin("tasks/task1.md:trait:1\n", "update", "--stdin", "high")
+		cliResult := vCLI.RunCLIWithStdin("tasks/task1.md:trait:1\n", "update", "--stdin", "priority", "high")
 
 		assertEnvelopeParity(t, mcpResult, cliResult, []string{"preview", "action", "items", "skipped", "total"})
 		vMCP.AssertFileContains("tasks/task1.md", "@priority(low) Second task")
@@ -328,10 +329,11 @@ type: page
 		mcpResult := server.callTool("update", map[string]interface{}{
 			"stdin":     true,
 			"confirm":   true,
+			"trait":     "priority",
 			"trait_ids": []interface{}{"tasks/task1.md:trait:1"},
 			"value":     "high",
 		})
-		cliResult := vCLI.RunCLIWithStdin("tasks/task1.md:trait:1\n", "update", "--stdin", "--confirm", "high")
+		cliResult := vCLI.RunCLIWithStdin("tasks/task1.md:trait:1\n", "update", "--stdin", "--confirm", "priority", "high")
 
 		assertEnvelopeParity(t, mcpResult, cliResult, []string{"action", "items", "total", "skipped", "errors", "modified"})
 	})
@@ -359,13 +361,14 @@ type: page
 		vCLI.RunCLI("reindex").MustSucceed(t)
 
 		mcpResult := server.callTool("update", map[string]interface{}{
+			"trait":     "priority",
 			"trait_ids": []interface{}{"tasks/task1.md:trait:0", "tasks/task1.md:trait:1"},
 			"value":     "high",
 		})
 		cliResult := vCLI.RunCLI("update",
 			"--trait-id", "tasks/task1.md:trait:0",
 			"--trait-id", "tasks/task1.md:trait:1",
-			"high",
+			"priority", "high",
 		)
 
 		assertEnvelopeParity(t, mcpResult, cliResult, []string{"preview", "action", "items", "skipped", "total"})

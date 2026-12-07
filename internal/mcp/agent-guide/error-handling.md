@@ -94,7 +94,16 @@ Retry the original command only after reindex succeeds. `reindex` uses
 wipe-and-rebuild for index schema upgrades; `dry-run` reports the required work
 without replacing the on-disk index.
 
-## 9. Recovery loop for check/repair tasks
+## 9. Trait update failures
+
+- `TRAIT_NOT_FOUND`: the named trait is not in `schema.yaml`, or a trait ID
+  target is gone from the index. For the old two-argument form
+  (`update <trait_id> <value>`), retry as `update <ref> <trait> [value]`.
+- `TRAIT_EXISTS`: the section or object already has that named trait elsewhere
+  in its direct content. `error.details.existing_trait_id` is the ID to update
+  instead of adding a duplicate.
+
+## 10. Recovery loop for check/repair tasks
 
 ```text
 raven_invoke(command="check")

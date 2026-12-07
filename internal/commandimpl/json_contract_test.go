@@ -119,6 +119,51 @@ func TestJSONContractPinsEnvelopeData(t *testing.T) {
 			args:    map[string]any{"reference": "projects/raven", "field": map[string]any{"status": "done"}},
 		},
 		{
+			name:    "update_trait_id_replace",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "priority", "value": "high"},
+			setup:   withJSONContractUpdateTraitLine,
+		},
+		{
+			name:    "update_trait_id_add",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "due", "value": "2026-12-10"},
+			setup:   withJSONContractUpdateTraitLine,
+		},
+		{
+			name:    "update_section",
+			handler: HandleUpdate,
+			args:    map[string]any{"ref": "projects/raven#tasks", "trait": "due", "value": "2026-12-10"},
+		},
+		{
+			name:    "update_object",
+			handler: HandleUpdate,
+			args:    map[string]any{"ref": "projects/raven", "trait": "priority", "value": "high"},
+		},
+		{
+			name:    "update_duplicate_elsewhere",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "due", "value": "2026-12-10"},
+			setup:   withJSONContractUpdateDuplicate,
+		},
+		{
+			name:    "update_unknown_trait",
+			handler: HandleUpdate,
+			args:    map[string]any{"ref": "projects/raven", "trait": "bogus", "value": "x"},
+		},
+		{
+			name:    "update_dry_run",
+			handler: HandleUpdate,
+			args:    map[string]any{"ref": "projects/raven", "trait": "priority", "value": "high"},
+			setup:   withJSONContractUpdateDryRun,
+		},
+		{
+			name:    "update_bulk_preview",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "priority", "value": "high"},
+			setup:   withJSONContractUpdateBulkPreview,
+		},
+		{
 			name:    "check",
 			handler: HandleCheck,
 			args:    map[string]any{},
@@ -362,6 +407,64 @@ func copyJSONContractArgs(args map[string]any) map[string]any {
 		out[key] = value
 	}
 	return out
+}
+
+func withJSONContractUpdateTraitLine(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {
+	t.Helper()
+	v.WriteFile("tasks/task.md", `---
+type: page
+---
+# Task
+
+- @priority(low) First task
+`)
+	reindexForEditTest(t, v.Path)
+	if req.Args == nil {
+		req.Args = map[string]any{}
+	}
+	req.Args["ref"] = "tasks/task.md:trait:0"
+}
+
+func withJSONContractUpdateDuplicate(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {
+	t.Helper()
+	v.WriteFile("projects/dupe.md", `---
+type: project
+title: Dupe
+---
+Intro.
+
+@due(2026-01-01)
+
+More body.
+`)
+	reindexForEditTest(t, v.Path)
+	if req.Args == nil {
+		req.Args = map[string]any{}
+	}
+	req.Args["ref"] = "projects/dupe"
+}
+
+func withJSONContractUpdateDryRun(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {
+	t.Helper()
+	req.Preview = true
+}
+
+func withJSONContractUpdateBulkPreview(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {
+	t.Helper()
+	v.WriteFile("tasks/task.md", `---
+type: page
+---
+# Task
+
+- @priority(low) First task
+- @priority(low) Second task
+`)
+	reindexForEditTest(t, v.Path)
+	if req.Args == nil {
+		req.Args = map[string]any{}
+	}
+	req.Args["stdin"] = true
+	req.Args["trait_ids"] = []any{"tasks/task.md:trait:0", "tasks/task.md:trait:1"}
 }
 
 func withJSONContractGlobalConfig(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {

@@ -23,7 +23,7 @@ Use this page as the compact CLI chooser for day-to-day Raven work.
   `--dry-run` to preview). `--fields-json` is also accepted. `new` / `write` /
   `reclassify` require `--field` or `--fields-json`.
 - Surgical body replacement: `rvn edit <reference> <old> <new> --json` (applies immediately; add `--dry-run` to preview)
-- Update a trait value by trait ID: `rvn update <trait_id> <new_value> --json`
+- Set a named trait (create-or-replace) on a trait line, section, or object: `rvn update <ref> <trait> [value] --json`
   (applies immediately; add `--dry-run` to preview). Repeat `--trait-id <id>`
   for an explicit list without `--stdin`.
 

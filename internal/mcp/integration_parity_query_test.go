@@ -128,10 +128,10 @@ type: page
 
 		mcpResult := server.callTool("query", map[string]interface{}{
 			"query_string": "trait:priority .value==low",
-			"apply":        []interface{}{"update high"},
+			"apply":        []interface{}{"update priority high"},
 			"confirm":      true,
 		})
-		cliResult := vCLI.RunCLI("query", "trait:priority .value==low", "--apply", "update high", "--confirm")
+		cliResult := vCLI.RunCLI("query", "trait:priority .value==low", "--apply", "update priority high", "--confirm")
 
 		assertEnvelopeParity(t, mcpResult, cliResult, []string{"action", "items", "total", "modified", "skipped", "errors"})
 	})

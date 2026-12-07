@@ -2,16 +2,42 @@ package traitsvc
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/index"
-	"github.com/aidanlsb/raven/internal/model"
+	"github.com/aidanlsb/raven/internal/parser"
+	"github.com/aidanlsb/raven/internal/reindexsvc"
 	"github.com/aidanlsb/raven/internal/schema"
+	"github.com/aidanlsb/raven/internal/svcerr"
+	"github.com/aidanlsb/raven/internal/testutil"
+	"github.com/aidanlsb/raven/internal/vaultruntime"
 )
+
+func updateTestSchema() string {
+	return `version: 1
+types:
+  project:
+    default_path: projects/
+    name_field: title
+    fields:
+      title:
+        type: string
+        required: true
+traits:
+  due:
+    type: date
+  priority:
+    type: enum
+    values: [low, medium, high]
+  todo:
+    type: enum
+    values: [open, done]
+  highlight:
+    type: bool
+`
+}
 
 func TestResolveTraitIDs(t *testing.T) {
 	t.Parallel()
@@ -59,111 +85,6 @@ func TestResolveTraitIDs(t *testing.T) {
 	}
 }
 
-func TestBuildPreviewSkipsUnchangedValues(t *testing.T) {
-	t.Parallel()
-	existing := "done"
-	traits := []model.Trait{{
-		ID:        "notes/tasks.md:trait:0",
-		TraitType: "todo",
-		Content:   "- [x] done",
-		FilePath:  "notes/tasks.md",
-		Line:      1,
-	}}
-	traits[0].SetIndexValueString(&existing)
-	sch := schema.New()
-	sch.Traits["todo"] = &schema.TraitDefinition{
-		Type:   schema.FieldTypeEnum,
-		Values: []string{"open", "done"},
-	}
-
-	preview, err := BuildPreview(traits, "done", sch, nil)
-	if err != nil {
-		t.Fatalf("BuildPreview returned error: %v", err)
-	}
-	if len(preview.Items) != 0 {
-		t.Fatalf("expected no preview items, got %#v", preview.Items)
-	}
-	if len(preview.Skipped) != 1 {
-		t.Fatalf("expected one skipped item, got %#v", preview.Skipped)
-	}
-	if preview.Skipped[0].Reason != "already has target value" {
-		t.Fatalf("unexpected skip reason: %q", preview.Skipped[0].Reason)
-	}
-}
-
-func TestBuildPreviewResolvesRelativeDate(t *testing.T) {
-	t.Parallel()
-	traits := []model.Trait{{
-		ID:        "daily/2026-03-15.md:trait:0",
-		TraitType: "due",
-		Content:   "@due(today)",
-		FilePath:  "daily/2026-03-15.md",
-		Line:      1,
-	}}
-	sch := schema.New()
-	sch.Traits["due"] = &schema.TraitDefinition{Type: schema.FieldTypeDate}
-
-	preview, err := BuildPreview(traits, "today", sch, nil)
-	if err != nil {
-		t.Fatalf("BuildPreview returned error: %v", err)
-	}
-	if len(preview.Items) != 1 {
-		t.Fatalf("expected one preview item, got %#v", preview.Items)
-	}
-	if !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`).MatchString(preview.Items[0].NewValue) {
-		t.Fatalf("expected resolved date, got %q", preview.Items[0].NewValue)
-	}
-}
-
-func TestApplyUpdatesModifiesFile(t *testing.T) {
-	t.Parallel()
-	vaultPath := t.TempDir()
-	filePath := filepath.Join(vaultPath, "notes", "tasks.md")
-	if err := os.MkdirAll(filepath.Dir(filePath), 0o755); err != nil {
-		t.Fatalf("failed to create fixture dir: %v", err)
-	}
-	if err := os.WriteFile(filePath, []byte("- [ ] Task @todo(open)\n"), 0o644); err != nil {
-		t.Fatalf("failed to write fixture file: %v", err)
-	}
-
-	existing := "open"
-	traits := []model.Trait{{
-		ID:        "notes/tasks.md:trait:0",
-		TraitType: "todo",
-		Content:   "- [ ] Task",
-		FilePath:  "notes/tasks.md",
-		Line:      1,
-	}}
-	traits[0].SetIndexValueString(&existing)
-	sch := schema.New()
-	sch.Traits["todo"] = &schema.TraitDefinition{
-		Type:   schema.FieldTypeEnum,
-		Values: []string{"open", "done"},
-	}
-
-	summary, err := ApplyUpdates(vaultPath, traits, "done", sch, nil)
-	if err != nil {
-		t.Fatalf("ApplyUpdates returned error: %v", err)
-	}
-	if summary.Modified != 1 || summary.Errors != 0 || summary.Skipped != 0 {
-		t.Fatalf("unexpected summary counters: %#v", summary)
-	}
-	if got := summary.ChangeSet.Changed; len(got) != 1 || got[0] != "notes/tasks.md" {
-		t.Fatalf("ChangeSet.Changed = %#v, want [notes/tasks.md]", got)
-	}
-	if summary.Results[0].OldValue != "open" || summary.Results[0].NewValue != "done" {
-		t.Fatalf("unexpected update result values: %#v", summary.Results[0])
-	}
-
-	updated, err := os.ReadFile(filePath)
-	if err != nil {
-		t.Fatalf("failed reading updated file: %v", err)
-	}
-	if !strings.Contains(string(updated), "@todo(done)") {
-		t.Fatalf("expected updated trait value in file, got %q", string(updated))
-	}
-}
-
 func TestResolvedAndValidatedTraitValueValidationError(t *testing.T) {
 	t.Parallel()
 	sch := schema.New()
@@ -172,7 +93,7 @@ func TestResolvedAndValidatedTraitValueValidationError(t *testing.T) {
 		Values: []string{"high", "low"},
 	}
 
-	_, err := resolvedAndValidatedTraitValue("medium", "priority", sch)
+	_, err := resolvedAndValidatedTraitValue("medium", "priority", sch.Traits["priority"], sch)
 	if err == nil {
 		t.Fatal("expected validation error, got nil")
 	}
@@ -189,14 +110,408 @@ func TestResolvedAndValidatedTraitValueValidationError(t *testing.T) {
 	}
 }
 
-func TestTraitExistingValue_IgnoresNilTraitDefinition(t *testing.T) {
+func TestResolvedAndValidatedTraitValueOmitsBoolean(t *testing.T) {
 	t.Parallel()
-
-	sch := schema.New()
-	sch.Traits["todo"] = nil
-
-	got := traitExistingValue(sch, model.Trait{TraitType: "todo"})
+	def := &schema.TraitDefinition{Type: schema.FieldTypeBool}
+	got, err := resolvedAndValidatedTraitValue("", "highlight", def, nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if got != "" {
-		t.Fatalf("traitExistingValue() = %q, want empty string", got)
+		t.Fatalf("value = %q, want empty", got)
+	}
+}
+
+func TestResolvedAndValidatedTraitValueRequiresNonBoolean(t *testing.T) {
+	t.Parallel()
+	def := &schema.TraitDefinition{Type: schema.FieldTypeDate}
+	_, err := resolvedAndValidatedTraitValue("", "due", def, nil)
+	if err == nil {
+		t.Fatal("expected validation error")
+	}
+	var valueErr *ValueValidationError
+	if !errors.As(err, &valueErr) {
+		t.Fatalf("expected ValueValidationError, got %T: %v", err, err)
+	}
+}
+
+func TestUpdateTraitIDReplaceAndAdd(t *testing.T) {
+	t.Parallel()
+	v, rt := setupUpdateVault(t, "notes/tasks.md", `---
+type: page
+---
+# Tasks
+
+- [ ] First @todo(open)
+- [ ] Second @todo(open)
+`)
+
+	replace, err := Update(rt, UpdateRequest{
+		Refs:      []string{"notes/tasks.md:trait:0"},
+		TraitName: "todo",
+		Value:     "done",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("replace: %v", err)
+	}
+	if replace.Summary == nil || replace.Summary.Modified != 1 {
+		t.Fatalf("replace summary = %#v", replace.Summary)
+	}
+	if got := v.ReadFile("notes/tasks.md"); !strings.Contains(got, "@todo(done)") {
+		t.Fatalf("expected replaced todo, got:\n%s", got)
+	}
+	if replace.Summary.Results[0].ID != "notes/tasks.md:trait:0" {
+		t.Fatalf("trait id = %q", replace.Summary.Results[0].ID)
+	}
+
+	add, err := Update(rt, UpdateRequest{
+		Refs:      []string{"notes/tasks.md:trait:1"},
+		TraitName: "due",
+		Value:     "2026-12-10",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	if add.Summary == nil || add.Summary.Modified != 1 {
+		t.Fatalf("add summary = %#v", add.Summary)
+	}
+	got := v.ReadFile("notes/tasks.md")
+	if !strings.Contains(got, "@todo(open) @due(2026-12-10)") {
+		t.Fatalf("expected appended due on second line, got:\n%s", got)
+	}
+}
+
+func TestUpdateValuelessTrait(t *testing.T) {
+	t.Parallel()
+	v, rt := setupUpdateVault(t, "notes/tasks.md", `---
+type: page
+---
+A note.
+`)
+
+	result, err := Update(rt, UpdateRequest{
+		Refs:      []string{"notes/tasks"},
+		TraitName: "highlight",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if result.Summary == nil || result.Summary.Modified != 1 {
+		t.Fatalf("summary = %#v", result.Summary)
+	}
+	got := v.ReadFile("notes/tasks.md")
+	if !strings.Contains(got, "@highlight") {
+		t.Fatalf("expected valueless @highlight, got:\n%s", got)
+	}
+	if strings.Contains(got, "@highlight(") {
+		t.Fatalf("did not expect parentheses on valueless trait:\n%s", got)
+	}
+}
+
+func TestUpdateFileObjectWithNoBody(t *testing.T) {
+	t.Parallel()
+	v, rt := setupUpdateVault(t, "projects/empty.md", `---
+type: project
+title: Empty
+---
+`)
+
+	result, err := Update(rt, UpdateRequest{
+		Refs:      []string{"projects/empty"},
+		TraitName: "priority",
+		Value:     "high",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if result.Summary == nil || result.Summary.Modified != 1 {
+		t.Fatalf("summary = %#v", result.Summary)
+	}
+	got := v.ReadFile("projects/empty.md")
+	if !strings.Contains(got, "---\n@priority(high)\n") && !strings.Contains(got, "---\r\n@priority(high)") {
+		if !strings.HasSuffix(strings.TrimSpace(got), "@priority(high)") {
+			t.Fatalf("expected trait below frontmatter, got:\n%s", got)
+		}
+	}
+	fm, err := parser.ParseFrontmatter(got)
+	if err != nil {
+		t.Fatalf("parse frontmatter: %v", err)
+	}
+	lines := strings.Split(got, "\n")
+	if fm == nil || fm.EndLine >= len(lines) || strings.TrimSpace(lines[fm.EndLine]) != "@priority(high)" {
+		t.Fatalf("trait should be immediately below frontmatter, got:\n%s", got)
+	}
+}
+
+func TestUpdateSectionWithChildHeadingsNoDirectContent(t *testing.T) {
+	t.Parallel()
+	v, rt := setupUpdateVault(t, "projects/raven.md", `---
+type: project
+title: Raven
+---
+# Raven
+
+## Launch
+
+### Checklist
+
+- ship it
+`)
+
+	result, err := Update(rt, UpdateRequest{
+		Refs:      []string{"projects/raven#launch"},
+		TraitName: "due",
+		Value:     "2026-12-10",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if result.Summary == nil || result.Summary.Modified != 1 {
+		t.Fatalf("summary = %#v", result.Summary)
+	}
+	got := v.ReadFile("projects/raven.md")
+	if !strings.Contains(got, "## Launch\n@due(2026-12-10)\n") {
+		t.Fatalf("expected trait immediately below heading, got:\n%s", got)
+	}
+	if strings.Contains(got, "## Launch @due") {
+		t.Fatal("trait must not be on the heading line")
+	}
+	dueIdx := strings.Index(got, "@due(2026-12-10)")
+	childIdx := strings.Index(got, "### Checklist")
+	if dueIdx < 0 || childIdx < 0 || dueIdx > childIdx {
+		t.Fatalf("trait should sit before the child heading, got:\n%s", got)
+	}
+}
+
+func TestUpdateExistingTraitOnlyFirstLine(t *testing.T) {
+	t.Parallel()
+	v, rt := setupUpdateVault(t, "projects/raven.md", `---
+type: project
+title: Raven
+---
+# Raven
+
+## Launch
+
+@priority(high)
+
+Body text.
+`)
+
+	result, err := Update(rt, UpdateRequest{
+		Refs:      []string{"projects/raven#launch"},
+		TraitName: "due",
+		Value:     "2026-12-10",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if result.Summary == nil || result.Summary.Modified != 1 {
+		t.Fatalf("summary = %#v", result.Summary)
+	}
+	got := v.ReadFile("projects/raven.md")
+	if !strings.Contains(got, "@priority(high) @due(2026-12-10)") {
+		t.Fatalf("expected trait appended to first trait-only line, got:\n%s", got)
+	}
+}
+
+func TestUpdateEmbeddedFileObject(t *testing.T) {
+	t.Parallel()
+	// Raven indexes one object per file. Object-ID placement uses that file
+	// object's body (below frontmatter, before the first heading).
+	v, rt := setupUpdateVault(t, "projects/nested.md", `---
+type: project
+title: Nested
+---
+Intro paragraph.
+
+## Child
+
+Section body.
+`)
+
+	result, err := Update(rt, UpdateRequest{
+		Refs:      []string{"projects/nested"},
+		TraitName: "priority",
+		Value:     "high",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if result.Summary == nil || result.Summary.Modified != 1 {
+		t.Fatalf("summary = %#v", result.Summary)
+	}
+	got := v.ReadFile("projects/nested.md")
+	if !strings.Contains(got, "---\n@priority(high)\nIntro paragraph.") {
+		t.Fatalf("expected trait at top of object body, got:\n%s", got)
+	}
+	if strings.Contains(got, "## Child\n@priority") {
+		t.Fatal("object update must not place the trait in a child section")
+	}
+}
+
+func TestUpdateDuplicateElsewhereError(t *testing.T) {
+	t.Parallel()
+	_, rt := setupUpdateVault(t, "projects/raven.md", `---
+type: project
+title: Raven
+---
+Intro.
+
+@due(2026-01-01)
+
+More body.
+`)
+
+	_, err := Update(rt, UpdateRequest{
+		Refs:      []string{"projects/raven"},
+		TraitName: "due",
+		Value:     "2026-12-10",
+		Confirm:   true,
+	})
+	if err == nil {
+		t.Fatal("expected TRAIT_EXISTS")
+	}
+	svcErr, ok := svcerr.AsError(err)
+	if !ok || svcErr.Code != codes.ErrTraitExists {
+		t.Fatalf("error = %v, want TRAIT_EXISTS", err)
+	}
+	existing, _ := svcErr.Details["existing_trait_id"].(string)
+	if existing == "" {
+		t.Fatalf("expected existing_trait_id in details: %#v", svcErr.Details)
+	}
+	if !strings.Contains(err.Error(), existing) {
+		t.Fatalf("error %q should include existing trait id %q", err, existing)
+	}
+}
+
+func TestUpdateUnknownTrait(t *testing.T) {
+	t.Parallel()
+	_, rt := setupUpdateVault(t, "projects/raven.md", `---
+type: project
+title: Raven
+---
+Body.
+`)
+
+	_, err := Update(rt, UpdateRequest{
+		Refs:      []string{"projects/raven"},
+		TraitName: "bogus",
+		Value:     "x",
+		Confirm:   true,
+	})
+	if err == nil {
+		t.Fatal("expected TRAIT_NOT_FOUND")
+	}
+	svcErr, ok := svcerr.AsError(err)
+	if !ok || svcErr.Code != codes.ErrTraitNotFound {
+		t.Fatalf("error = %v, want TRAIT_NOT_FOUND", err)
+	}
+}
+
+func TestUpdateDryRunDoesNotWrite(t *testing.T) {
+	t.Parallel()
+	v, rt := setupUpdateVault(t, "projects/raven.md", `---
+type: project
+title: Raven
+---
+Body.
+`)
+	before := v.ReadFile("projects/raven.md")
+
+	result, err := Update(rt, UpdateRequest{
+		Refs:      []string{"projects/raven"},
+		TraitName: "priority",
+		Value:     "high",
+		Confirm:   false,
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if result.Preview == nil || len(result.Preview.Items) != 1 {
+		t.Fatalf("preview = %#v", result.Preview)
+	}
+	if result.Preview.Items[0].ID == "" {
+		t.Fatal("preview item missing trait id")
+	}
+	if v.ReadFile("projects/raven.md") != before {
+		t.Fatal("dry-run mutated the file")
+	}
+}
+
+func TestUpdateReplaceOnTraitOnlyLine(t *testing.T) {
+	t.Parallel()
+	v, rt := setupUpdateVault(t, "projects/raven.md", `---
+type: project
+title: Raven
+---
+@priority(low)
+Body.
+`)
+
+	result, err := Update(rt, UpdateRequest{
+		Refs:      []string{"projects/raven"},
+		TraitName: "priority",
+		Value:     "high",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if result.Summary == nil || result.Summary.Modified != 1 {
+		t.Fatalf("summary = %#v", result.Summary)
+	}
+	got := v.ReadFile("projects/raven.md")
+	if strings.Count(got, "@priority") != 1 || !strings.Contains(got, "@priority(high)") {
+		t.Fatalf("expected single replaced priority, got:\n%s", got)
+	}
+}
+
+func setupUpdateVault(t *testing.T, relPath, content string) (*testutil.TestVault, *vaultruntime.Runtime) {
+	t.Helper()
+	v := testutil.NewTestVault(t).
+		WithSchema(updateTestSchema()).
+		WithFile(relPath, content).
+		Build()
+	rt := testutil.NewVaultRuntime(t, v.Path, vaultruntime.Options{RequireSchema: true})
+	if _, err := reindexsvc.Run(rt, reindexsvc.RunRequest{Full: true}); err != nil {
+		t.Fatalf("reindex: %v", err)
+	}
+	if err := rt.OpenDB(); err != nil {
+		t.Fatalf("open db: %v", err)
+	}
+	return v, rt
+}
+
+func TestSplitTraitID(t *testing.T) {
+	t.Parallel()
+	file, n, ok := splitTraitID("daily/2026-12-06.md:trait:0")
+	if !ok || file != "daily/2026-12-06.md" || n != 0 {
+		t.Fatalf("got %q %d %v", file, n, ok)
+	}
+	if isTraitID("projects/raven#launch") {
+		t.Fatal("section id must not parse as trait id")
+	}
+	if isTraitID("projects/raven") {
+		t.Fatal("object id must not parse as trait id")
+	}
+}
+
+func TestSetupUpdateVaultIndexesFile(t *testing.T) {
+	t.Parallel()
+	_, rt := setupUpdateVault(t, "notes/tasks.md", "- @todo(open) item\n")
+	trait, err := rt.DB.GetTrait("notes/tasks.md:trait:0")
+	if err != nil {
+		t.Fatalf("GetTrait: %v", err)
+	}
+	if trait == nil {
+		t.Fatal("expected indexed trait")
 	}
 }

@@ -102,6 +102,7 @@ func TestMCPIntegration_DirectDispatchReferenceErrorsParity(t *testing.T) {
 
 		mcpResult := server.callTool("update", map[string]interface{}{
 			"stdin": true,
+			"trait": "todo",
 			"value": "done",
 		})
 

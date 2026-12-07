@@ -25,7 +25,7 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
 - Idempotent generated output (briefs, reports): `rvn write`
 - Update frontmatter fields only: `rvn set <reference> key=value --json` or `rvn set <reference> --field key=value --json`
 - Exact body text replacement: `rvn edit`
-- Update a trait value by trait ID: `rvn update` (repeat `--trait-id` for an explicit list without `--stdin`)
+- Set a named trait (create-or-replace) on a trait line, section, or object: `rvn update <ref> <trait> [value]` (repeat `--trait-id` for an explicit list without `--stdin`)
 - Copy an external non-Markdown file into the vault, then run `rvn reindex`
 - Relocate a non-Markdown file already in the vault: `rvn move` (updates file links)
 - Create/reorder/rename/delete headings: `rvn section create` / `rvn section move` / `rvn section rename` / `rvn section delete`

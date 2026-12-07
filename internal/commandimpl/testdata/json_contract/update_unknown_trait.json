@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"TRAIT_NOT_FOUND","message":"unknown trait \"bogus\"","suggestion":"Usage: rvn update \u003cref\u003e \u003ctrait\u003e [value]. Define the trait in schema.yaml or run 'rvn schema traits'"}}

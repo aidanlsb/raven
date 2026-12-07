@@ -56,7 +56,7 @@ status: active
 	setResult.MustFailWithMessage(t, "protected")
 	v.AssertFileContains("private/task.md", "status: active")
 
-	updateResult := v.RunCLI("update", "private/task.md:trait:0", "done")
+	updateResult := v.RunCLI("update", "private/task.md:trait:0", "todo", "done")
 	updateResult.MustFail(t, "VALIDATION_FAILED")
 	updateResult.MustFailWithMessage(t, "protected")
 	v.AssertFileContains("private/task.md", "@todo(open)")

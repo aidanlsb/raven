@@ -21,6 +21,7 @@ const (
 	ErrSchemaMismatch       ErrorCode = "SCHEMA_MISMATCH"
 	ErrTypeNotFound         ErrorCode = "TYPE_NOT_FOUND"
 	ErrTraitNotFound        ErrorCode = "TRAIT_NOT_FOUND"
+	ErrTraitExists          ErrorCode = "TRAIT_EXISTS"
 	ErrFieldNotFound        ErrorCode = "FIELD_NOT_FOUND"
 	ErrDataIntegrityBlock   ErrorCode = "DATA_INTEGRITY_BLOCK"
 	ErrConfirmationRequired ErrorCode = "CONFIRMATION_REQUIRED"
@@ -124,7 +125,7 @@ const (
 
 var knownErrorCodes = map[ErrorCode]struct{}{
 	ErrVaultNotFound: {}, ErrVaultNotSpecified: {}, ErrVaultResolution: {}, ErrVaultAmbiguous: {}, ErrConfigInvalid: {},
-	ErrSchemaNotFound: {}, ErrSchemaInvalid: {}, ErrSchemaMismatch: {}, ErrTypeNotFound: {}, ErrTraitNotFound: {}, ErrFieldNotFound: {}, ErrDataIntegrityBlock: {}, ErrConfirmationRequired: {},
+	ErrSchemaNotFound: {}, ErrSchemaInvalid: {}, ErrSchemaMismatch: {}, ErrTypeNotFound: {}, ErrTraitNotFound: {}, ErrTraitExists: {}, ErrFieldNotFound: {}, ErrDataIntegrityBlock: {}, ErrConfirmationRequired: {},
 	ErrObjectNotFound: {}, ErrObjectExists: {}, ErrObjectInvalid: {}, ErrRefNotFound: {}, ErrRefInvalid: {}, ErrRefAmbiguous: {},
 	ErrFileNotFound: {}, ErrFileExists: {}, ErrFileRead: {}, ErrFileWrite: {}, ErrFileOutsideVault: {}, ErrDatabase: {}, ErrDatabaseVersion: {},
 	ErrValidationFailed: {}, ErrRequiredFieldMissing: {}, ErrInvalidValue: {}, ErrUnknownField: {}, ErrInvalidInput: {}, ErrInvalidArgs: {}, ErrMissingArgument: {}, ErrCommandNotFound: {}, ErrCommandNotInvokable: {}, ErrCommandNotAllowed: {}, ErrDuplicateName: {}, ErrPrefixNotFound: {}, ErrStringNotFound: {}, ErrMultipleMatches: {}, ErrNotFound: {},

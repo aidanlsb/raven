@@ -32,7 +32,7 @@ rvn query "<query>" --apply "<command> [args...]" [--confirm]
 | Query type | `--apply` commands |
 |------------|--------------------|
 | `type:...` | `set field=value...`, `add <text...>`, `delete`, `move <destination/>` |
-| `trait:...` | `update <new_value>` |
+| `trait:...` | `update <trait> [value]` |
 | `section` | None; use `rvn section move <file#slug>` |
 | `link` | None |
 
@@ -73,25 +73,25 @@ rvn query "type:project .status==archived" --apply "set priority=" --confirm
 
 ---
 
-## Update trait values
+## Update traits
 
-Use trait queries when you want to update trait values directly.
+Use trait queries when you want to set a named trait on each matching line.
 
 ### Examples
 
 ```bash
 # Mark all open todos as done
-rvn query "trait:todo .value==todo" --apply "update done" --confirm
+rvn query "trait:todo .value==todo" --apply "update todo done" --confirm
 
 # Promote urgent priority traits to critical
-rvn query "trait:priority .value==urgent" --apply "update critical" --confirm
+rvn query "trait:priority .value==urgent" --apply "update priority critical" --confirm
 ```
 
 ### Behavior
 
-- Works only on trait query results (`trait:...`)
-- Preserves the trait name and updates only the trait value
-- Validates the new value against schema trait constraints
+- Works on trait query results (`trait:...`)
+- Requires the trait name (create-or-replace on each result line)
+- Validates the trait name and value against schema trait constraints
 
 ---
 
@@ -210,7 +210,7 @@ Or select interactively in a pipeline. `--pipe` emits tab-separated rows;
 `rvn pick` opens the picker and writes selected IDs to stdout:
 
 ```bash
-rvn query "trait:todo .value==todo" --pipe | rvn pick --multi | rvn update --stdin done --confirm
+rvn query "trait:todo .value==todo" --pipe | rvn pick --multi | rvn update --stdin todo done --confirm
 rvn query "type:project .status==archived" --pipe | rvn pick | rvn delete --stdin --confirm
 ```
 
@@ -219,7 +219,7 @@ rvn query "type:project .status==archived" --pipe | rvn pick | rvn delete --stdi
 Update several traits from an explicit ID list (no stdin):
 
 ```bash
-rvn update --trait-id daily/2026-03-15.md:trait:0 --trait-id daily/2026-03-16.md:trait:0 done --confirm
+rvn update --trait-id daily/2026-03-15.md:trait:0 --trait-id daily/2026-03-16.md:trait:0 todo done --confirm
 ```
 
 ---
@@ -247,10 +247,10 @@ rvn query "trait:due .value<today" --ids
 rvn query "type:project .status==active" --ids | rvn set --stdin --field priority=high --confirm
 
 # Update trait values via pipe
-rvn query "trait:todo .value==todo" --ids | rvn update --stdin done --confirm
+rvn query "trait:todo .value==todo" --ids | rvn update --stdin todo done --confirm
 
 # Update explicit trait IDs without stdin
-rvn update --trait-id daily/2026-03-15.md:trait:0 --trait-id daily/2026-03-16.md:trait:0 done --confirm
+rvn update --trait-id daily/2026-03-15.md:trait:0 --trait-id daily/2026-03-16.md:trait:0 todo done --confirm
 
 # Delete via pipe
 rvn query "type:project .status==archived" --ids | rvn delete --stdin --confirm
@@ -280,7 +280,7 @@ rvn query "type:person" --ids | grep "team-" | rvn set --stdin --field departmen
 | Command | Behavior |
 |---------|----------|
 | `rvn set` | Set fields on each object (file-level only) |
-| `rvn update` | Update each trait value (trait IDs only; also supports repeated `--trait-id`) |
+| `rvn update` | Set a named trait on each ref (trait ID, section, or object; also supports repeated `--trait-id`) |
 | `rvn add` | Append text to each file or section (section IDs append inside the section) |
 | `rvn delete` | Delete each object or explicit file path (file-level only) |
 | `rvn move` | Move each object (file-level only) |

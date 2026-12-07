@@ -110,7 +110,7 @@ selected item in the configured editor.
 Select IDs in a pipeline without `--browse`:
 
 ```bash
-rvn query 'trait:todo .value==todo' --pipe | rvn pick --multi | rvn update --stdin done --confirm
+rvn query 'trait:todo .value==todo' --pipe | rvn pick --multi | rvn update --stdin todo done --confirm
 rvn query 'type:project .status==archived' --pipe | rvn pick | rvn delete --stdin --confirm
 ```
 
@@ -121,7 +121,7 @@ stdin, opens the picker on the terminal, and writes selected IDs to stdout.
 Update several traits without piping stdin:
 
 ```bash
-rvn update --trait-id daily/2026-03-15.md:trait:0 --trait-id daily/2026-03-16.md:trait:0 done --confirm
+rvn update --trait-id daily/2026-03-15.md:trait:0 --trait-id daily/2026-03-16.md:trait:0 todo done --confirm
 ```
 
 Bare `rvn read`, `rvn open`, and `rvn search` also open this picker when you

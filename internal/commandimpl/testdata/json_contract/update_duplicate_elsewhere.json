@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"TRAIT_EXISTS","message":"trait '@due' already exists at projects/dupe.md:trait:0","details":{"existing_trait_id":"projects/dupe.md:trait:0"},"suggestion":"Update the existing trait with: rvn update projects/dupe.md:trait:0 due \u003cvalue\u003e"}}

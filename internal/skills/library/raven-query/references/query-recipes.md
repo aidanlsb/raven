@@ -52,8 +52,8 @@ rvn query 'trait:reviewers any(.value, _ == [[person/freya]])' --json
 ```bash
 rvn query 'type:project has(trait:due .value<today)' --apply 'set status=overdue' --json
 rvn query 'type:project has(trait:due .value<today)' --apply 'set status=overdue' --confirm --json
-rvn query 'trait:todo .value==todo' --apply 'update done' --json
-rvn query 'trait:todo .value==todo' --apply 'update done' --confirm --json
+rvn query 'trait:todo .value==todo' --apply 'update todo done' --json
+rvn query 'trait:todo .value==todo' --apply 'update todo done' --confirm --json
 ```
 
 In each pair, the first command previews the bulk change and the second applies

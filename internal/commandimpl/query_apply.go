@@ -47,9 +47,13 @@ func handleQueryApply(ctx context.Context, req commandexec.Request, plan *querys
 func queryApplyCommandArgs(plan *querysvc.ApplyPlan) map[string]interface{} {
 	switch plan.Command {
 	case "update":
-		return map[string]interface{}{
-			"stdin": true, "value": plan.NewValue, "trait_ids": stringsToInterfaces(plan.TraitIDs),
+		args := map[string]interface{}{
+			"stdin": true, "trait": plan.TraitName, "trait_ids": stringsToInterfaces(plan.TraitIDs),
 		}
+		if plan.NewValue != "" {
+			args["value"] = plan.NewValue
+		}
+		return args
 	case "set":
 		return map[string]interface{}{
 			"stdin": true, "field": plan.SetUpdates, "references": stringsToInterfaces(plan.IDs),

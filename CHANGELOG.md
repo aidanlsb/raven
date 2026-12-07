@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+- `rvn update` is now `rvn update <ref> <trait> [value]`: create-or-replace a
+  named schema trait on a trait line, section, or object. The old
+  `update <trait_id> <value>` form is removed with no alias. Bulk and
+  `query --apply` require the trait name too
+  (`rvn query 'trait:todo' --ids | rvn update --stdin todo done --confirm`,
+  `--apply "update todo done"`). Unknown traits fail with `TRAIT_NOT_FOUND`.
+  Setting a trait that already exists elsewhere in a section or object's
+  direct content fails with `TRAIT_EXISTS` and `existing_trait_id`.
+  Bumped shipped skills `raven-core` to 7 and `raven-query` to 6.
+
 ### Security
 - Bumped the Go toolchain from 1.26.10 to 1.26.11, which fixes the `net/http`
   HTTP/1 MaxBytesReader header race (GO-2026-6859).

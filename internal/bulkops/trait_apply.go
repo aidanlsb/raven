@@ -9,9 +9,10 @@ import (
 )
 
 type TraitApplyPlan struct {
-	Command  string
-	NewValue string
-	Items    []model.Trait
+	Command   string
+	TraitName string
+	NewValue  string
+	Items     []model.Trait
 }
 
 func PlanTraitApply(raw *RawApplyCommand, traits []model.Trait) (*TraitApplyPlan, error) {
@@ -22,18 +23,18 @@ func PlanTraitApply(raw *RawApplyCommand, traits []model.Trait) (*TraitApplyPlan
 		return nil, applyErr(
 			codes.ErrInvalidInput,
 			fmt.Sprintf("'%s' is not supported for trait queries", raw.Command),
-			"For trait queries, use: --apply \"update <new_value>\"",
+			"For trait queries, use: --apply \"update <trait> [value]\"",
 		)
 	}
 
-	newValue := strings.TrimSpace(strings.Join(raw.Args, " "))
-	if newValue == "" {
-		return nil, applyErr(codes.ErrMissingArgument, "no value specified", "Usage: --apply \"update <new_value>\"")
+	if len(raw.Args) == 0 || strings.TrimSpace(raw.Args[0]) == "" {
+		return nil, applyErr(codes.ErrMissingArgument, "no trait specified", "Usage: --apply \"update <trait> [value]\"")
 	}
 
 	return &TraitApplyPlan{
-		Command:  raw.Command,
-		NewValue: newValue,
-		Items:    traits,
+		Command:   raw.Command,
+		TraitName: strings.TrimSpace(raw.Args[0]),
+		NewValue:  strings.TrimSpace(strings.Join(raw.Args[1:], " ")),
+		Items:     traits,
 	}, nil
 }
