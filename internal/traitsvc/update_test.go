@@ -490,6 +490,117 @@ func setupUpdateVault(t *testing.T, relPath, content string) (*testutil.TestVaul
 	return v, rt
 }
 
+func TestUpdateLineRefReplaceAndAdd(t *testing.T) {
+	t.Parallel()
+	v, rt := setupUpdateVault(t, "notes/tasks.md", `---
+type: page
+---
+# Tasks
+
+- [ ] First @todo(open)
+- [ ] Second @todo(open)
+`)
+
+	replace, err := Update(rt, UpdateRequest{
+		Refs:      []string{"notes/tasks.md:6"},
+		TraitName: "todo",
+		Value:     "done",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("replace: %v", err)
+	}
+	if replace.Summary == nil || replace.Summary.Modified != 1 {
+		t.Fatalf("replace summary = %#v", replace.Summary)
+	}
+	if got := v.ReadFile("notes/tasks.md"); !strings.Contains(got, "@todo(done)") {
+		t.Fatalf("expected replaced todo, got:\n%s", got)
+	}
+
+	add, err := Update(rt, UpdateRequest{
+		Refs:      []string{"notes/tasks.md:7"},
+		TraitName: "due",
+		Value:     "2026-12-10",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("add: %v", err)
+	}
+	if add.Summary == nil || add.Summary.Modified != 1 {
+		t.Fatalf("add summary = %#v", add.Summary)
+	}
+	got := v.ReadFile("notes/tasks.md")
+	if !strings.Contains(got, "@todo(open) @due(2026-12-10)") {
+		t.Fatalf("expected appended due, got:\n%s", got)
+	}
+	if add.Summary.Results[0].ID == "" {
+		t.Fatal("expected trait id of the set trait")
+	}
+}
+
+func TestUpdateLineRefRejectsInvalidTargets(t *testing.T) {
+	t.Parallel()
+	content := "---\ntype: page\n---\n# Tasks\n\n- item\n\n```\ncode\n```\n"
+	_, rt := setupUpdateVault(t, "notes/tasks.md", content)
+
+	tests := []struct {
+		ref    string
+		reason string
+	}{
+		{ref: "notes/tasks.md:99", reason: lineReasonOutOfRange},
+		{ref: "notes/tasks.md:2", reason: lineReasonFrontmatter},
+		{ref: "notes/tasks.md:4", reason: lineReasonHeading},
+		{ref: "notes/tasks.md:5", reason: lineReasonBlank},
+		{ref: "notes/tasks.md:9", reason: lineReasonFencedCode},
+	}
+	for _, tt := range tests {
+		t.Run(tt.reason, func(t *testing.T) {
+			_, err := Update(rt, UpdateRequest{
+				Refs:      []string{tt.ref},
+				TraitName: "priority",
+				Value:     "high",
+				Confirm:   true,
+			})
+			if err == nil {
+				t.Fatal("expected INVALID_LINE")
+			}
+			svcErr, ok := svcerr.AsError(err)
+			if !ok || svcErr.Code != codes.ErrInvalidLine {
+				t.Fatalf("error = %v, want INVALID_LINE", err)
+			}
+			if got, _ := svcErr.Details["reason"].(string); got != tt.reason {
+				t.Fatalf("reason = %q, want %q (%v)", got, tt.reason, err)
+			}
+		})
+	}
+}
+
+func TestUpdateLineRefDoesNotParseTraitID(t *testing.T) {
+	t.Parallel()
+	v, rt := setupUpdateVault(t, "notes/tasks.md", `---
+type: page
+---
+# Tasks
+
+- [ ] First @todo(open)
+`)
+	result, err := Update(rt, UpdateRequest{
+		Refs:      []string{"notes/tasks.md:trait:0"},
+		TraitName: "todo",
+		Value:     "done",
+		Confirm:   true,
+	})
+	if err != nil {
+		t.Fatalf("trait id update: %v", err)
+	}
+	if result.Summary == nil || result.Summary.Modified != 1 {
+		t.Fatalf("summary = %#v", result.Summary)
+	}
+	if got := v.ReadFile("notes/tasks.md"); !strings.Contains(got, "@todo(done)") {
+		t.Fatalf("expected trait-id path, got:\n%s", got)
+	}
+}
+
 func TestSplitTraitID(t *testing.T) {
 	t.Parallel()
 	file, n, ok := splitTraitID("daily/2026-12-06.md:trait:0")

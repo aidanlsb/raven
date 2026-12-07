@@ -673,7 +673,7 @@ The reserved type field cannot be unset; use reclassify to change object type.`,
 	"update": {
 		Name:         "update",
 		Use:          "update <ref> <trait> [value]",
-		Description:  "Set a named trait on a trait line, section, or object (create-or-replace)",
+		Description:  "Set a named trait on a trait line, file line, section, or object (create-or-replace)",
 		MutexGroups:  [][]string{{"stdin", "trait-id"}},
 		VariadicJoin: true,
 		LongDesc: `Set a named trait: replace its value if present, or add it if not.
@@ -684,6 +684,11 @@ are errors. Omit value for valueless/marker traits.
 Placement depends on the ref kind:
 - Trait ID (file.md:trait:N): the line that trait is on. Replaces the named
   trait on that line if present, otherwise appends it inline.
+- Line ref (file.md:42): the same inline replace-or-append as a trait ID, on
+  that 1-based line. This is the path:line form used by editor open targets
+  and picker locations. The file part is any accepted file/object ref.
+  Heading lines, blank lines, frontmatter, fenced code, and out-of-range
+  lines fail with INVALID_LINE.
 - Section ID (file#slug): a standalone trait line at the top of the section's
   direct content, immediately below the heading. Never on the heading line.
 - Object ID: a standalone trait line at the top of the object's body (just
@@ -702,13 +707,13 @@ Use --stdin to read refs from stdin (one per line).
 Use repeated --trait-id flags to provide an explicit ref list without stdin.
 The trait name is required in bulk too.`,
 		Args: []ArgMeta{
-			{Name: "ref", Description: "Trait ID, section ID, or object ID to set the trait on", Required: false, Examples: []string{"daily/2026-12-06.md:trait:0", "project/raven#launch", "project/raven"}},
+			{Name: "ref", Description: "Trait ID, line ref (file.md:42), section ID, or object ID to set the trait on", Required: false, Examples: []string{"daily/2026-12-06.md:trait:0", "daily/2026-12-06.md:42", "project/raven#launch", "project/raven"}},
 			{Name: "trait", Description: "Trait name to set (schema trait, without @)", Required: true, DynamicComp: "traits", StdinIndependent: true, Examples: []string{"todo", "due", "priority"}},
 			{Name: "value", Description: "Trait value (omit for valueless traits)", Required: false, Variadic: true, StdinIndependent: true},
 		},
 		Flags: []FlagMeta{
 			{Name: "stdin", Description: "Read refs from stdin for bulk operations", Type: FlagTypeBool},
-			{Name: "trait-id", ArgsKey: "trait_ids", Description: "Ref for explicit-list bulk update (repeatable; trait ID, section ID, or object ID)", Type: FlagTypeStringSlice, Examples: []string{"daily/2026-12-06.md:trait:0"}},
+			{Name: "trait-id", ArgsKey: "trait_ids", Description: "Ref for explicit-list bulk update (repeatable; trait ID, line ref, section ID, or object ID)", Type: FlagTypeStringSlice, Examples: []string{"daily/2026-12-06.md:trait:0", "daily/2026-12-06.md:42"}},
 			{Name: "confirm", Description: "Apply bulk changes (without this flag, bulk shows preview only)", Type: FlagTypeBool},
 			{Name: "dry-run", Description: "Preview a single-target update without applying it", Type: FlagTypeBool},
 		},
@@ -716,13 +721,14 @@ The trait name is required in bulk too.`,
 		Examples: []string{
 			"rvn update daily/2026-12-06.md:trait:0 todo done --json",
 			"rvn update daily/2026-12-06.md:trait:0 due 2026-12-10 --json",
+			"rvn update daily/2026-12-06.md:42 due 2026-12-10 --json",
 			"rvn update project/raven#launch due 2026-12-10 --json",
 			"rvn update project/raven priority high --json",
 			"rvn update daily/2026-12-06.md:trait:0 todo done --dry-run --json",
 			"rvn query 'trait:todo' --ids | rvn update --stdin todo done --confirm --json",
 		},
 		UseCases: []string{
-			"Set or replace a trait on a trait line, section, or object",
+			"Set or replace a trait on a trait line, file line, section, or object",
 			"Add a trait such as @due to a todo line or a project",
 			"Bulk set a named trait via --stdin or repeated --trait-id",
 		},

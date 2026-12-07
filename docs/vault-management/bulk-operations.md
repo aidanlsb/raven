@@ -280,7 +280,7 @@ rvn query "type:person" --ids | grep "team-" | rvn set --stdin --field departmen
 | Command | Behavior |
 |---------|----------|
 | `rvn set` | Set fields on each object (file-level only) |
-| `rvn update` | Set a named trait on each ref (trait ID, section, or object; also supports repeated `--trait-id`) |
+| `rvn update` | Set a named trait on each ref (trait ID, line ref, section, or object; also supports repeated `--trait-id`) |
 | `rvn add` | Append text to each file or section (section IDs append inside the section) |
 | `rvn delete` | Delete each object or explicit file path (file-level only) |
 | `rvn move` | Move each object (file-level only) |

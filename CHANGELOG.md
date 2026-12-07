@@ -9,13 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 - `rvn update` is now `rvn update <ref> <trait> [value]`: create-or-replace a
-  named schema trait on a trait line, section, or object. The old
+  named schema trait on a trait line, file line, section, or object. The old
   `update <trait_id> <value>` form is removed with no alias. Bulk and
   `query --apply` require the trait name too
   (`rvn query 'trait:todo' --ids | rvn update --stdin todo done --confirm`,
   `--apply "update todo done"`). Unknown traits fail with `TRAIT_NOT_FOUND`.
   Setting a trait that already exists elsewhere in a section or object's
   direct content fails with `TRAIT_EXISTS` and `existing_trait_id`.
+  Line refs use the `file.md:42` path:line form (1-based; same convention as
+  editor open targets and picker locations). Heading, blank, frontmatter,
+  fenced-code, and out-of-range lines fail with `INVALID_LINE`.
   Bumped shipped skills `raven-core` to 7 and `raven-query` to 6.
 
 ### Security

@@ -61,7 +61,8 @@ If multiple candidates match, the reference is ambiguous and is not resolved aut
 Commands that act on existing vault content use the positional argument name
 `reference`; their MCP contracts use `reference` for one input and usually
 `references` for bulk input. The command-specific exceptions are bulk
-`add`/`move` (`object_ids`), bulk `update` (`trait_ids`), and `move`'s unchanged
+`add`/`move` (`object_ids`), bulk `update` (`trait_ids`, which also accepts
+line refs such as `file.md:42`), and `move`'s unchanged
 single-item `source`/`destination` pair. Bulk CLI commands read IDs from
 `--stdin`, one per line. Use `raven_describe` for the exact MCP array key.
 
@@ -84,6 +85,7 @@ Each command narrows that grammar to the targets it can safely handle:
 | `move` | File-backed objects, or explicit non-Markdown file paths; section sources are rejected |
 | `reclassify` | File-level Markdown objects; sections are rejected; also accepts bulk `references` |
 | `edit` | Managed Markdown files and section subtrees; config, schema, templates, excluded files, and non-Markdown files are rejected |
+| `update` | Trait IDs (`file.md:trait:N`), line refs (`file.md:42`, 1-based path:line), section IDs, or object IDs |
 | `check`, `check fix` | A file, directory, or object reference; omit it to check the entire vault |
 | `backlinks` | Objects and sections; also accepts bulk `references` |
 | `outlinks` | Objects and sections; also accepts bulk `references` |

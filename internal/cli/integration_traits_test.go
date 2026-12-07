@@ -420,3 +420,27 @@ Body.
 	result.MustSucceed(t)
 	v.AssertFileContains("projects/raven.md", "---\n@priority(high)\n# Raven")
 }
+
+func TestIntegration_TraitUpdateLineRef(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.PersonProjectSchema()).
+		WithFile("tasks/task1.md", `---
+type: page
+---
+# Task 1
+
+- @priority(low) First task
+`).
+		Build()
+
+	v.RunCLI("reindex").MustSucceed(t)
+
+	result := v.RunCLI("update", "tasks/task1.md:6", "due", "2026-12-10")
+	result.MustSucceed(t)
+	v.AssertFileContains("tasks/task1.md", "@priority(low) First task @due(2026-12-10)")
+
+	result = v.RunCLI("update", "tasks/task1.md:4", "priority", "high")
+	result.MustFail(t, "INVALID_LINE")
+	result.MustFailWithMessage(t, "heading")
+}

@@ -579,7 +579,7 @@ func stdinReplacementDescription(name string) string {
 	case "references":
 		return "References used as MCP stdin replacement for bulk mode"
 	case "trait_ids":
-		return "Refs (trait IDs, section IDs, or object IDs) used as MCP stdin replacement for bulk mode"
+		return "Refs (trait IDs, line refs, section IDs, or object IDs) used as MCP stdin replacement for bulk mode"
 	default:
 		return "Object IDs used as MCP stdin replacement for bulk mode"
 	}

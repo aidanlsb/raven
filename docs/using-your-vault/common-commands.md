@@ -249,13 +249,18 @@ rvn unset docs/cleanup --fields date --fields link --json
 
 ### `rvn update`
 
-Set a named trait (create-or-replace) on a trait line, section, or object.
-The trait name is always required; omit the value for valueless traits.
+Set a named trait (create-or-replace) on a trait line, file line, section, or
+object. The trait name is always required; omit the value for valueless traits.
+Line refs are `file.md:42` (1-based), the same path:line form used by editor
+open targets and picker locations.
 
 ```bash
 # Replace or add a trait on a trait line
 rvn update daily/2026-12-06.md:trait:0 todo done
 rvn update daily/2026-12-06.md:trait:0 due 2026-12-10
+
+# Replace or add a trait on a specific file line
+rvn update daily/2026-12-06.md:42 due 2026-12-10
 
 # Set a trait on a section or object
 rvn update project/raven#launch due 2026-12-10

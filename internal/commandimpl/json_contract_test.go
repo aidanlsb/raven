@@ -164,6 +164,48 @@ func TestJSONContractPinsEnvelopeData(t *testing.T) {
 			setup:   withJSONContractUpdateBulkPreview,
 		},
 		{
+			name:    "update_line_replace",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "priority", "value": "high"},
+			setup:   withJSONContractUpdateLineReplace,
+		},
+		{
+			name:    "update_line_add",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "due", "value": "2026-12-10"},
+			setup:   withJSONContractUpdateLineReplace,
+		},
+		{
+			name:    "update_line_heading",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "priority", "value": "high"},
+			setup:   withJSONContractUpdateLineError(4),
+		},
+		{
+			name:    "update_line_blank",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "priority", "value": "high"},
+			setup:   withJSONContractUpdateLineError(5),
+		},
+		{
+			name:    "update_line_frontmatter",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "priority", "value": "high"},
+			setup:   withJSONContractUpdateLineError(2),
+		},
+		{
+			name:    "update_line_fenced_code",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "priority", "value": "high"},
+			setup:   withJSONContractUpdateLineError(9),
+		},
+		{
+			name:    "update_line_out_of_range",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "priority", "value": "high"},
+			setup:   withJSONContractUpdateLineError(99),
+		},
+		{
 			name:    "check",
 			handler: HandleCheck,
 			args:    map[string]any{},
@@ -447,6 +489,32 @@ More body.
 func withJSONContractUpdateDryRun(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {
 	t.Helper()
 	req.Preview = true
+}
+
+func withJSONContractUpdateLineReplace(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {
+	t.Helper()
+	writeJSONContractUpdateLineFile(t, v)
+	if req.Args == nil {
+		req.Args = map[string]any{}
+	}
+	req.Args["ref"] = "tasks/lines.md:6"
+}
+
+func withJSONContractUpdateLineError(line int) func(*testing.T, *testutil.TestVault, *commandexec.Request) {
+	return func(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {
+		t.Helper()
+		writeJSONContractUpdateLineFile(t, v)
+		if req.Args == nil {
+			req.Args = map[string]any{}
+		}
+		req.Args["ref"] = fmt.Sprintf("tasks/lines.md:%d", line)
+	}
+}
+
+func writeJSONContractUpdateLineFile(t *testing.T, v *testutil.TestVault) {
+	t.Helper()
+	v.WriteFile("tasks/lines.md", "---\ntype: page\n---\n# Task\n\n- @priority(low) First task\n\n```\nprint(1)\n```\n")
+	reindexForEditTest(t, v.Path)
 }
 
 func withJSONContractUpdateBulkPreview(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {

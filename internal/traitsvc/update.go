@@ -236,6 +236,9 @@ func planRef(rt *vaultruntime.Runtime, files map[string]*fileBuf, ref, traitName
 	if isTraitID(ref) {
 		return planTraitID(rt, files, ref, traitName, newValue, bulk)
 	}
+	if fileRef, line, ok := splitLineRef(ref); ok {
+		return planLineRef(rt, files, ref, fileRef, line, traitName, newValue, bulk)
+	}
 	return planObjectOrSection(rt, files, ref, traitName, newValue, bulk)
 }
 
@@ -270,14 +273,74 @@ func planTraitID(rt *vaultruntime.Runtime, files map[string]*fileBuf, ref, trait
 	}
 
 	lineIdx := buf.currentIdxFromOrig(trait.Line)
-	if lineIdx < 0 || lineIdx >= len(buf.lines) {
-		res := BulkResult{ID: ref, FilePath: trait.FilePath, Line: trait.Line, Status: "error", Reason: "line number out of range"}
+	edit, err := applyInlineOnCurrentLine(rt, buf, lineIdx, ref, traitName, newValue)
+	if err != nil {
 		if !bulk {
-			return nil, nil, svcerr.New(codes.ErrInvalidInput, res.Reason)
+			return nil, nil, err
 		}
-		return nil, &res, nil
+		return nil, &BulkResult{ID: ref, FilePath: trait.FilePath, Line: trait.Line, Status: "error", Reason: err.Error()}, nil
+	}
+	return edit, nil, nil
+}
+
+func planLineRef(rt *vaultruntime.Runtime, files map[string]*fileBuf, ref, fileRef string, line int, traitName, newValue string, bulk bool) (*plannedEdit, *BulkResult, error) {
+	resolved, err := refresolve.Resolve(fileRef, rt, false)
+	if err != nil {
+		if bulk && (refresolve.IsRefNotFound(err) || refresolve.IsAmbiguousRef(err)) {
+			return nil, &BulkResult{ID: ref, Status: "skipped", Reason: err.Error()}, nil
+		}
+		return nil, nil, refresolve.NormalizeServiceError(err, fileRef)
 	}
 
+	relPath, err := filepath.Rel(rt.VaultPath, resolved.FilePath)
+	if err != nil {
+		relPath = resolved.FilePath
+	}
+	relPath = paths.NormalizeVaultRelPath(relPath)
+
+	if err := mutationguard.ValidateContentMutationFilePath(rt.VaultPath, rt.VaultCfg, relPath); err != nil {
+		if !bulk {
+			return nil, nil, err
+		}
+		return nil, &BulkResult{ID: ref, FilePath: relPath, Line: line, Status: "skipped", Reason: err.Error()}, nil
+	}
+
+	buf, err := loadFile(rt, files, relPath)
+	if err != nil {
+		if !bulk {
+			return nil, nil, err
+		}
+		return nil, &BulkResult{ID: ref, FilePath: relPath, Line: line, Status: "error", Reason: err.Error()}, nil
+	}
+
+	if line < 1 || line > buf.origLen {
+		return nil, nil, invalidLineError(ref, relPath, line, lineReasonOutOfRange)
+	}
+
+	lineIdx := buf.currentIdxFromOrig(line)
+	if lineIdx < 0 || lineIdx >= len(buf.lines) {
+		return nil, nil, invalidLineError(ref, relPath, line, lineReasonOutOfRange)
+	}
+
+	doc := parseBuf(rt, buf)
+	if err := validateLineTarget(doc, buf.lines, relPath, ref, lineIdx+1, line); err != nil {
+		return nil, nil, err
+	}
+
+	edit, err := applyInlineOnCurrentLine(rt, buf, lineIdx, ref, traitName, newValue)
+	if err != nil {
+		if !bulk {
+			return nil, nil, err
+		}
+		return nil, &BulkResult{ID: ref, FilePath: relPath, Line: line, Status: "error", Reason: err.Error()}, nil
+	}
+	return edit, nil, nil
+}
+
+func applyInlineOnCurrentLine(rt *vaultruntime.Runtime, buf *fileBuf, lineIdx int, ref, traitName, newValue string) (*plannedEdit, error) {
+	if lineIdx < 0 || lineIdx >= len(buf.lines) {
+		return nil, invalidLineError(ref, buf.relPath, lineIdx+1, lineReasonOutOfRange)
+	}
 	edit := setTraitOnLine(buf.lines[lineIdx], traitName, newValue)
 	line1 := lineIdx + 1
 	if edit.Existed && edit.OldValue == newValue {
@@ -291,7 +354,7 @@ func planTraitID(rt *vaultruntime.Runtime, files map[string]*fileBuf, ref, trait
 			content:    parser.StripTraitAnnotations(edit.Line),
 			skip:       true,
 			skipReason: "already has target value",
-		}, nil, nil
+		}, nil
 	}
 
 	buf.lines[lineIdx] = edit.Line
@@ -306,7 +369,7 @@ func planTraitID(rt *vaultruntime.Runtime, files map[string]*fileBuf, ref, trait
 		newValue: newValue,
 		traitID:  id,
 		content:  parser.StripTraitAnnotations(edit.Line),
-	}, nil, nil
+	}, nil
 }
 
 func planObjectOrSection(rt *vaultruntime.Runtime, files map[string]*fileBuf, ref, traitName, newValue string, bulk bool) (*plannedEdit, *BulkResult, error) {

@@ -18,7 +18,7 @@ Use this guide to choose the right mutation primitive.
 | Reorder/reparent a section | `section_move` | Moves the complete subtree without changing heading identity |
 | Rename a section heading | `section_rename` | Source `file#section`, destination plain heading text; rewrites inbound `[[...#slug]]` refs |
 | Delete a section subtree | `section_delete` | Section-only, preview-first deletion with exact bounds and affected backlinks |
-| Set a named trait | `update` | Create-or-replace a schema trait on a trait line, section, or object |
+| Set a named trait | `update` | Create-or-replace a schema trait on a trait line, file line (`file.md:42`), section, or object |
 | Delete one object or file | `delete` | Safe deletion behavior with backlink warnings for objects and trash support |
 | Recover a deleted object or file | `trash_list`, then `restore` | Exact recovery paths, overwrite protection, and index/reference healing |
 | Permanently empty trash | `trash_empty` | Preview-first permanent removal of trash entries only |
@@ -80,13 +80,18 @@ raven_invoke(command="set", args={
 
 Use `field` for ordinary literal-style updates. Use `fields-json` when exact JSON typing matters, such as preserving the string `"true"` instead of a boolean or sending arrays/nulls explicitly.
 
-Set a named trait (create-or-replace) on a trait line, section, or object:
+Set a named trait (create-or-replace) on a trait line, file line, section, or object:
 
 ```text
 raven_invoke(command="update", args={
   "ref":"daily/2026-12-06.md:trait:0",
   "trait":"todo",
   "value":"done"
+})
+raven_invoke(command="update", args={
+  "ref":"daily/2026-12-06.md:42",
+  "trait":"due",
+  "value":"2026-12-10"
 })
 raven_invoke(command="update", args={
   "ref":"project/raven#launch",

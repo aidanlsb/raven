@@ -102,6 +102,11 @@ without replacing the on-disk index.
 - `TRAIT_EXISTS`: the section or object already has that named trait elsewhere
   in its direct content. `error.details.existing_trait_id` is the ID to update
   instead of adding a duplicate.
+- `INVALID_LINE`: a line ref (`file.md:42`) is out of range, inside
+  frontmatter, inside a fenced code block, a heading, or blank.
+  `error.details.reason` is `out_of_range`, `frontmatter`, `fenced_code`,
+  `heading`, or `blank`. Use a different body line, or a section/object ref to
+  insert a new trait line.
 
 ## 10. Recovery loop for check/repair tasks
 
