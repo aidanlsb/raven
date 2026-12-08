@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-07
+
 ### Breaking
 - `rvn update` is now `rvn update <ref> <trait> [value]`: create-or-replace a
   named schema trait on a trait line, file line, section, or object. The old
@@ -729,7 +731,8 @@ breaking changes, which are always marked **Breaking** here.
 ### Fixed
 - Release workflow tag annotation validation for tag-push events.
 
-[Unreleased]: https://github.com/aidanlsb/raven/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/aidanlsb/raven/compare/v0.2.0...HEAD
+[v0.2.0]: https://github.com/aidanlsb/raven/compare/v0.1.0...v0.2.0
 [v0.1.0]: https://github.com/aidanlsb/raven/compare/v0.0.41...v0.1.0
 [v0.0.36]: https://github.com/aidanlsb/raven/compare/v0.0.35...v0.0.36
 [v0.0.35]: https://github.com/aidanlsb/raven/compare/v0.0.34...v0.0.35
