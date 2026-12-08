@@ -56,6 +56,7 @@ type BulkPreviewItem struct {
 	Content   string `json:"content"`
 	OldValue  string `json:"old_value"`
 	NewValue  string `json:"new_value"`
+	Added     bool   `json:"added"`
 }
 
 type BulkPreview struct {
@@ -130,6 +131,7 @@ type plannedEdit struct {
 	line       int
 	oldValue   string
 	newValue   string
+	added      bool
 	traitID    string
 	content    string
 	skip       bool
@@ -350,6 +352,7 @@ func applyInlineOnCurrentLine(rt *vaultruntime.Runtime, buf *fileBuf, lineIdx in
 			line:       line1,
 			oldValue:   edit.OldValue,
 			newValue:   newValue,
+			added:      false,
 			traitID:    traitIDOnLine(parseBuf(rt, buf), rt.Schema, line1, traitName),
 			content:    parser.StripTraitAnnotations(edit.Line),
 			skip:       true,
@@ -367,6 +370,7 @@ func applyInlineOnCurrentLine(rt *vaultruntime.Runtime, buf *fileBuf, lineIdx in
 		line:     line1,
 		oldValue: edit.OldValue,
 		newValue: newValue,
+		added:    !edit.Existed,
 		traitID:  id,
 		content:  parser.StripTraitAnnotations(edit.Line),
 	}, nil
@@ -408,7 +412,7 @@ func planObjectOrSection(rt *vaultruntime.Runtime, files map[string]*fileBuf, re
 		scopeID = fileObjectID(doc, resolved.FileObjectID)
 	}
 
-	existing := existingScopeTrait(doc, rt.Schema, scopeID, traitName)
+	existing := existingScopeTraits(doc, rt.Schema, scopeID, traitName)
 
 	placeLine, insert, err := placementLine(doc, buf.lines, resolved, scopeID)
 	if err != nil {
@@ -418,7 +422,7 @@ func planObjectOrSection(rt *vaultruntime.Runtime, files map[string]*fileBuf, re
 		return nil, &BulkResult{ID: ref, FilePath: relPath, Status: "error", Reason: err.Error()}, nil
 	}
 
-	if existing != nil && existing.Line != placeLine {
+	if scopeTraitExistsElsewhere(existing, placeLine) {
 		return nil, nil, duplicateTraitError(existing, traitName)
 	}
 
@@ -450,6 +454,7 @@ func planObjectOrSection(rt *vaultruntime.Runtime, files map[string]*fileBuf, re
 				line:       placeLine,
 				oldValue:   edit.OldValue,
 				newValue:   newValue,
+				added:      false,
 				traitID:    id,
 				content:    parser.StripTraitAnnotations(edit.Line),
 				skip:       true,
@@ -469,15 +474,41 @@ func planObjectOrSection(rt *vaultruntime.Runtime, files map[string]*fileBuf, re
 		line:     line1,
 		oldValue: edit.OldValue,
 		newValue: newValue,
+		added:    !edit.Existed,
 		traitID:  id,
 		content:  parser.StripTraitAnnotations(edit.Line),
 	}, nil, nil
 }
 
-func duplicateTraitError(existing *model.Trait, traitName string) error {
-	return svcerr.New(codes.ErrTraitExists, fmt.Sprintf("trait '@%s' already exists at %s", traitName, existing.ID)).
-		WithSuggestion(fmt.Sprintf("Update the existing trait with: rvn update %s %s <value>", existing.ID, traitName)).
-		WithDetails(map[string]any{"existing_trait_id": existing.ID})
+func duplicateTraitError(existing []*model.Trait, traitName string) error {
+	ids := make([]string, 0, len(existing))
+	for _, t := range existing {
+		if t == nil || t.ID == "" {
+			continue
+		}
+		ids = append(ids, t.ID)
+	}
+	message := fmt.Sprintf("trait '@%s' already exists", traitName)
+	suggestion := "Update an existing trait by ID instead of adding a duplicate"
+	if len(ids) == 1 {
+		message = fmt.Sprintf("trait '@%s' already exists at %s", traitName, ids[0])
+		suggestion = fmt.Sprintf("Update the existing trait with: rvn update %s %s <value>", ids[0], traitName)
+	} else if len(ids) > 1 {
+		message = fmt.Sprintf("trait '@%s' already exists %d times: %s", traitName, len(ids), strings.Join(ids, ", "))
+		suggestion = fmt.Sprintf("Update existing traits by ID, e.g. pipe IDs to: rvn update --stdin %s <value> --confirm", traitName)
+	}
+	return svcerr.New(codes.ErrTraitExists, message).
+		WithSuggestion(suggestion).
+		WithDetails(map[string]any{"existing_trait_ids": ids})
+}
+
+func scopeTraitExistsElsewhere(existing []*model.Trait, placeLine int) bool {
+	for _, t := range existing {
+		if t != nil && t.Line != placeLine {
+			return true
+		}
+	}
+	return false
 }
 
 func placementLine(doc *parser.ParsedDocument, lines []string, resolved *refresolve.ResolveResult, scopeID string) (line int, insert bool, err error) {
@@ -559,10 +590,11 @@ func placementInRange(lines []string, start, endExclusive int) (int, bool, error
 	return start + 1, true, nil
 }
 
-func existingScopeTrait(doc *parser.ParsedDocument, sch *schema.Schema, scopeID, traitName string) *model.Trait {
+func existingScopeTraits(doc *parser.ParsedDocument, sch *schema.Schema, scopeID, traitName string) []*model.Trait {
 	if doc == nil {
 		return nil
 	}
+	var matches []*model.Trait
 	n := 0
 	for _, t := range doc.Traits {
 		if t == nil {
@@ -580,9 +612,9 @@ func existingScopeTrait(doc *parser.ParsedDocument, sch *schema.Schema, scopeID,
 		}
 		clone := *t
 		clone.ID = id
-		return &clone
+		matches = append(matches, &clone)
 	}
-	return nil
+	return matches
 }
 
 func traitIDOnLine(doc *parser.ParsedDocument, sch *schema.Schema, line int, name string) string {
@@ -689,6 +721,7 @@ func buildPreviewFromEdits(traitName string, edits []plannedEdit, extraSkipped [
 			Content:   edit.content,
 			OldValue:  edit.oldValue,
 			NewValue:  edit.newValue,
+			Added:     edit.added,
 		})
 	}
 	return &BulkPreview{Action: "update-trait", Items: items, Skipped: skipped, Total: len(items)}

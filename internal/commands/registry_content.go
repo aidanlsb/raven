@@ -697,7 +697,10 @@ Placement depends on the ref kind:
 If a section/object's first body line already holds only traits, the named
 trait is added to that line. If the named trait already exists elsewhere in
 the section or object's direct content, the command fails with TRAIT_EXISTS
-and the existing trait ID.
+and existing_trait_ids (every matching trait ID in document order).
+
+Bulk and --dry-run previews include added=true when the named trait is being
+created rather than replaced. Human preview shows "@due: (new) → ..." for adds.
 
 Single-target update applies immediately. Pass --dry-run to preview without
 writing.

@@ -15,10 +15,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`rvn query 'trait:todo' --ids | rvn update --stdin todo done --confirm`,
   `--apply "update todo done"`). Unknown traits fail with `TRAIT_NOT_FOUND`.
   Setting a trait that already exists elsewhere in a section or object's
-  direct content fails with `TRAIT_EXISTS` and `existing_trait_id`.
+  direct content fails with `TRAIT_EXISTS` and `existing_trait_ids` (all
+  matches in document order; no singular `existing_trait_id` alias).
   Line refs use the `file.md:42` path:line form (1-based; same convention as
   editor open targets and picker locations). Heading, blank, frontmatter,
   fenced-code, and out-of-range lines fail with `INVALID_LINE`.
+  Bulk and `--dry-run` preview items include `added` (true when creating the
+  named trait). Human preview shows `@due: (new) → 2026-12-10` for adds.
   Bumped shipped skills `raven-core` to 7 and `raven-query` to 6.
 
 ### Security

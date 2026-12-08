@@ -105,6 +105,10 @@ raven_invoke(command="update", args={
 })
 ```
 
+Bulk and `dry-run` preview items include `added` (true when creating the named
+trait, false when replacing). Empty `old_value` is not enough to tell those
+apart for valueless traits.
+
 Edit applies immediately; preview only when you need to verify the diff first:
 
 ```text

@@ -273,6 +273,11 @@ rvn query 'trait:todo' --ids | rvn update --stdin todo done --confirm
 rvn update --trait-id daily/2026-12-06.md:trait:0 --trait-id daily/2026-12-07.md:trait:0 todo done --confirm
 ```
 
+If a section or object already has that named trait elsewhere in its direct
+content, the command fails with `TRAIT_EXISTS` and `existing_trait_ids` (every
+match in document order). Bulk and `--dry-run` previews set `added` when the
+trait is being created; human preview shows `@due: (new) → 2026-12-10`.
+
 ### `rvn write`
 
 Create an object if it does not exist, or replace it if it does. This is the

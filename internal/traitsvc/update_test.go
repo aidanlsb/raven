@@ -383,13 +383,87 @@ More body.
 	if !ok || svcErr.Code != codes.ErrTraitExists {
 		t.Fatalf("error = %v, want TRAIT_EXISTS", err)
 	}
-	existing, _ := svcErr.Details["existing_trait_id"].(string)
-	if existing == "" {
-		t.Fatalf("expected existing_trait_id in details: %#v", svcErr.Details)
+	ids := existingTraitIDs(t, svcErr)
+	if len(ids) != 1 || ids[0] == "" {
+		t.Fatalf("expected one existing_trait_ids entry: %#v", svcErr.Details)
 	}
-	if !strings.Contains(err.Error(), existing) {
-		t.Fatalf("error %q should include existing trait id %q", err, existing)
+	if _, ok := svcErr.Details["existing_trait_id"]; ok {
+		t.Fatalf("singular existing_trait_id must not be present: %#v", svcErr.Details)
 	}
+	if !strings.Contains(err.Error(), ids[0]) {
+		t.Fatalf("error %q should include existing trait id %q", err, ids[0])
+	}
+}
+
+func TestUpdateDuplicateMultipleError(t *testing.T) {
+	t.Parallel()
+	_, rt := setupUpdateVault(t, "projects/raven.md", `---
+type: project
+title: Raven
+---
+Intro.
+
+@todo(open)
+
+@todo(open)
+
+@todo(open)
+`)
+
+	_, err := Update(rt, UpdateRequest{
+		Refs:      []string{"projects/raven"},
+		TraitName: "todo",
+		Value:     "done",
+		Confirm:   true,
+	})
+	if err == nil {
+		t.Fatal("expected TRAIT_EXISTS")
+	}
+	svcErr, ok := svcerr.AsError(err)
+	if !ok || svcErr.Code != codes.ErrTraitExists {
+		t.Fatalf("error = %v, want TRAIT_EXISTS", err)
+	}
+	ids := existingTraitIDs(t, svcErr)
+	wantIDs := []string{
+		"projects/raven.md:trait:0",
+		"projects/raven.md:trait:1",
+		"projects/raven.md:trait:2",
+	}
+	if len(ids) != len(wantIDs) {
+		t.Fatalf("existing_trait_ids = %#v, want %v", ids, wantIDs)
+	}
+	for i, want := range wantIDs {
+		if ids[i] != want {
+			t.Fatalf("existing_trait_ids = %#v, want %v", ids, wantIDs)
+		}
+	}
+	if _, ok := svcErr.Details["existing_trait_id"]; ok {
+		t.Fatalf("singular existing_trait_id must not be present: %#v", svcErr.Details)
+	}
+	if !strings.Contains(err.Error(), "already exists 3 times:") {
+		t.Fatalf("error %q should report 3 matches", err)
+	}
+	for _, id := range ids {
+		if !strings.Contains(err.Error(), id) {
+			t.Fatalf("error %q should include %q", err, id)
+		}
+	}
+	if !strings.Contains(svcErr.Suggestion, "rvn update --stdin todo <value> --confirm") {
+		t.Fatalf("suggestion %q should mention bulk update by trait ID", svcErr.Suggestion)
+	}
+}
+
+func existingTraitIDs(t *testing.T, svcErr *svcerr.Error) []string {
+	t.Helper()
+	raw, ok := svcErr.Details["existing_trait_ids"]
+	if !ok {
+		t.Fatalf("expected existing_trait_ids in details: %#v", svcErr.Details)
+	}
+	ids, ok := raw.([]string)
+	if !ok {
+		t.Fatalf("existing_trait_ids = %#v, want []string", raw)
+	}
+	return ids
 }
 
 func TestUpdateUnknownTrait(t *testing.T) {
@@ -441,8 +515,42 @@ Body.
 	if result.Preview.Items[0].ID == "" {
 		t.Fatal("preview item missing trait id")
 	}
+	if !result.Preview.Items[0].Added {
+		t.Fatal("expected added=true for a new trait")
+	}
 	if v.ReadFile("projects/raven.md") != before {
 		t.Fatal("dry-run mutated the file")
+	}
+}
+
+func TestUpdatePreviewReplaceNotAdded(t *testing.T) {
+	t.Parallel()
+	_, rt := setupUpdateVault(t, "notes/tasks.md", `---
+type: page
+---
+# Tasks
+
+- [ ] First @todo(open)
+`)
+
+	result, err := Update(rt, UpdateRequest{
+		Refs:      []string{"notes/tasks.md:trait:0"},
+		TraitName: "todo",
+		Value:     "done",
+		Confirm:   false,
+	})
+	if err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	if result.Preview == nil || len(result.Preview.Items) != 1 {
+		t.Fatalf("preview = %#v", result.Preview)
+	}
+	item := result.Preview.Items[0]
+	if item.Added {
+		t.Fatal("expected added=false when replacing an existing trait")
+	}
+	if item.OldValue != "open" || item.NewValue != "done" {
+		t.Fatalf("preview values = %#v", item)
 	}
 }
 

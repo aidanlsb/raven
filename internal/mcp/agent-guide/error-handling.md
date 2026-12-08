@@ -100,8 +100,10 @@ without replacing the on-disk index.
   target is gone from the index. For the old two-argument form
   (`update <trait_id> <value>`), retry as `update <ref> <trait> [value]`.
 - `TRAIT_EXISTS`: the section or object already has that named trait elsewhere
-  in its direct content. `error.details.existing_trait_id` is the ID to update
-  instead of adding a duplicate.
+  in its direct content. `error.details.existing_trait_ids` lists every matching
+  trait ID in document order (no singular `existing_trait_id`). With one match,
+  update that ID. With several, update by trait ID (pipe IDs to
+  `rvn update --stdin <trait> <value> --confirm`).
 - `INVALID_LINE`: a line ref (`file.md:42`) is out of range, inside
   frontmatter, inside a fenced code block, a heading, or blank.
   `error.details.reason` is `out_of_range`, `frontmatter`, `fenced_code`,

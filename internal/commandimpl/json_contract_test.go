@@ -147,6 +147,12 @@ func TestJSONContractPinsEnvelopeData(t *testing.T) {
 			setup:   withJSONContractUpdateDuplicate,
 		},
 		{
+			name:    "update_duplicate_multiple",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "due", "value": "2026-12-10"},
+			setup:   withJSONContractUpdateDuplicateMultiple,
+		},
+		{
 			name:    "update_unknown_trait",
 			handler: HandleUpdate,
 			args:    map[string]any{"ref": "projects/raven", "trait": "bogus", "value": "x"},
@@ -162,6 +168,12 @@ func TestJSONContractPinsEnvelopeData(t *testing.T) {
 			handler: HandleUpdate,
 			args:    map[string]any{"trait": "priority", "value": "high"},
 			setup:   withJSONContractUpdateBulkPreview,
+		},
+		{
+			name:    "update_bulk_preview_add",
+			handler: HandleUpdate,
+			args:    map[string]any{"trait": "due", "value": "2026-12-10"},
+			setup:   withJSONContractUpdateBulkPreviewAdd,
 		},
 		{
 			name:    "update_line_replace",
@@ -486,6 +498,27 @@ More body.
 	req.Args["ref"] = "projects/dupe"
 }
 
+func withJSONContractUpdateDuplicateMultiple(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {
+	t.Helper()
+	v.WriteFile("projects/dupe.md", `---
+type: project
+title: Dupe
+---
+Intro.
+
+@due(2026-01-01)
+
+@due(2026-02-01)
+
+@due(2026-03-01)
+`)
+	reindexForEditTest(t, v.Path)
+	if req.Args == nil {
+		req.Args = map[string]any{}
+	}
+	req.Args["ref"] = "projects/dupe"
+}
+
 func withJSONContractUpdateDryRun(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {
 	t.Helper()
 	req.Preview = true
@@ -533,6 +566,24 @@ type: page
 	}
 	req.Args["stdin"] = true
 	req.Args["trait_ids"] = []any{"tasks/task.md:trait:0", "tasks/task.md:trait:1"}
+}
+
+func withJSONContractUpdateBulkPreviewAdd(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {
+	t.Helper()
+	v.WriteFile("tasks/task.md", `---
+type: page
+---
+# Task
+
+- First task
+- Second task
+`)
+	reindexForEditTest(t, v.Path)
+	if req.Args == nil {
+		req.Args = map[string]any{}
+	}
+	req.Args["stdin"] = true
+	req.Args["trait_ids"] = []any{"tasks/task.md:6", "tasks/task.md:7"}
 }
 
 func withJSONContractGlobalConfig(t *testing.T, v *testutil.TestVault, req *commandexec.Request) {

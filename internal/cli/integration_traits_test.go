@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -136,6 +137,37 @@ type: page
 
 	// The medium priority task should be unchanged
 	v.AssertFileContains("tasks/task2.md", "@priority(medium) Third task")
+}
+
+func TestIntegration_TraitBulkUpdatePreviewShowsAdd(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.PersonProjectSchema()).
+		WithFile("tasks/task1.md", `---
+type: page
+---
+# Task 1
+
+- First task
+`).
+		Build()
+
+	v.RunCLI("reindex").MustSucceed(t)
+
+	human := v.RunCLIHumanWithStdin("tasks/task1.md:6\n", "update", "--stdin", "due", "2026-12-10")
+	if human.ExitCode != 0 {
+		t.Fatalf("preview failed: exit=%d stdout=%q stderr=%q", human.ExitCode, human.Stdout, human.Stderr)
+	}
+	if !strings.Contains(human.Stdout, "@due: (new) → 2026-12-10") {
+		t.Fatalf("expected add preview, got stdout=%q", human.Stdout)
+	}
+	if strings.Contains(human.Stdout, "@due:  →") {
+		t.Fatalf("blank old-value preview should not appear, got stdout=%q", human.Stdout)
+	}
+	v.AssertFileContains("tasks/task1.md", "- First task")
+	if strings.Contains(v.ReadFile("tasks/task1.md"), "@due") {
+		t.Fatal("preview must not write the trait")
+	}
 }
 
 // TestIntegration_TraitUpdateCommand tests the update command for trait IDs.
