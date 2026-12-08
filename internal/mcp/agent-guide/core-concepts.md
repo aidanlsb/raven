@@ -44,7 +44,11 @@ references and does not render as a file link or image.
 Commands that target one existing vault item use `reference`; retired
 `object` / `object_id` spellings are not aliases. Most bulk target commands use
 `references`; bulk `add`/`move` use `object_ids`, and bulk `update` uses
-`trait_ids`. Confirm the exact array key with `raven_describe`. The shared
+`trait_ids` (trait IDs, line refs, section IDs, or object IDs) plus a required
+`trait` name. Single-target `update` uses `ref` (not `reference`) plus `trait`
+and optional `value`. Line refs are `file.md:42` (1-based path:line, the same
+form as editor/picker locations). Confirm the exact array key with
+`raven_describe`. The shared
 reference grammar accepts canonical object IDs, vault-relative Markdown paths,
 section IDs (`object#fragment`), aliases, name-field values,
 and unambiguous short forms. Date-aware commands also accept ISO and documented

@@ -152,8 +152,8 @@ For type queries (type:...):
 
 For trait queries (trait:...):
 - Returns preview by default. Changes are NOT applied unless confirm=true.
-- Supported command: update <new_value> (updates trait values in-place)
-- Example: trait:todo .value==todo --apply "update done" marks todos as done`,
+- Supported command: update <trait> [value] (create-or-replace the named trait on each result's line)
+- Example: trait:todo .value==todo --apply "update todo done" marks todos as done`,
 		Args: []ArgMeta{
 			{Name: "query_string", Description: "Query string (e.g., 'type:project .status==active', 'link .ext==pdf', or saved query name) optionally followed by saved-query inputs.", Required: true},
 		},
@@ -164,7 +164,7 @@ For trait queries (trait:...):
 			{Name: "limit", Description: "Maximum number of query results to return (0 means no limit)", Type: FlagTypeInt},
 			{Name: "offset", Description: "Zero-based offset for query results", Type: FlagTypeInt},
 			{Name: "count-only", Description: "Return only the total count of matches (no items or IDs)", Type: FlagTypeBool},
-			{Name: "apply", Description: "Apply bulk operation to results (e.g., 'set status=done', 'delete', 'add @reviewed', 'update done')", Type: FlagTypeStringSlice},
+			{Name: "apply", Description: "Apply bulk operation to results (e.g., 'set status=done', 'delete', 'add @reviewed', 'update todo done')", Type: FlagTypeStringSlice},
 			{Name: "confirm", Description: "Apply bulk changes (without this flag, shows preview only)", Type: FlagTypeBool},
 			{Name: "pipe", Description: "Force pipe-friendly output for shell pipelines (jq, head, sort)", Type: FlagTypeBool},
 			{Name: "no-pipe", Description: "Force human-readable output format", Type: FlagTypeBool},
@@ -188,7 +188,7 @@ For trait queries (trait:...):
 			"rvn query 'trait:todo .value==todo' --count-only --json",
 			"rvn query 'type:issue .status==open' --browse",
 			"rvn query 'type:project .status==active' --apply 'set status=done' --confirm --json",
-			"rvn query 'trait:todo .value==todo' --apply 'update done' --confirm --json",
+			"rvn query 'trait:todo .value==todo' --apply 'update todo done' --confirm --json",
 			"rvn query tasks --json",
 			"rvn query tasks --limit 100 --json",
 			"rvn query project-todos raven --json",

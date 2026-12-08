@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"INVALID_LINE","message":"line 5 is blank","details":{"file":"tasks/lines.md","line":5,"reason":"blank","ref":"tasks/lines.md:5"},"suggestion":"Set traits on a non-blank line, or use a section/object ref to insert a trait line"}}

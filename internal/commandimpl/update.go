@@ -12,62 +12,69 @@ import (
 	"github.com/aidanlsb/raven/internal/vaultsession"
 )
 
-func updateMissingBulkTraitIDs(caller commandexec.Caller) (string, string) {
+const updateUsage = "Usage: rvn update <ref> <trait> [value]"
+
+func updateMissingBulkRefs(caller commandexec.Caller) (string, string) {
 	if caller.IsMachine() {
 		return "no trait_ids provided for bulk update", "Provide trait_ids for the bulk update and retry"
 	}
-	return "no trait IDs provided via stdin", "Pipe trait IDs to stdin, one per line"
+	return "no refs provided via stdin", "Pipe object, section, or trait IDs to stdin, one per line"
 }
 
 // HandleUpdate executes the canonical `update` command.
 func HandleUpdate(_ context.Context, req commandexec.Request) commandexec.Result {
 	vaultPath := strings.TrimSpace(req.VaultPath)
 
-	traitIDs := commandIDsArg(req.Args, "trait_ids")
-	stdinMode := boolArg(req.Args, "stdin") || len(traitIDs) > 0
-	newValue := strings.TrimSpace(stringArg(req.Args, "value"))
-	if newValue == "" {
-		failure := commandexec.Failure("MISSING_ARGUMENT", "no value specified", nil, "Usage: rvn update <trait_id> <new_value>")
+	refs := commandIDsArg(req.Args, "trait_ids")
+	stdinMode := boolArg(req.Args, "stdin") || len(refs) > 0
+	traitName := strings.TrimSpace(stringArg(req.Args, "trait"))
+	value := strings.TrimSpace(stringArg(req.Args, "value"))
+
+	if traitName == "" {
+		failure := commandexec.Failure("MISSING_ARGUMENT", "no trait specified", nil, updateUsage)
 		if stdinMode {
-			return failure.WithAttemptedIDs("trait_ids", traitIDs)
+			return failure.WithAttemptedIDs("trait_ids", refs)
 		}
 		return failure
 	}
 
 	confirm := req.Confirm
 	if !stdinMode {
-		singleID := strings.TrimSpace(stringArg(req.Args, "trait_id"))
-		if singleID == "" {
-			return commandexec.Failure("MISSING_ARGUMENT", "requires trait-id and new value arguments", nil, "Usage: rvn update <trait_id> <new_value>")
+		singleRef := strings.TrimSpace(stringArg(req.Args, "ref"))
+		if singleRef == "" {
+			return commandexec.Failure("MISSING_ARGUMENT", "requires ref and trait arguments", nil, updateUsage)
 		}
-		if !strings.Contains(singleID, ":trait:") {
-			return commandexec.Failure("INVALID_INPUT", "invalid trait ID format", nil, "Trait IDs look like: path/file.md:trait:N")
-		}
-		traitIDs = []string{singleID}
-		// Single-object updates apply immediately unless the caller requested a
-		// dry run, which normalizes to req.Preview.
+		refs = []string{singleRef}
 		confirm = !req.Preview
 	}
-	if len(traitIDs) == 0 {
-		message, suggestion := updateMissingBulkTraitIDs(req.Caller)
+	if len(refs) == 0 {
+		message, suggestion := updateMissingBulkRefs(req.Caller)
 		return commandexec.Failure("MISSING_ARGUMENT", message, nil, suggestion)
 	}
 
 	sess, failure := openSession(vaultPath, vaultsession.RequiredDB())
 	if failure.Error != nil {
 		if stdinMode {
-			return failure.WithAttemptedIDs("trait_ids", traitIDs)
+			return failure.WithAttemptedIDs("trait_ids", refs)
 		}
 		return failure
 	}
 	defer sess.Close()
 
+	updateReq := traitsvc.UpdateRequest{
+		Refs:      refs,
+		TraitName: traitName,
+		Value:     value,
+		Confirm:   confirm,
+		Bulk:      stdinMode,
+	}
+
 	if !confirm {
-		result, err := traitsvc.Update(sess.Runtime(), traitIDs, newValue, confirm, stdinMode)
+		result, err := traitsvc.Update(sess.Runtime(), updateReq)
 		if err != nil {
 			failure := mapTraitMutationError(err)
 			if stdinMode {
-				return failure.WithAttemptedIDs("trait_ids", traitIDs)
+				return failure.WithAttemptedIDs("trait_ids", refs)
 			}
 			return failure
 		}
@@ -75,7 +82,7 @@ func HandleUpdate(_ context.Context, req commandexec.Request) commandexec.Result
 	}
 
 	result, proj, failure := mutateMapped(sess, func(rt *vaultruntime.Runtime) (*traitsvc.UpdateResult, mutation.ChangeSet, error) {
-		result, err := traitsvc.Update(rt, traitIDs, newValue, true, stdinMode)
+		result, err := traitsvc.Update(rt, updateReq)
 		if err != nil {
 			return nil, mutation.ChangeSet{}, err
 		}
@@ -83,7 +90,7 @@ func HandleUpdate(_ context.Context, req commandexec.Request) commandexec.Result
 	}, mapTraitMutationError)
 	if failure.Error != nil {
 		if stdinMode {
-			return failure.WithAttemptedIDs("trait_ids", traitIDs)
+			return failure.WithAttemptedIDs("trait_ids", refs)
 		}
 		return failure
 	}

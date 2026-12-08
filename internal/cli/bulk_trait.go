@@ -19,6 +19,13 @@ type TraitBulkPreview = traitsvc.BulkPreview
 
 type TraitBulkSummary = traitsvc.BulkSummary
 
+func formatTraitPreviewChange(item TraitBulkPreviewItem) string {
+	if item.Added {
+		return fmt.Sprintf("@%s: (new) → %s", item.TraitType, item.NewValue)
+	}
+	return fmt.Sprintf("@%s: %s → %s", item.TraitType, item.OldValue, item.NewValue)
+}
+
 // printTraitBulkPreview prints a human-readable preview of trait bulk operations.
 func printTraitBulkPreview(preview *TraitBulkPreview) {
 	if len(preview.Items) == 0 {
@@ -30,7 +37,7 @@ func printTraitBulkPreview(preview *TraitBulkPreview) {
 	if len(preview.Items) > 0 {
 		for _, item := range preview.Items {
 			fmt.Println(ui.Bullet(fmt.Sprintf("%s:%d", ui.FilePath(item.FilePath), item.Line)))
-			fmt.Println(ui.Indent(2, fmt.Sprintf("@%s: %s → %s", item.TraitType, item.OldValue, item.NewValue)))
+			fmt.Println(ui.Indent(2, formatTraitPreviewChange(item)))
 			if item.Content != "" {
 				content := item.Content
 				if len(content) > 50 {

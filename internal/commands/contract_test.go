@@ -26,6 +26,18 @@ func TestBuildCommandContractUpdateUsesTraitIDsForBulkStdin(t *testing.T) {
 	if !containsString(contract.ParameterOrder, "trait_ids") {
 		t.Fatalf("parameter order %v does not include trait_ids", contract.ParameterOrder)
 	}
+	if _, ok := contract.Parameters["trait"]; !ok {
+		t.Fatalf("expected trait parameter, got %#v", contract.Parameters)
+	}
+	if !contract.Parameters["trait"].Required {
+		t.Fatal("trait should be required")
+	}
+	if _, ok := contract.Parameters["ref"]; !ok {
+		t.Fatalf("expected ref parameter, got %#v", contract.Parameters)
+	}
+	if _, ok := contract.Parameters["trait_id"]; ok {
+		t.Fatal("did not expect retired trait_id parameter")
+	}
 }
 
 func TestValidateArgumentsStrictRejectsRetiredUpdateBulkAliases(t *testing.T) {
@@ -39,6 +51,7 @@ func TestValidateArgumentsStrictRejectsRetiredUpdateBulkAliases(t *testing.T) {
 
 	normalized, issues := ValidateArgumentsStrict(spec, map[string]interface{}{
 		"stdin":     true,
+		"trait":     "todo",
 		"value":     "done",
 		"trait-ids": []interface{}{"tasks/task1.md:trait:0", "tasks/task1.md:trait:1"},
 	})
@@ -55,6 +68,7 @@ func TestValidateArgumentsStrictRejectsRetiredUpdateBulkAliases(t *testing.T) {
 
 			_, issues := ValidateArgumentsStrict(spec, map[string]interface{}{
 				"stdin": true,
+				"trait": "todo",
 				"value": "done",
 				key:     []interface{}{"tasks/task1.md:trait:0", "tasks/task1.md:trait:1"},
 			})

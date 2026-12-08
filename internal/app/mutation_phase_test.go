@@ -305,10 +305,10 @@ func TestMutationPhaseUpdateTrait(t *testing.T) {
 	}
 	traitID := payload.IDs[0]
 
-	preview := runInvoked(t, v.Path, "update", map[string]any{"trait_id": traitID, "value": "high"}, withDryRun)
+	preview := runInvoked(t, v.Path, "update", map[string]any{"ref": traitID, "trait": "priority", "value": "high"}, withDryRun)
 	requirePhase(t, preview, commandexec.MutationPhasePreview)
 
-	applied := runInvoked(t, v.Path, "update", map[string]any{"trait_id": traitID, "value": "high"}, nil)
+	applied := runInvoked(t, v.Path, "update", map[string]any{"ref": traitID, "trait": "priority", "value": "high"}, nil)
 	requirePhase(t, applied, commandexec.MutationPhaseApplied)
 }
 

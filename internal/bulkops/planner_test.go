@@ -91,9 +91,12 @@ func TestPlanTraitApply(t *testing.T) {
 	traits := []model.Trait{{ID: "daily/2026-01-01.md:trait:1"}}
 
 	t.Run("builds update plan", func(t *testing.T) {
-		got, err := PlanTraitApply(&RawApplyCommand{Command: "update", Args: []string{"done"}}, traits)
+		got, err := PlanTraitApply(&RawApplyCommand{Command: "update", Args: []string{"todo", "done"}}, traits)
 		if err != nil {
 			t.Fatalf("PlanTraitApply returned error: %v", err)
+		}
+		if got.TraitName != "todo" {
+			t.Fatalf("TraitName = %q, want todo", got.TraitName)
 		}
 		if got.NewValue != "done" {
 			t.Fatalf("NewValue = %q, want done", got.NewValue)

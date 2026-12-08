@@ -209,9 +209,9 @@ at `args.path` and does not use the API's pinned vault. Vault-scoped commands
 run against the pinned vault; `VaultScopeNone` commands (for example `version`,
 `config_show`, `vault_list` without `--path-only`) omit that path.
 
-Bulk writes still preview unless `confirm` is set. Single-object `set` / `move`
-apply immediately unless `dry-run` is set. Read `meta.mutation.phase`; do not
-infer apply-vs-preview from ad-hoc data fields.
+Bulk writes still preview unless `confirm` is set. Single-object `set` /
+`update` / `move` apply immediately unless `dry-run` is set. Read
+`meta.mutation.phase`; do not infer apply-vs-preview from ad-hoc data fields.
 
 ## Example
 

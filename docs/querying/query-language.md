@@ -552,7 +552,7 @@ rvn query 'trait:due .value<today' --ids
 rvn query 'link .ext==pdf within(type:project)' --json
 rvn query 'type:project refs([[company/acme]])' --json
 rvn query 'type:project .status==active' --browse
-rvn query 'trait:todo .value==todo' --pipe | rvn pick --multi | rvn update --stdin done --confirm
+rvn query 'trait:todo .value==todo' --pipe | rvn pick --multi | rvn update --stdin todo done --confirm
 ```
 
 Key flags:
@@ -662,7 +662,7 @@ Flags such as `--refresh`, `--no-refresh`, `--ids`, `--limit`, `--offset`, `--co
 ### Bulk operations by query type
 
 - Object query `--apply` supports: `set`, `add`, `delete`, `move`.
-- Trait query `--apply` supports only: `update <new_value>`.
+- Trait query `--apply` supports only: `update <trait> [value]`.
 - Link queries and section queries do not support `--apply`. Use
   `rvn section move <file#slug>` to move a section.
 - All `--apply` operations preview by default; use `--confirm` to apply.
@@ -674,7 +674,7 @@ Examples:
 rvn query 'type:project has(trait:due .value<today)' --apply 'set status=overdue' --confirm
 
 # Trait query bulk update
-rvn query 'trait:todo .value==todo' --apply 'update done' --confirm
+rvn query 'trait:todo .value==todo' --apply 'update todo done' --confirm
 ```
 
 ## Quick Reference

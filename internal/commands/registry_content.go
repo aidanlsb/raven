@@ -672,41 +672,68 @@ The reserved type field cannot be unset; use reclassify to change object type.`,
 	},
 	"update": {
 		Name:         "update",
-		Use:          "update <trait_id> <new_value>",
-		Description:  "Update a trait's value",
+		Use:          "update <ref> <trait> [value]",
+		Description:  "Set a named trait on a trait line, file line, section, or object (create-or-replace)",
 		MutexGroups:  [][]string{{"stdin", "trait-id"}},
 		VariadicJoin: true,
-		LongDesc: `Update the value of a trait annotation.
+		LongDesc: `Set a named trait: replace its value if present, or add it if not.
 
-Trait IDs look like "path/file.md:trait:N" and can be obtained via:
-  - rvn query "trait:todo" --ids
+The trait name and value are validated against schema.yaml. Unknown traits
+are errors. Omit value for valueless/marker traits.
 
-Single-object update applies immediately. Pass --dry-run to preview the value
-change without writing.
+Placement depends on the ref kind:
+- Trait ID (file.md:trait:N): the line that trait is on. Replaces the named
+  trait on that line if present, otherwise appends it inline.
+- Line ref (file.md:42): the same inline replace-or-append as a trait ID, on
+  that 1-based line. This is the path:line form used by editor open targets
+  and picker locations. The file part is any accepted file/object ref.
+  Heading lines, blank lines, frontmatter, fenced code, and out-of-range
+  lines fail with INVALID_LINE.
+- Section ID (file#slug): a standalone trait line at the top of the section's
+  direct content, immediately below the heading. Never on the heading line.
+- Object ID: a standalone trait line at the top of the object's body (just
+  below frontmatter for file objects).
+
+If a section/object's first body line already holds only traits, the named
+trait is added to that line. If the named trait already exists elsewhere in
+the section or object's direct content, the command fails with TRAIT_EXISTS
+and existing_trait_ids (every matching trait ID in document order).
+
+Bulk and --dry-run previews include added=true when the named trait is being
+created rather than replaced. Human preview shows "@due: (new) → ..." for adds.
+
+Single-target update applies immediately. Pass --dry-run to preview without
+writing.
 
 Bulk operations:
-Use --stdin to read trait IDs from stdin (one per line).
-Use repeated --trait-id flags to provide an explicit trait ID list without stdin.`,
+Use --stdin to read refs from stdin (one per line).
+Use repeated --trait-id flags to provide an explicit ref list without stdin.
+The trait name is required in bulk too.`,
 		Args: []ArgMeta{
-			{Name: "trait_id", Description: "Trait ID to update (e.g., daily/2026-01-25.md:trait:0)", Required: false},
-			{Name: "value", Description: "New trait value", Required: true, Variadic: true, StdinIndependent: true},
+			{Name: "ref", Description: "Trait ID, line ref (file.md:42), section ID, or object ID to set the trait on", Required: false, Examples: []string{"daily/2026-12-06.md:trait:0", "daily/2026-12-06.md:42", "project/raven#launch", "project/raven"}},
+			{Name: "trait", Description: "Trait name to set (schema trait, without @)", Required: true, DynamicComp: "traits", StdinIndependent: true, Examples: []string{"todo", "due", "priority"}},
+			{Name: "value", Description: "Trait value (omit for valueless traits)", Required: false, Variadic: true, StdinIndependent: true},
 		},
 		Flags: []FlagMeta{
-			{Name: "stdin", Description: "Read trait IDs from stdin for bulk operations", Type: FlagTypeBool},
-			{Name: "trait-id", ArgsKey: "trait_ids", Description: "Trait ID for explicit-list bulk update (repeatable)", Type: FlagTypeStringSlice, Examples: []string{"daily/2026-01-25.md:trait:0"}},
+			{Name: "stdin", Description: "Read refs from stdin for bulk operations", Type: FlagTypeBool},
+			{Name: "trait-id", ArgsKey: "trait_ids", Description: "Ref for explicit-list bulk update (repeatable; trait ID, line ref, section ID, or object ID)", Type: FlagTypeStringSlice, Examples: []string{"daily/2026-12-06.md:trait:0", "daily/2026-12-06.md:42"}},
 			{Name: "confirm", Description: "Apply bulk changes (without this flag, bulk shows preview only)", Type: FlagTypeBool},
-			{Name: "dry-run", Description: "Preview a single-object update without applying it", Type: FlagTypeBool},
+			{Name: "dry-run", Description: "Preview a single-target update without applying it", Type: FlagTypeBool},
 		},
 		BulkStdinArgName: "trait_ids",
 		Examples: []string{
-			"rvn update daily/2026-01-25.md:trait:0 done --json",
-			"rvn update daily/2026-01-25.md:trait:0 done --dry-run --json",
-			"rvn query 'trait:todo' --ids | rvn update --stdin done --confirm --json",
+			"rvn update daily/2026-12-06.md:trait:0 todo done --json",
+			"rvn update daily/2026-12-06.md:trait:0 due 2026-12-10 --json",
+			"rvn update daily/2026-12-06.md:42 due 2026-12-10 --json",
+			"rvn update project/raven#launch due 2026-12-10 --json",
+			"rvn update project/raven priority high --json",
+			"rvn update daily/2026-12-06.md:trait:0 todo done --dry-run --json",
+			"rvn query 'trait:todo' --ids | rvn update --stdin todo done --confirm --json",
 		},
 		UseCases: []string{
-			"Update a specific trait by ID",
-			"Bulk update trait values via --stdin",
-			"Bulk update an explicit list of trait IDs without stdin piping",
+			"Set or replace a trait on a trait line, file line, section, or object",
+			"Add a trait such as @due to a todo line or a project",
+			"Bulk set a named trait via --stdin or repeated --trait-id",
 		},
 	},
 	"edit": {

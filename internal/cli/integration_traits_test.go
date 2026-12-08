@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -119,7 +120,7 @@ type: page
 	v.RunCLI("reindex").MustSucceed(t)
 
 	// Preview bulk update on low priority traits (should not apply)
-	result := v.RunCLI("query", "trait:priority .value==low", "--apply", "update high")
+	result := v.RunCLI("query", "trait:priority .value==low", "--apply", "update priority high")
 	result.MustSucceed(t)
 
 	// Files should still have low priority since we didn't confirm
@@ -127,7 +128,7 @@ type: page
 	v.AssertFileContains("tasks/task1.md", "@priority(low) Second task")
 
 	// Now confirm the bulk operation
-	result = v.RunCLI("query", "trait:priority .value==low", "--apply", "update high", "--confirm")
+	result = v.RunCLI("query", "trait:priority .value==low", "--apply", "update priority high", "--confirm")
 	result.MustSucceed(t)
 
 	// Files should now have high priority
@@ -136,6 +137,37 @@ type: page
 
 	// The medium priority task should be unchanged
 	v.AssertFileContains("tasks/task2.md", "@priority(medium) Third task")
+}
+
+func TestIntegration_TraitBulkUpdatePreviewShowsAdd(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.PersonProjectSchema()).
+		WithFile("tasks/task1.md", `---
+type: page
+---
+# Task 1
+
+- First task
+`).
+		Build()
+
+	v.RunCLI("reindex").MustSucceed(t)
+
+	human := v.RunCLIHumanWithStdin("tasks/task1.md:6\n", "update", "--stdin", "due", "2026-12-10")
+	if human.ExitCode != 0 {
+		t.Fatalf("preview failed: exit=%d stdout=%q stderr=%q", human.ExitCode, human.Stdout, human.Stderr)
+	}
+	if !strings.Contains(human.Stdout, "@due: (new) → 2026-12-10") {
+		t.Fatalf("expected add preview, got stdout=%q", human.Stdout)
+	}
+	if strings.Contains(human.Stdout, "@due:  →") {
+		t.Fatalf("blank old-value preview should not appear, got stdout=%q", human.Stdout)
+	}
+	v.AssertFileContains("tasks/task1.md", "- First task")
+	if strings.Contains(v.ReadFile("tasks/task1.md"), "@due") {
+		t.Fatal("preview must not write the trait")
+	}
 }
 
 // TestIntegration_TraitUpdateCommand tests the update command for trait IDs.
@@ -157,13 +189,13 @@ type: page
 	v.RunCLI("reindex").MustSucceed(t)
 
 	// Single update by trait ID
-	result := v.RunCLI("update", "tasks/task1.md:trait:0", "high")
+	result := v.RunCLI("update", "tasks/task1.md:trait:0", "priority", "high")
 	result.MustSucceed(t)
 	v.AssertFileContains("tasks/task1.md", "@priority(high) First task")
 	v.AssertFileContains("tasks/task1.md", "@priority(low) Second task")
 
 	// Bulk update by stdin
-	result = v.RunCLIWithStdin("tasks/task1.md:trait:1\n", "update", "--stdin", "medium", "--confirm")
+	result = v.RunCLIWithStdin("tasks/task1.md:trait:1\n", "update", "--stdin", "priority", "medium", "--confirm")
 	result.MustSucceed(t)
 	v.AssertFileContains("tasks/task1.md", "@priority(medium) Second task")
 }
@@ -187,7 +219,7 @@ type: page
 	result := v.RunCLI("update",
 		"--trait-id", "tasks/task1.md:trait:0",
 		"--trait-id", "tasks/task1.md:trait:1",
-		"high",
+		"priority", "high",
 	)
 	result.MustSucceed(t)
 	if preview, ok := result.Data["preview"].(bool); !ok || !preview {
@@ -203,7 +235,7 @@ type: page
 		"--trait-id", "tasks/task1.md:trait:0",
 		"--trait-id", "tasks/task1.md:trait:1",
 		"--confirm",
-		"high",
+		"priority", "high",
 	)
 	result.MustSucceed(t)
 	v.AssertFileContains("tasks/task1.md", "@priority(high) First task")
@@ -216,7 +248,7 @@ func TestIntegration_TraitUpdateRejectsStdinAndExplicitTraitIDs(t *testing.T) {
 		WithSchema(testutil.PersonProjectSchema()).
 		Build()
 
-	result := v.RunCLI("update", "--stdin", "--trait-id", "tasks/task1.md:trait:0", "high")
+	result := v.RunCLI("update", "--stdin", "--trait-id", "tasks/task1.md:trait:0", "priority", "high")
 	result.MustFail(t, "INVALID_INPUT")
 	result.MustFailWithMessage(t, "mutually exclusive")
 }
@@ -236,7 +268,7 @@ type: page
 
 	v.RunCLI("reindex").MustSucceed(t)
 
-	result := v.RunCLI("update", "tasks/task1.md:trait:0", "tomorrow")
+	result := v.RunCLI("update", "tasks/task1.md:trait:0", "due", "tomorrow")
 	result.MustSucceed(t)
 
 	tomorrow := time.Now().AddDate(0, 0, 1).Format("2006-01-02")
@@ -258,8 +290,29 @@ type: page
 
 	v.RunCLI("reindex").MustSucceed(t)
 
-	result := v.RunCLI("update", "tasks/task1.md:trait:0", "critical")
+	result := v.RunCLI("update", "tasks/task1.md:trait:0", "priority", "critical")
 	result.MustFailWithMessage(t, "invalid value for trait '@priority'")
+	v.AssertFileContains("tasks/task1.md", "@priority(low) First task")
+}
+
+func TestIntegration_TraitUpdateRejectsOldTwoArgForm(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.PersonProjectSchema()).
+		WithFile("tasks/task1.md", `---
+type: page
+---
+# Task 1
+
+- @priority(low) First task
+`).
+		Build()
+
+	v.RunCLI("reindex").MustSucceed(t)
+
+	result := v.RunCLI("update", "tasks/task1.md:trait:0", "high")
+	result.MustFail(t, "TRAIT_NOT_FOUND")
+	result.MustFailWithMessage(t, `unknown trait "high"`)
 	v.AssertFileContains("tasks/task1.md", "@priority(low) First task")
 }
 
@@ -288,8 +341,8 @@ traits:
 		name string
 		args []string
 	}{
-		{name: "preview", args: []string{"update", "--stdin", "done"}},
-		{name: "apply", args: []string{"update", "--stdin", "done", "--confirm"}},
+		{name: "preview", args: []string{"update", "--stdin", "todo", "done"}},
+		{name: "apply", args: []string{"update", "--stdin", "todo", "done", "--confirm"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -336,7 +389,7 @@ type: page
 
 	v.RunCLI("reindex").MustSucceed(t)
 
-	result := v.RunCLI("query", "trait:priority .value==low", "--apply", "update critical", "--confirm")
+	result := v.RunCLI("query", "trait:priority .value==low", "--apply", "update priority critical", "--confirm")
 	result.MustFailWithMessage(t, "invalid value for trait '@priority'")
 	v.AssertFileContains("tasks/task1.md", "@priority(low) First task")
 }
@@ -367,4 +420,59 @@ type: page
 
 	result = v.RunCLI("query", "trait:priority", "--apply", "move archive/")
 	result.MustFailWithMessage(t, "not supported for trait queries")
+}
+
+func TestIntegration_TraitUpdateSectionAndObject(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.PersonProjectSchema()).
+		WithFile("projects/raven.md", `---
+type: project
+title: Raven
+status: active
+---
+# Raven
+
+## Launch
+
+Body.
+`).
+		Build()
+
+	v.RunCLI("reindex").MustSucceed(t)
+
+	result := v.RunCLI("update", "projects/raven#launch", "due", "2026-12-10")
+	result.MustSucceed(t)
+	v.AssertFileContains("projects/raven.md", "## Launch\n@due(2026-12-10)")
+	if result.Data["items"] == nil {
+		t.Fatalf("expected items in update result: %s", result.RawJSON)
+	}
+
+	result = v.RunCLI("update", "projects/raven", "priority", "high")
+	result.MustSucceed(t)
+	v.AssertFileContains("projects/raven.md", "---\n@priority(high)\n# Raven")
+}
+
+func TestIntegration_TraitUpdateLineRef(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.PersonProjectSchema()).
+		WithFile("tasks/task1.md", `---
+type: page
+---
+# Task 1
+
+- @priority(low) First task
+`).
+		Build()
+
+	v.RunCLI("reindex").MustSucceed(t)
+
+	result := v.RunCLI("update", "tasks/task1.md:6", "due", "2026-12-10")
+	result.MustSucceed(t)
+	v.AssertFileContains("tasks/task1.md", "@priority(low) First task @due(2026-12-10)")
+
+	result = v.RunCLI("update", "tasks/task1.md:4", "priority", "high")
+	result.MustFail(t, "INVALID_LINE")
+	result.MustFailWithMessage(t, "heading")
 }

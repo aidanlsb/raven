@@ -91,6 +91,11 @@ func init() {
 		DisableWhenStdin:    true,
 		NonTargetDirective:  cobra.ShellCompDirectiveNoFileComp,
 	})
+	updateCmd.ValidArgsFunction = completeReferenceArgAt(0, referenceCompletionOptions{
+		IncludeDynamicDates: false,
+		DisableWhenStdin:    true,
+		NonTargetDirective:  cobra.ShellCompDirectiveNoFileComp,
+	})
 	rootCmd.AddCommand(setCmd)
 	rootCmd.AddCommand(updateCmd)
 }

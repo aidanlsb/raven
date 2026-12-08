@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"INVALID_LINE","message":"line 9 is inside a fenced code block","details":{"file":"tasks/lines.md","line":9,"reason":"fenced_code","ref":"tasks/lines.md:9"},"suggestion":"Set traits on body lines outside fenced code blocks"}}

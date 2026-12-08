@@ -94,7 +94,23 @@ Retry the original command only after reindex succeeds. `reindex` uses
 wipe-and-rebuild for index schema upgrades; `dry-run` reports the required work
 without replacing the on-disk index.
 
-## 9. Recovery loop for check/repair tasks
+## 9. Trait update failures
+
+- `TRAIT_NOT_FOUND`: the named trait is not in `schema.yaml`, or a trait ID
+  target is gone from the index. For the old two-argument form
+  (`update <trait_id> <value>`), retry as `update <ref> <trait> [value]`.
+- `TRAIT_EXISTS`: the section or object already has that named trait elsewhere
+  in its direct content. `error.details.existing_trait_ids` lists every matching
+  trait ID in document order (no singular `existing_trait_id`). With one match,
+  update that ID. With several, update by trait ID (pipe IDs to
+  `rvn update --stdin <trait> <value> --confirm`).
+- `INVALID_LINE`: a line ref (`file.md:42`) is out of range, inside
+  frontmatter, inside a fenced code block, a heading, or blank.
+  `error.details.reason` is `out_of_range`, `frontmatter`, `fenced_code`,
+  `heading`, or `blank`. Use a different body line, or a section/object ref to
+  insert a new trait line.
+
+## 10. Recovery loop for check/repair tasks
 
 ```text
 raven_invoke(command="check")

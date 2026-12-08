@@ -284,7 +284,7 @@ Commands that target one existing vault item use `reference`; the retired
 `object` / `object_id` spellings are not aliases. Bulk target keys are
 `references` for commands such as `set`, `delete`, `reclassify`, `open`,
 `backlinks`, and `outlinks`; `object_ids` for bulk `add` and `move`; and
-`trait_ids` for bulk `update`. MCP does not receive a stdin byte stream. Pass the
+`trait_ids` plus required `trait` for bulk `update`. MCP does not receive a stdin byte stream. Pass the
 array named by `raven_describe`.
 
 ### Key-value flags become JSON objects or arrays
@@ -316,7 +316,7 @@ Example bulk apply preview:
   "command": "query",
   "args": {
     "query_string": "trait:todo .value==todo",
-    "apply": ["update done"]
+    "apply": ["update todo done"]
   }
 }
 ```

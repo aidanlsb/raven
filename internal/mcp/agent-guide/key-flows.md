@@ -121,13 +121,13 @@ preview and confirmed run both plan against the complete matching set.
 # Preview
 raven_invoke(command="query", args={
   "query_string":"trait:todo .value==todo",
-  "apply":["update done"]
+  "apply":["update todo done"]
 })
 
 # Apply
 raven_invoke(command="query", args={
   "query_string":"trait:todo .value==todo",
-  "apply":["update done"],
+  "apply":["update todo done"],
   "confirm":true
 })
 

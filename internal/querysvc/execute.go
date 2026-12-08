@@ -58,6 +58,7 @@ func (r *ExecuteResult) NextOffset() int {
 type ApplyPlan struct {
 	Command         string
 	TraitIDs        []string
+	TraitName       string
 	NewValue        string
 	IDs             []string
 	SetUpdates      map[string]string
@@ -321,9 +322,10 @@ func planApply(result *ExecuteResult, applyArgs []string) (*ApplyPlan, error) {
 			return nil, err
 		}
 		return &ApplyPlan{
-			Command:  "update",
-			NewValue: plan.NewValue,
-			TraitIDs: traitIDs(result.Traits),
+			Command:   "update",
+			TraitName: plan.TraitName,
+			NewValue:  plan.NewValue,
+			TraitIDs:  traitIDs(result.Traits),
 		}, nil
 	}
 

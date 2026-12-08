@@ -119,7 +119,7 @@ Structured filtering by type, section, trait, or link. See
 ```bash
 rvn query 'type:project .status==active'
 rvn query 'type:issue .status==open' --browse
-rvn query 'trait:todo .value==todo' --pipe | rvn pick --multi | rvn update --stdin done --confirm
+rvn query 'trait:todo .value==todo' --pipe | rvn pick --multi | rvn update --stdin todo done --confirm
 ```
 
 Key flags:
@@ -249,21 +249,34 @@ rvn unset docs/cleanup --fields date --fields link --json
 
 ### `rvn update`
 
-Update a trait's value. Trait IDs come from `rvn query ... --ids`.
+Set a named trait (create-or-replace) on a trait line, file line, section, or
+object. The trait name is always required; omit the value for valueless traits.
+Line refs are `file.md:42` (1-based), the same path:line form used by editor
+open targets and picker locations.
 
 ```bash
-# Get trait IDs first
-rvn query 'trait:todo .value==todo' --ids
+# Replace or add a trait on a trait line
+rvn update daily/2026-12-06.md:trait:0 todo done
+rvn update daily/2026-12-06.md:trait:0 due 2026-12-10
 
-# Update a specific trait (applies immediately; add --dry-run to preview)
-rvn update daily/2026-03-15.md:trait:0 done
+# Replace or add a trait on a specific file line
+rvn update daily/2026-12-06.md:42 due 2026-12-10
 
-# Bulk update
-rvn query 'trait:todo .value==todo' --ids | rvn update --stdin done --confirm
+# Set a trait on a section or object
+rvn update project/raven#launch due 2026-12-10
+rvn update project/raven priority high
 
-# Bulk update from an explicit trait ID list
-rvn update --trait-id daily/2026-03-15.md:trait:0 --trait-id daily/2026-03-16.md:trait:0 done --confirm
+# Bulk update (trait name required in bulk too)
+rvn query 'trait:todo' --ids | rvn update --stdin todo done --confirm
+
+# Bulk update from an explicit ref list
+rvn update --trait-id daily/2026-12-06.md:trait:0 --trait-id daily/2026-12-07.md:trait:0 todo done --confirm
 ```
+
+If a section or object already has that named trait elsewhere in its direct
+content, the command fails with `TRAIT_EXISTS` and `existing_trait_ids` (every
+match in document order). Bulk and `--dry-run` previews set `added` when the
+trait is being created; human preview shows `@due: (new) → 2026-12-10`.
 
 ### `rvn write`
 

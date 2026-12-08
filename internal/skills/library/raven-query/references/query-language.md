@@ -256,7 +256,7 @@ type:date .date>=2026-05-01 .date<=today
 ## Apply support by query kind
 
 - Object queries support `--apply "set ..."`, `add`, `delete`, and `move`.
-- Trait queries support only `--apply "update <new_value>"`.
+- Trait queries support only `--apply "update <trait> [value]"`.
 - Link queries and section queries do not support `--apply`. Use
   `rvn section move <file#slug>` to move a section.
 - All apply flows preview first; add `--confirm` to execute.

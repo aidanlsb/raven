@@ -1,0 +1,1 @@
+{"ok":true,"data":{"action":"update-trait","items":[{"id":"tasks/task.md:trait:0","file_path":"tasks/task.md","line":6,"status":"modified","old_value":"low","new_value":"high"}],"total":1,"modified":1,"skipped":0,"errors":0},"meta":{"count":1}}

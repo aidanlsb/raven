@@ -131,8 +131,17 @@ func TestCompactDescribeUpdateUsesTraitIDsForBulkArgs(t *testing.T) {
 	if _, ok := envelope.Data.ArgsSchema.Properties["trait_ids"]; !ok {
 		t.Fatalf("expected trait_ids in update args schema: %s", out)
 	}
+	if _, ok := envelope.Data.ArgsSchema.Properties["ref"]; !ok {
+		t.Fatalf("expected ref in update args schema: %s", out)
+	}
+	if _, ok := envelope.Data.ArgsSchema.Properties["trait"]; !ok {
+		t.Fatalf("expected trait in update args schema: %s", out)
+	}
 	if _, ok := envelope.Data.ArgsSchema.Properties["object_ids"]; ok {
 		t.Fatalf("did not expect object_ids in update args schema: %s", out)
+	}
+	if _, ok := envelope.Data.ArgsSchema.Properties["trait_id"]; ok {
+		t.Fatalf("did not expect retired trait_id in update args schema: %s", out)
 	}
 }
 

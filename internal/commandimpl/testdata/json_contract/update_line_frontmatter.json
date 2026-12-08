@@ -1,0 +1,1 @@
+{"ok":false,"error":{"code":"INVALID_LINE","message":"line 2 is inside frontmatter","details":{"file":"tasks/lines.md","line":2,"reason":"frontmatter","ref":"tasks/lines.md:2"},"suggestion":"Set traits on body lines, not frontmatter"}}
