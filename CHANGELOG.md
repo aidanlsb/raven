@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Bumped the Go toolchain from 1.26.11 to 1.26.12, which fixes reachable
+  `net/http` findings GO-2026-7049 (HTTPS proxy HTTP/2 connection pooling),
+  GO-2026-7051 (excessive CPU in IDNA processing), and GO-2026-7052
+  (excessive CPU in ReverseProxy trailer handling).
+
 ## [v0.2.0] - 2026-12-07
 
 ### Breaking
