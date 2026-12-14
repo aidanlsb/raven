@@ -285,7 +285,7 @@ where they're stored via `directories.daily` in `raven.yaml`. See the
 - [Bulk Operations](docs/vault-management/bulk-operations.md)
 - [Import](docs/vault-management/import.md)
 - [MCP Reference](docs/agents/mcp.md)
-- [Local HTTP API](docs/agents/local-api.md) — companion UIs such as Perch attach to `rvn api`, then poll `GET /v1/revision` for live vault changes (no event stream)
+- [Local HTTP API](docs/agents/local-api.md) — companion UIs attach to `rvn api`, then poll `GET /v1/revision` for live vault changes (no event stream)
 
 You can also browse the docs from the CLI:
 
