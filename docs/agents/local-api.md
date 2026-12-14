@@ -1,6 +1,6 @@
 # Local HTTP API
 
-Raven ships no UI. Companion apps such as Perch talk to a vault through
+Raven ships no UI. Companion apps talk to a vault through
 `rvn api`, a headless local HTTP server. Markdown files stay the source of
 truth. Every mutating or read operation goes through the same canonical
 command layer as the CLI and MCP.
@@ -196,8 +196,8 @@ for about two seconds with backoff, then returns the error.
 
 `GET /v1/commands` lists every discoverable invokable registry command — the
 same catalog MCP discovery returns. `POST /v1/invoke` accepts any command the
-registry policy marks invokable. Companion clients such as Perch choose which
-commands to call; Raven does not keep a parallel subset.
+registry policy marks invokable. Companion clients choose which commands to
+call; Raven does not keep a parallel subset.
 
 Runtime, bootstrap, and grouping commands (`api`, `mcp_serve`, `lsp`, `config`,
 `vault`, `template`, and the `mcp install/remove/status/show` helpers) return
