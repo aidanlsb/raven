@@ -98,6 +98,27 @@ func TestMutationPayloadJSONKeysRemainStable(t *testing.T) {
 			},
 			keys: []string{"already_set", "default_match", "template_id", "type"},
 		},
+		{
+			name: "schema remove type preview retains files",
+			data: schemasvc.RemoveTypePreviewResult{
+				Preview: true, Removed: "type", Name: "legacy", Files: []schemasvc.RemoveTypeFileChange{}, Hint: "Run with --force",
+			},
+			keys: []string{"files", "hint", "name", "preview", "removed"},
+		},
+		{
+			name: "schema remove type applied omits empty directory",
+			data: schemasvc.RemoveTypeAppliedResult{
+				Removed: "type", Name: "legacy", Files: []schemasvc.RemoveTypeFileChange{},
+			},
+			keys: []string{"files", "name", "removed"},
+		},
+		{
+			name: "schema remove type applied retains removed directory",
+			data: schemasvc.RemoveTypeAppliedResult{
+				Removed: "type", Name: "legacy", Files: []schemasvc.RemoveTypeFileChange{}, RemovedDirectory: "type/legacy/",
+			},
+			keys: []string{"files", "name", "removed", "removed_directory"},
+		},
 	}
 
 	for _, tt := range tests {

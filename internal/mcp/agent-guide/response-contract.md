@@ -165,7 +165,8 @@ There are two mutation classes with different defaults:
    "preview"`) and require `confirm=true` to apply: any bulk write (an MCP bulk
    ID array or CLI `--stdin`), `query` with `apply`, `schema rename`, `schema
    convert`, `section_delete`, `restore`, `trash_empty`, and the `check fix` /
-   `check create-missing` repair subcommands.
+   `check create-missing` repair subcommands. `schema_remove_type` also
+   previews when objects of the type exist; apply with `force=true`.
 
 Examples:
 

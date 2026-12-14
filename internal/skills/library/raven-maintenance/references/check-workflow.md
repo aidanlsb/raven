@@ -6,7 +6,7 @@ Use this page for a scoped check → repair → verify loop.
 
 | Issue | Meaning | Typical fix |
 |-------|---------|-------------|
-| `unknown_type` | File declares a type not in schema | `rvn reclassify` or `rvn schema add type` |
+| `unknown_type` | File declares a type not in schema | `rvn reclassify` to a schema type, or `rvn schema add type`. If the current type is unknown, `rvn reclassify <id> page --force`. To demote a still-defined type, `rvn schema remove type <name> --force` |
 | `missing_reference` | `[[ref]]` target doesn't exist | Preview `rvn check create-missing`, then confirm or fix/remove it |
 | `broken_file_link` | Indexed Markdown file-link target is missing on disk | Restore the file or update/remove the link; URLs are not checked |
 | `unknown_frontmatter_key` | Field not defined on the type | `rvn schema add field` or remove the key |

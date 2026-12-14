@@ -9,6 +9,7 @@ import (
 	"github.com/aidanlsb/raven/internal/commandexec"
 	"github.com/aidanlsb/raven/internal/paths"
 	"github.com/aidanlsb/raven/internal/schemamigratesvc"
+	"github.com/aidanlsb/raven/internal/schemasvc"
 	"github.com/aidanlsb/raven/internal/ui"
 )
 
@@ -32,20 +33,24 @@ func buildSchemaAddTypeArgs(cmd *cobra.Command, positional []string, argsMap map
 
 func invokeSchemaRemoveType(_ *cobra.Command, commandID, vaultPath string, args map[string]interface{}) commandexec.Result {
 	result := executeCanonicalCommand(commandID, vaultPath, args)
-	if isJSONOutput() || boolValue(args["force"]) || result.OK || result.Error == nil || result.Error.Code != ErrConfirmationRequired {
+	if isJSONOutput() || boolValue(args["force"]) || !result.OK {
 		return result
 	}
 
-	details, _ := result.Error.Details.(map[string]interface{})
-	count := detailInt(details, "affected_count")
-	typeName := stringValue(args["name"])
-	if count > 0 {
-		fmt.Println(ui.Warningf("%d files of type '%s' will become 'page' type:", count, typeName))
-		for _, filePath := range detailStringSlice(details, "affected_files") {
-			fmt.Println(ui.Bullet(ui.FilePath(filePath)))
+	preview, ok := result.Data.(schemasvc.RemoveTypePreviewResult)
+	if !ok || !preview.Preview || len(preview.Files) == 0 {
+		return result
+	}
+
+	fmt.Println(ui.Warningf("%d files of type '%s' will become pages:", len(preview.Files), preview.Name))
+	for _, file := range preview.Files {
+		line := ui.FilePath(file.OldPath)
+		if file.Moved && file.NewPath != file.OldPath {
+			line += " → " + ui.FilePath(file.NewPath)
 		}
-		if remaining := detailInt(details, "remaining_count"); remaining > 0 {
-			fmt.Printf("  %s\n", ui.Hint(fmt.Sprintf("... and %d more", remaining)))
+		fmt.Println(ui.Bullet(line))
+		if len(file.DroppedFields) > 0 {
+			fmt.Printf("    %s\n", ui.Hint("dropped fields: "+strings.Join(file.DroppedFields, ", ")))
 		}
 	}
 	if ok, confirmResult := confirmDestructive("Continue?", "--force"); !ok {

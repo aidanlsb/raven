@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -115,11 +116,43 @@ func renderSchemaUpdate(data schemasvc.UpdateResult, header string) error {
 }
 
 func renderSchemaRemoveType(_ *cobra.Command, result commandexec.Result) error {
-	data, err := commandResultData[schemasvc.RemoveResult](result)
+	if preview, ok := result.Data.(schemasvc.RemoveTypePreviewResult); ok {
+		fmt.Printf("%s\n\n", ui.SectionHeader(fmt.Sprintf("Preview: Remove type '%s'", preview.Name)))
+		if len(preview.Files) == 0 {
+			fmt.Println(ui.Hint("No files of this type were found."))
+		} else {
+			fmt.Printf("%s\n", ui.Hint(fmt.Sprintf("%d files will be rewritten as pages and moved:", len(preview.Files))))
+			for _, file := range preview.Files {
+				line := ui.FilePath(file.OldPath)
+				if file.NewPath != "" && file.NewPath != file.OldPath {
+					line += " → " + ui.FilePath(file.NewPath)
+				}
+				fmt.Println(ui.Bullet(line))
+				if len(file.DroppedFields) > 0 {
+					fmt.Printf("    %s\n", ui.Hint("dropped fields: "+strings.Join(file.DroppedFields, ", ")))
+				}
+			}
+		}
+		fmt.Printf("\n%s\n", ui.Hint(preview.Hint))
+		return nil
+	}
+
+	data, err := commandResultData[schemasvc.RemoveTypeAppliedResult](result)
 	if err != nil {
 		return err
 	}
 	fmt.Println(ui.Checkf("Removed type '%s' from schema.yaml", data.Name))
+	if len(data.Files) > 0 {
+		fmt.Printf("  %s\n", ui.Hint(fmt.Sprintf("Rewrote %d files as pages", len(data.Files))))
+		for _, file := range data.Files {
+			if file.Moved && file.NewPath != file.OldPath {
+				fmt.Printf("  %s\n", ui.Hint(file.OldPath+" → "+file.NewPath))
+			}
+		}
+	}
+	if data.RemovedDirectory != "" {
+		fmt.Printf("  %s\n", ui.Hint("Removed empty directory "+data.RemovedDirectory))
+	}
 	return nil
 }
 

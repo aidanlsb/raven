@@ -83,14 +83,17 @@ var schemaUpdateCmd = buildRegistrySubtree(registrySubtreeSpec{
 const schemaRemoveLong = `Remove definitions from schema.yaml.
 
 Subcommands:
-  type <name>              Remove a type (objects become 'page' type)
+  type <name>              Remove a type (objects become pages and are moved)
   trait <name>             Remove a trait (existing instances remain in files)
   field <type> <field>     Remove a field from a type
 
-By default, warns about affected files. Use --force to skip warnings.
+Removing a type with existing objects previews the file rewrites and moves.
+Use --force to apply. Removing a trait with existing instances still uses
+--force to skip the confirmation prompt.
 
 Examples:
   rvn schema remove type event
+  rvn schema remove type event --force
   rvn schema remove trait priority --force
   rvn schema remove field person nickname`
 

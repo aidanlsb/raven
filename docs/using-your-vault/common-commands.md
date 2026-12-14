@@ -430,6 +430,13 @@ create headings with `section create` first.
 
 Change an object's type. Raven updates frontmatter, applies defaults for the new type, and optionally moves the file to the new type's default directory.
 
+Built-in types (`page`, `section`, `date`) are not valid reclassify targets,
+except `page` when the object's current type is not in the schema. That is the
+recovery path for files left with an unknown type: extra keys not defined on
+`page` are dropped and require `--force`, and the file is moved to the page
+directory. To demote every object of a still-defined type, use
+`rvn schema remove type` instead.
+
 ```bash
 rvn reclassify inbox/meeting-notes meeting --field name="Q1 Planning"
 rvn reclassify person/freya company --fields-json '{"legal_name":"false"}'

@@ -97,6 +97,7 @@ Raven ships its own long-form documentation. Use these when you need usage detai
 - Use `rvn section create` for headings; `rvn add` is body-only and rejects heading content.
 - Keep path operations vault-relative where possible.
 - If `reclassify` reports dropped fields or missing required values, stop and resolve explicitly.
+- `rvn reclassify <id> page` is allowed only when the current type is not in the schema. Demote a still-defined type with `rvn schema remove type`.
 - Check `rvn backlinks` before deleting objects to avoid orphaned references.
 - Wrap trait names in backticks when you are naming them rather than creating
   them. `` `@todo` `` documents the token and does not create a todo. Bare

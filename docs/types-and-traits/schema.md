@@ -571,15 +571,30 @@ applies them only with `--confirm`.
 ### Removing a type
 
 ```bash
-rvn schema remove type old-type
+rvn schema remove type old-type          # Preview when objects exist
+rvn schema remove type old-type --force  # Rewrite objects as pages and remove the type
 ```
 
 **Effect:**
-- Existing files of this type become `page` type (fallback)
-- Warns about affected files before removal
-- Requires confirmation (use `--force` to skip)
+- Each object of the type is rewritten as a `page`: `type` becomes `page`,
+  fields not defined on `page` are dropped (`title` and reserved keys such as
+  `alias` are kept), and the file is moved into the page directory
+- Inbound refs are updated the same way as `rvn move`
+- The now-empty type directory is removed
+- The index is refreshed after the schema write
 
-After removal, run `rvn check` to see `unknown_type` issues, then `rvn reindex --full` to update the index.
+Without `--force`, this is a preview: JSON lists every file that would be
+rewritten and moved, and nothing is written. `--force` applies that plan. If
+no objects of the type exist, the type is removed immediately.
+
+Page only defines `title`. Extra keys on a page are `unknown_frontmatter_key`
+errors in `rvn check`, so type-specific fields are dropped during conversion
+rather than left behind. Preview lists `dropped_fields` per file.
+
+To recover files that already have an unknown type, use
+`rvn reclassify <id> page --force`. Reclassify still rejects `page` as a
+target when the object's current type is in the schema; use
+`schema remove type` for that demotion.
 
 ### Removing a trait
 
@@ -763,7 +778,7 @@ deterministic typed targets for `missing_reference`.
 
 | Issue Type | Description | Fix |
 |------------|-------------|-----|
-| `unknown_type` | File uses a type not in schema | Add/rename the type, or change the file type |
+| `unknown_type` | File uses a type not in schema | Add/rename the type, or `rvn reclassify` to a schema type. Unknown current type: `rvn reclassify <id> page --force`. Defined type: `rvn schema remove type <name> --force` |
 | `missing_reference` | Link points to a missing object or section | Preview `rvn check create-missing`, then confirm, or update/remove the reference |
 | `markdown_link_to_vault_note` | Inline Markdown link/image targets a `.md` note in the vault | Convert it to a Raven `[[wikilink]]` |
 | `broken_file_link` | Markdown file link/image target is missing on disk | Restore the target or update/remove the link; URLs are not checked |
@@ -876,7 +891,8 @@ rvn schema rename field person email email_address          # Preview
 rvn schema rename field person email email_address --confirm # Apply
 
 # Remove from schema
-rvn schema remove type old-type
+rvn schema remove type old-type          # Preview
+rvn schema remove type old-type --force  # Convert objects to pages, then remove
 rvn schema remove trait old-trait
 rvn schema remove field person nickname
 

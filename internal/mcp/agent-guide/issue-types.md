@@ -12,7 +12,7 @@ check failures.
 
 | Issue Type | Meaning | Typical Action |
 |------------|---------|----------------|
-| `unknown_type` | File uses a type not in schema | Add/rename type in schema, or change file type |
+| `unknown_type` | File uses a type not in schema | Add/rename the type, or `reclassify` to a schema type. If the current type is unknown, `reclassify <id> page` (with `force` when fields would drop) is the recovery path. Demote a still-defined type with `schema_remove_type` |
 | `missing_reference` | Link points to missing object/section | Preview `check create-missing`, then confirm or update/remove the reference |
 | `broken_file_link` | Indexed Markdown file link/image target is missing on disk | Restore the target file or update/remove the Markdown link; URL targets are not checked |
 | `markdown_link_to_vault_note` | Inline Markdown link/image targets a `.md` note inside the vault, so Raven does not track it as a reference | Convert it to a Raven object/section wikilink (`[[...]]`) so backlinks and moves track it |
