@@ -14,27 +14,29 @@ func (e *Executor) buildHasPredicateSQL(p *HasPredicate, alias string) (string, 
 	scopeID := fmt.Sprintf("%s.id", alias)
 	switch p.SubQuery.Type {
 	case QueryTypeTrait:
-		cond, args, err := e.traitSubqueryCondition(p.SubQuery, "t")
+		trait := e.nextAlias("t")
+		cond, args, err := e.traitSubqueryCondition(p.SubQuery, trait)
 		if err != nil {
 			return "", nil, err
 		}
 		sql := fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM traits t
-			WHERE t.parent_object_id = %s AND %s
-		)`, scopeID, cond)
+			SELECT 1 FROM traits %s
+			WHERE %s.parent_object_id = %s AND %s
+		)`, trait, trait, scopeID, cond)
 		if p.Negated() {
 			sql = "NOT " + sql
 		}
 		return sql, args, nil
 	case QueryTypeSection:
-		cond, args, err := e.sectionSubqueryCondition(p.SubQuery, "child_s")
+		child := e.nextAlias("child_s")
+		cond, args, err := e.sectionSubqueryCondition(p.SubQuery, child)
 		if err != nil {
 			return "", nil, err
 		}
 		sql := fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM sections child_s
+			SELECT 1 FROM sections %s
 			WHERE %s AND %s
-		)`, directSectionParentCondition("child_s", scopeID), cond)
+		)`, child, directSectionParentCondition(child, scopeID), cond)
 		if p.Negated() {
 			sql = "NOT " + sql
 		}
@@ -49,7 +51,8 @@ func (e *Executor) buildContainsPredicateSQL(p *ContainsPredicate, alias string)
 	scopeID := fmt.Sprintf("%s.id", alias)
 	switch p.SubQuery.Type {
 	case QueryTypeTrait:
-		cond, args, err := e.traitSubqueryCondition(p.SubQuery, "t")
+		trait := e.nextAlias("t")
+		cond, args, err := e.traitSubqueryCondition(p.SubQuery, trait)
 		if err != nil {
 			return "", nil, err
 		}
@@ -62,16 +65,17 @@ func (e *Executor) buildContainsPredicateSQL(p *ContainsPredicate, alias string)
 				JOIN subtree ON %s
 				WHERE subtree.depth < ?
 			)
-			SELECT 1 FROM traits t
-			WHERE t.parent_object_id IN (SELECT id FROM subtree) AND %s
-		)`, scopeID, directSectionParentCondition("s", "subtree.id"), cond)
+			SELECT 1 FROM traits %s
+			WHERE %s.parent_object_id IN (SELECT id FROM subtree) AND %s
+		)`, scopeID, directSectionParentCondition("s", "subtree.id"), trait, trait, cond)
 		args = append([]interface{}{recursivePredicateMaxDepth}, args...)
 		if p.Negated() {
 			sql = "NOT " + sql
 		}
 		return sql, args, nil
 	case QueryTypeSection:
-		cond, args, err := e.sectionSubqueryCondition(p.SubQuery, "desc_s")
+		desc := e.nextAlias("desc_s")
+		cond, args, err := e.sectionSubqueryCondition(p.SubQuery, desc)
 		if err != nil {
 			return "", nil, err
 		}
@@ -86,9 +90,9 @@ func (e *Executor) buildContainsPredicateSQL(p *ContainsPredicate, alias string)
 				JOIN descendants ON nested_s.parent_section_id = descendants.id
 				WHERE descendants.depth < ?
 			)
-			SELECT 1 FROM sections desc_s
-			WHERE desc_s.id IN (SELECT id FROM descendants) AND %s
-		)`, directSectionParentCondition("child_s", scopeID), cond)
+			SELECT 1 FROM sections %s
+			WHERE %s.id IN (SELECT id FROM descendants) AND %s
+		)`, directSectionParentCondition("child_s", scopeID), desc, desc, cond)
 		args = append([]interface{}{recursivePredicateMaxDepth}, args...)
 		if p.Negated() {
 			sql = "NOT " + sql
@@ -229,24 +233,25 @@ func (e *Executor) scopeMatcherCondition(target string, subQuery *Query, alias s
 	}
 	switch subQuery.Type {
 	case QueryTypeObject:
-		objAlias := alias + "_obj"
+		objAlias := e.nextAlias("scope_obj")
 		cond, args, err := e.buildObjectWhereForAlias(subQuery, objAlias)
 		if err != nil {
 			return "", nil, err
 		}
 		return fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM objects %s_obj
-			WHERE %s_obj.id = %s.id AND %s
-		)`, alias, alias, alias, cond), args, nil
+			SELECT 1 FROM objects %s
+			WHERE %s.id = %s.id AND %s
+		)`, objAlias, objAlias, alias, cond), args, nil
 	case QueryTypeSection:
-		cond, args, err := e.sectionSubqueryCondition(subQuery, alias+"_sec")
+		sec := e.nextAlias("scope_sec")
+		cond, args, err := e.sectionSubqueryCondition(subQuery, sec)
 		if err != nil {
 			return "", nil, err
 		}
 		return fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM sections %s_sec
-			WHERE %s_sec.id = %s.id AND %s
-		)`, alias, alias, alias, cond), args, nil
+			SELECT 1 FROM sections %s
+			WHERE %s.id = %s.id AND %s
+		)`, sec, sec, alias, cond), args, nil
 	default:
 		return "", nil, fmt.Errorf("scope predicate expects a type or section query")
 	}

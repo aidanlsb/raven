@@ -33,6 +33,7 @@ const (
 	predKindRefd
 	predKindContent
 	predKindAt
+	predKindMembership
 )
 
 // predicateKindOf classifies a predicate node for capability lookups.
@@ -62,6 +63,8 @@ func predicateKindOf(pred Predicate) predKind {
 		return predKindContent
 	case *AtPredicate:
 		return predKindAt
+	case *MembershipPredicate:
+		return predKindMembership
 	default:
 		return predKindComposite
 	}
@@ -113,6 +116,10 @@ var disallowedPredicates = map[QueryType]map[predKind]predicateCapability{
 			message:    "array predicates are not valid for section queries",
 			suggestion: "Sections only expose scalar built-in fields",
 		},
+		predKindMembership: {
+			message:    "oneof() with a query is not valid for section queries",
+			suggestion: "Sections have no reference fields; use refs(type:...) or refd(type:...) for section references",
+		},
 		predKindAt: {
 			message:    "at() predicate is only valid for trait queries",
 			suggestion: "Use at(trait:...) to find traits co-located with other traits",
@@ -154,6 +161,10 @@ var disallowedPredicates = map[QueryType]map[predKind]predicateCapability{
 		predKindAt: {
 			message:    "at() predicate is not valid for link queries",
 			suggestion: "Use within(...) to filter link source scope",
+		},
+		predKindMembership: {
+			message:    "oneof() with a query is not valid for link queries",
+			suggestion: "Use a literal list such as oneof(.ext, [pdf, png]), or within(...) to filter link source scope",
 		},
 	},
 }

@@ -55,10 +55,12 @@ Common predicates:
 - has(section...|trait:...) — Directly contains section or trait matching subquery
 - contains(section...|trait:...) — Recursively contains section or trait matching subquery
 - .field.hop — Named ref path on the current subject (type:task .project.status==active)
-- this / this.field — Immediately enclosing query subject; nested queries only
-  (type:person refd(type:task .owner==this .status==open)). Multi-hop reverse
-  flattens: type:company refd(type:task .project.company==this). Top-level this
-  is an error. Quote dotted literals (.ext==".pdf"); .due>.created compares fields.
+- this / this.field — The enclosing query subject. In a top-level ref[]
+  predicate, this names the root object, as in type:task any(.collaborators,
+  _==this.owner). Nested queries keep their own binding inside arrays.
+- refd(...) — Require an incoming reference, even with this. Section sources
+  include their entire subtree. Example: type:person refd(type:task .owner==this)
+  Quote dotted literals (.ext==".pdf"). Use .due>.created to compare fields.
 - refs([[target]]) — References target (refs([[people/freya]]))
 - refs(type:...) — References items matching subquery (refs(type:project .status==active))
 - links(<link-predicate>) — Contains an outgoing non-Raven file or URL link
@@ -74,6 +76,11 @@ Common predicates:
 - .value==X — Trait value equals X (.value==today, .value==high)
 - oneof(.field, [a,b]) — Field/value is one of a set (this is set membership, NOT
   the scope predicate in(...); see below)
+- oneof(.ref, type:...) — One reference points at an object matching the query.
+  The left side is a scalar ref path, a ref trait's .value, or _ inside
+  any()/all()/none(). Example: type:doc oneof(.project, type:project
+  refd(type:issue .project==this .status==open)). Missing references never
+  match; !oneof(...) includes them, so add exists(.project) when needed.
 - content("text") — Full-text search within content (content("meeting notes"))
 
 Link rows are outgoing Markdown links/images to non-Raven targets. They expose

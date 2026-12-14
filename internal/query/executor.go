@@ -13,6 +13,9 @@ type subjectFrame struct {
 	alias    string
 	root     QueryType
 	typeName string
+	// element marks a ref[] element pushed for a top-level quantifier so
+	// that this names the root object. It is not a query subject.
+	element bool
 }
 
 type Executor struct {

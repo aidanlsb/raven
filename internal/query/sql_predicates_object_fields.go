@@ -377,6 +377,8 @@ func (e *Executor) collectRefFieldAmbiguityPredicate(queryType QueryType, typeNa
 		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)
 	case *RefdPredicate:
 		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)
+	case *MembershipPredicate:
+		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)
 	case *OrPredicate:
 		for _, sub := range p.Predicates {
 			if err := e.collectRefFieldAmbiguityPredicate(queryType, typeName, sub, keys); err != nil {
@@ -431,6 +433,8 @@ func (e *Executor) collectRefArrayElementAmbiguity(typeName, fieldName string, p
 		return nil
 	case *NotPredicate:
 		return e.collectRefArrayElementAmbiguity(typeName, fieldName, p.Inner, keys)
+	case *MembershipPredicate:
+		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)
 	default:
 		return nil
 	}
@@ -579,11 +583,11 @@ func (e *Executor) buildRefFieldPredicateSQL(p *FieldPredicate, alias, typeName 
 	if p.CompareOp == CompareNeq {
 		cond := fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM refs %s
-			WHERE %s.source_id = %s.id AND %s.field_name = ?
+			WHERE %s
 		) AND NOT EXISTS (
 			SELECT 1 FROM refs %s
-			WHERE %s.source_id = %s.id AND %s.field_name = ? AND %s
-		)`, fr, fr, alias, fr, fr, fr, alias, fr, matchCond)
+			WHERE %s AND %s
+		)`, fr, fieldRefCondition(fr, alias), fr, fieldRefCondition(fr, alias), matchCond)
 		args := append([]interface{}{p.Field, p.Field}, matchArgs...)
 		if p.Negated() {
 			cond = "NOT (" + cond + ")"
@@ -593,8 +597,8 @@ func (e *Executor) buildRefFieldPredicateSQL(p *FieldPredicate, alias, typeName 
 
 	cond := fmt.Sprintf(`EXISTS (
 		SELECT 1 FROM refs %s
-		WHERE %s.source_id = %s.id AND %s.field_name = ? AND %s
-	)`, fr, fr, alias, fr, matchCond)
+		WHERE %s AND %s
+	)`, fr, fieldRefCondition(fr, alias), matchCond)
 	args := append([]interface{}{p.Field}, matchArgs...)
 	if p.Negated() {
 		cond = "NOT (" + cond + ")"
@@ -608,12 +612,19 @@ func (e *Executor) buildRefArrayQuantifierPredicateSQL(p *ArrayQuantifierPredica
 	elemAlias := e.nextAlias("elem")
 	needsObject := elementPredNeedsObject(p.ElementPred)
 
+	// Mirror arrayElementCtx. Keep the outer subject of an existing
+	// subquery intact for reverse named-edge queries.
+	if len(e.queryStack) == 1 {
+		restore := e.pushQuerySubject(subjectFrame{alias: elemAlias, root: QueryTypeObject, typeName: elemType, element: true})
+		defer restore()
+	}
+
 	elemCond, elemArgs, err := e.buildRefArrayElementPredicateSQL(p.ElementPred, typeName, p.Field, refAlias, elemAlias, elemType)
 	if err != nil {
 		return "", nil, err
 	}
 
-	fieldMatch := fmt.Sprintf("%s.source_id = %s.id AND %s.field_name = ?", refAlias, alias, refAlias)
+	fieldMatch := fieldRefCondition(refAlias, alias)
 	from := fmt.Sprintf("refs %s", refAlias)
 	if needsObject {
 		from = fmt.Sprintf("refs %s JOIN objects %s ON %s", refAlias, elemAlias, refResolvedIDPreferredMatchSQL(refAlias, elemAlias+".id"))
@@ -649,7 +660,7 @@ func (e *Executor) buildRefArrayElementPredicateSQL(pred Predicate, typeName, fi
 		switch p := leaf.(type) {
 		case *ElementEqualityPredicate:
 			if p.rhs().Path != nil {
-				return e.buildElementThisEqualitySQL(p, refAlias)
+				return e.buildElementPathEqualitySQL(p, refAlias, elemAlias, elemType)
 			}
 			return e.buildRefArrayElementEqualitySQL(p, typeName, field, refAlias)
 		case *StringFuncPredicate:
@@ -658,10 +669,15 @@ func (e *Executor) buildRefArrayElementPredicateSQL(pred Predicate, typeName, fi
 			}
 			return e.buildPathStringFuncPredicateSQL(p, elemAlias, elemType)
 		case *FieldPredicate:
-			if p.isSimpleField() {
+			if p.isSimpleField() && !p.IsExists {
 				return e.buildFieldPredicateSQL(p, elemAlias, elemType)
 			}
 			return e.buildPathFieldPredicateSQL(p, elemAlias, elemType)
+		case *MembershipPredicate:
+			if p.IsElementRef {
+				return e.buildRefArrayElementMembershipSQL(p, refAlias)
+			}
+			return e.buildMembershipPredicateSQL(p, elemAlias, elemType)
 		default:
 			return "", nil, fmt.Errorf("unsupported element predicate type: %T", leaf)
 		}
@@ -704,8 +720,8 @@ func (e *Executor) buildRefFieldStringFuncPredicateSQL(p *StringFuncPredicate, a
 	}
 	cond := fmt.Sprintf(`EXISTS (
 		SELECT 1 FROM refs %s
-		WHERE %s.source_id = %s.id AND %s.field_name = ? AND %s
-	)`, fr, fr, alias, fr, matchCond)
+		WHERE %s AND %s
+	)`, fr, fieldRefCondition(fr, alias), matchCond)
 	args := append([]interface{}{p.Field}, matchArgs...)
 	return wrapNot(cond, p.Negated()), args, nil
 }

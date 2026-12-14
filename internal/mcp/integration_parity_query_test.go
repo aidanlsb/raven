@@ -55,6 +55,40 @@ status: paused
 		assertEnvelopeParity(t, mcpResult, cliResult, []string{"query_kind", "type", "items", "total", "returned", "offset", "limit", "has_more"})
 	})
 
+	t.Run("query_membership", func(t *testing.T) {
+		files := map[string]string{
+			"people/ada.md":     "---\ntype: person\nname: Ada\nemail: ada@example.com\n---\n",
+			"people/bob.md":     "---\ntype: person\nname: Bob\n---\n",
+			"projects/alpha.md": "---\ntype: project\ntitle: Alpha\nstatus: active\nowner: people/ada\n---\n",
+			"projects/beta.md":  "---\ntype: project\ntitle: Beta\nstatus: paused\nowner: people/bob\n---\nAda reviews [[people/ada]].\n",
+			"projects/gamma.md": "---\ntype: project\ntitle: Gamma\nstatus: done\n---\n",
+		}
+		build := func() *testutil.TestVault {
+			v := testutil.NewTestVault(t).WithSchema(testutil.PersonProjectSchema())
+			for path, content := range files {
+				v = v.WithFile(path, content)
+			}
+			return v.Build()
+		}
+		vMCP, vCLI := build(), build()
+		server := newTestServer(t, vMCP.Path, binary)
+		vMCP.RunCLI("reindex").MustSucceed(t)
+		vCLI.RunCLI("reindex").MustSucceed(t)
+
+		valid := `type:project oneof(.owner, type:person exists(.email))`
+		mcpResult := server.callTool("query", map[string]interface{}{"query_string": valid})
+		cliResult := vCLI.RunCLI("query", valid)
+		cliResult.MustSucceed(t)
+		cliResult.AssertResultCount(t, "items", 1)
+		assertEnvelopeParity(t, mcpResult, cliResult, []string{"query_kind", "type", "items", "total", "returned"})
+
+		invalid := `type:project oneof(.owner, type:project)`
+		mcpResult = server.callTool("query", map[string]interface{}{"query_string": invalid})
+		cliResult = vCLI.RunCLI("query", invalid)
+		cliResult.MustFail(t, "QUERY_INVALID")
+		assertEnvelopeParity(t, mcpResult, cliResult, nil)
+	})
+
 	t.Run("query_apply_object_preview", func(t *testing.T) {
 		vMCP := testutil.NewTestVault(t).
 			WithSchema(testutil.PersonProjectSchema()).

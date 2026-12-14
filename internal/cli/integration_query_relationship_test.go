@@ -55,6 +55,9 @@ types:
       project:
         type: ref
         target: project
+      collaborators:
+        type: ref[]
+        target: person
       owner:
         type: ref
         target: person
@@ -81,7 +84,7 @@ name: Ada
 team: infra
 ---
 
-@related(person/bob)
+@related(person/bob) mentions [[person/ada]]
 `).
 		WithFile("person/bob.md", `---
 type: person
@@ -95,7 +98,12 @@ title: Ship
 status: open
 project: project/web
 owner: person/ada
+collaborators: [person/ada, person/bob]
 ---
+# Work
+## Tasks
+[[person/bob]]
+
 `).
 		Build()
 
@@ -111,9 +119,9 @@ owner: person/ada
 	reverse.MustSucceed(t)
 	reverse.AssertResultCount(t, "items", 1)
 
-	flatten := v.RunCLI("query", "type:company refd(type:task .project.company==this)")
-	flatten.MustSucceed(t)
-	flatten.AssertResultCount(t, "items", 1)
+	reversePath := v.RunCLI("query", "type:company refd(type:project .company==this refd(type:task .project==this))")
+	reversePath.MustSucceed(t)
+	reversePath.AssertResultCount(t, "items", 1)
 
 	nested := v.RunCLI("query", "type:task refs(type:project refs(type:company .tier==1))")
 	nested.MustSucceed(t)
@@ -121,7 +129,26 @@ owner: person/ada
 
 	traitRef := v.RunCLI("query", "type:person refd(trait:related)")
 	traitRef.MustSucceed(t)
-	traitRef.AssertResultCount(t, "items", 1)
+	traitRef.AssertResultCount(t, "items", 2)
+
+	for _, tc := range []struct {
+		q     string
+		count int
+	}{
+		{"type:company refd(type:task .project.company==this)", 0},
+		{"type:person refd(trait:related .value==this)", 1},
+		{"type:task has(section has(section))", 1},
+		{"type:person refd([[task/one#work]])", 1},
+		{"type:person refd(section .title==Work)", 1},
+		{"type:task any(.collaborators, .team!=this.owner.team)", 1},
+		{"type:task any(.collaborators, _==this.owner)", 1},
+	} {
+		t.Run(tc.q, func(t *testing.T) {
+			result := v.RunCLI("query", tc.q)
+			result.MustSucceed(t)
+			result.AssertResultCount(t, "items", tc.count)
+		})
+	}
 
 	idCmp := v.RunCLI("query", "type:task .project==[[project/web]]")
 	idCmp.MustSucceed(t)

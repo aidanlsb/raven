@@ -26,9 +26,15 @@ Use this page to diagnose empty, broad, ambiguous, or rejected queries.
 
 - `.` is a property of the current subject. Intermediate hops must be scalar
   `ref` fields; `.status.active` on a string is rejected.
-- `this` is the immediately enclosing query subject. It is valid only inside a
-  nested query (`type:person refd(type:task .owner==this)`). Top-level `this`
-  is an error.
+- Use `this` inside nested queries or top-level reference array predicates.
+  If a `refd` query that compared fields with `this` stopped matching after
+  v0.2.0, the source never referenced the result directly. Test the reference
+  with `oneof` instead, for example
+  `type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`,
+  or chain `refd(type:project .company==this refd(type:task .project==this))`.
+- `oneof(.field, type:...)` rejects `ref[]` fields, non-reference fields, and a
+  query whose type differs from the field's declared target. Quantify arrays
+  with `any(.field, oneof(_, type:...))`. `!oneof` includes missing references.
 - Unquoted `.created` on the right-hand side is a path, not the string
   `".created"`. Quote dotted literals: `.ext==".pdf"`.
 
