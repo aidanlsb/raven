@@ -82,19 +82,29 @@ Values that look like dates or datetimes but fail to parse must fail the query;
 do not fall back to string comparison. Non-temporal values may still use numeric
 or string comparison.
 
-`refs(...)` and `links(...)` share `edgeSourceCondition` in
-`sql_predicates_shared.go`. Object roots match `source_id = object.id OR
-source_id LIKE object.id || '#%'`. Trait roots match the source line; section
-roots match the complete subtree line range. Do not special-case object-root
-`links()` back to exact `source_id` equality.
+Forward and reverse references share `edgeSourceCondition` with `links(...)`.
+Match object IDs literally, including the fragment separator for section
+sources. SQL LIKE would treat underscores and percent signs as wildcards.
+Section sources cover their subtree line range. Trait sources cover their
+line. Comparisons of a reference-valued trait use its own raw value to
+identify the indexed reference on that line.
 
-Nested `refs()` / `refd()` must use unique SQL aliases (`Executor.nextAlias`).
-Hardcoded `r` / `target_obj` aliases shadow the outer query and return empty
-instead of matching. When a `refd(...)` subquery correlates via `this`, skip
-the untyped refs join so multi-hop reverse can flatten
-(`type:company refd(type:task .project.company==this)`). Named-edge walks use
-the `field_name` column on the refs index; schema `ref` traits, including the
-bare form `@related(person/bob)`, must produce refs rows.
+Allocate a distinct SQL alias with `Executor.nextAlias` for each nested
+subject. Reusing an alias can silently turn a parent comparison into a
+self-comparison. `refd` always joins the reference index. Nested queries
+introduce their own binding, while a reference array inherits the existing
+binding or uses the outermost query object when there is no enclosing query.
+
+`oneof(<reference>, type:...)` parses to `MembershipPredicate`; the literal
+list form still expands to equality predicates. The executor compiles one
+correlated `EXISTS` (`sql_predicates_membership.go`): the left operand selects
+refs rows in the caller's scope (a named field via `fieldRefCondition`, or the
+trait occurrence's line and raw value), each row joins `objects` on its
+resolved `target_id`, and the inner query filters that object. Unresolved and
+ambiguous rows have no `target_id`, so they never match. The inner query is
+compiled after the left operand and binds `this` to the enclosing query
+subject. A ref[] element frame pushed for a top-level quantifier is marked
+`element` and skipped for that binding.
 
 ## Reference semantics
 

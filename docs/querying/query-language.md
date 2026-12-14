@@ -54,6 +54,7 @@ subject to schema field types; the per-root sections on this page give details.
 |--------------------|:----------:|:---------:|:--------------:|:------:|
 | Field compares (`==`, `!=`, `<`, `>`, `<=`, `>=`), `exists(.field)` | yes (schema fields) | yes (built-in section fields) | yes (`.value` only) | compares only; `exists()` is rejected because every link field is present |
 | `oneof(.field, [...])` | yes | yes | yes (`.value`) | yes |
+| `oneof(.ref, type:...)`: reference membership | yes (`ref` fields) | no | yes (`.value` of a `ref` trait) | no |
 | String funcs (`includes`, `startswith`, `endswith`, `matches`) | yes (string fields) | yes (non-numeric fields) | yes (`.value` only) | yes (string fields) |
 | Array quantifiers (`any`, `all`, `none`) | yes (array fields) | no | yes (array-valued `.value`) | no |
 | `has(...)`: direct downward | yes | yes | no | no |
@@ -69,7 +70,7 @@ subject to schema field types; the per-root sections on this page give details.
 
 `sort()` is not a predicate. It orders the top-level result set and cannot be
 negated, grouped, ORed, or nested inside subqueries (`has`, `contains`, `in`,
-`within`, `refs`, `refd`, `at`, `links`, `any`/`all`/`none`). Repeat
+`within`, `refs`, `refd`, `oneof`, `at`, `links`, `any`/`all`/`none`). Repeat
 `sort(...)` clauses in priority order, for example
 `sort(.priority, desc) sort(.title, asc)`. Strings sort case-insensitively.
 Missing or JSON-null values sort last (`NULLS LAST`) in both `asc` and `desc`.
@@ -201,6 +202,7 @@ link within(section .title==Resources)
 | Comparison | `<`, `>`, `<=`, `>=` | `.priority>5` |
 | Presence | `exists(.field)` | `exists(.email)`, `!exists(.email)` |
 | Scalar membership | `oneof(.field, [a,b])` | `oneof(.status, [active,backlog])` |
+| Query membership | `oneof(.ref, type:...)` | `oneof(.project, type:project .status==active)` |
 | Array quantifiers | `any()` / `all()` / `none()` | `any(.tags, _ == "urgent")` |
 | String functions | `includes()`, `startswith()`, `endswith()`, `matches()` | `includes(.name, "website")` |
 | References | `[[...]]` | `[[person/freya]]` |
@@ -214,8 +216,8 @@ Notes:
 - `.` is always a property of the current subject. Unquoted `.created` on the
   right-hand side is a path, not the literal string `".created"`. Quote dotted
   literals: `.ext==".pdf"`.
-- `this` is valid only in a nested query and means the immediately enclosing
-  subject (one level), not the top-level root when more deeply nested.
+- `this` names the enclosing query subject. In a top-level reference array
+  predicate it names the object being queried.
 - `sort()` is a field of the query root only; multi-hop paths are rejected.
 
 ## Graph paths and `this`
@@ -249,19 +251,58 @@ type:task any(.collaborators, .team==infra)
 type:person refd(type:task any(.collaborators, _==this))
 ```
 
-`this` is the enclosing query subject, valid only in a nested query, and is
-itself a path root (`this.lead`). Top-level `this` is an error.
+Inside a nested query, `this` means the immediately enclosing subject.
+Inside a reference array predicate on the outermost query, `this` means the
+root object. A nested query keeps its existing binding inside array predicates.
+In the first example below, `this` is the meeting. In the second, it is the person.
+
+```text
+type:meeting exists(.company) any(.with, exists(.company) .company!=this.company)
+type:person refd(type:meeting any(.with, _==this))
+```
+
+The first query finds meetings with an attendee from a different company.
+The presence checks exclude missing affiliations. A person mentioned only
+in the meeting body cannot satisfy the attendee condition. Outside a
+subquery or reference array predicate, `this` has no enclosing subject.
+
+### Incoming references and query membership
+
+Use `refd(...)` when the matching source must reference the result directly.
+Every branch of the source filter has that requirement, even when it uses
+`this`.
+
+Use `oneof(<reference>, type:...)` to ask whether one specific reference
+points at an object matching a query. The first argument selects the
+reference: a scalar `ref` path, a reference trait's `.value`, or `_` for the
+current element of a reference array. The query names the objects that count.
 
 ```text
 type:person refd(type:task .owner==this .status==open)
-type:person refd(type:task .owner==this.lead)
-type:company refd(type:task .project.company==this)
+type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))
+type:company refd(type:project .company==this refd(type:task .project==this))
 ```
 
-`refs(...)` and `refd(...)` stay “any edge.” Precision on a named edge is a
-path or `this`, not a new verb. Multi-hop reverse flattens to one `refd` plus
-a forward path (`type:company refd(type:task .project.company==this)`), not a
-nested `refd` of `refd`.
+The second query finds documents assigned to a project with at least one open
+issue. Only the document's `.project` field qualifies it; a body mention of a
+project does not. Inside `refd`, `this` is the project, so `.project==this`
+rules out issues assigned elsewhere that happen to mention it. Each document
+is returned once, however many issues qualify.
+
+Membership compares resolved canonical identities. Missing, unresolved, and
+ambiguous references never match, and an empty query matches nothing.
+`!oneof(...)` negates the whole test, so it also matches subjects whose
+reference is missing. Add `exists(.project)` to require a populated field.
+
+The inner query binds `this` to the enclosing query subject, including inside
+`any()`/`all()`/`none()`. Sort and pagination apply to the outer results.
+
+**Migrating from v0.2.0.** Earlier versions skipped the direct reference
+check when a `refd` subquery used `this`, so
+`type:doc refd(type:issue .project==this.project .status==open)` matched on the
+comparison alone. Rewrite that intent as the `oneof` query above, and chain
+`refd` with `.field==this` for multi-hop reverse paths. Review saved queries
+before bulk updates.
 
 A comparison right-hand side can be a literal, a path on the current subject,
 or `this` / `this.field`:
@@ -316,6 +357,7 @@ Rules:
 | `.field>=value`, `.field<=value` | Inclusive comparison |
 | `exists(.field)` | Field has a value |
 | `oneof(.field, [a,b,c])` | Field matches any listed scalar value |
+| `oneof(.ref, type:...)` | Reference field points at an object matching the query |
 
 Examples:
 
@@ -325,8 +367,14 @@ type:project .title=="Website Redesign"
 type:person exists(.email)
 type:person !exists(.email)
 type:project oneof(.status, [active,paused])
+type:doc oneof(.project, type:project .status==active)
+type:doc oneof(.project.owner, type:person .team==engineering)
 type:date .date>=2026-05-01 .date<=2026-05-31
 ```
+
+Query membership needs one reference on the left. A `ref[]` field is rejected
+with a suggestion to quantify instead. When the field declares a `target`, the
+query must use that type.
 
 For `ref` and `ref[]` fields (from `schema.yaml`), comparison values are resolved
 as reference targets. Prefer canonical object IDs, such as
@@ -363,7 +411,12 @@ Use quantifiers for array fields. `_` represents the current array element.
 type:project any(.tags, _ == "urgent")
 type:project all(.tags, startswith(_, "feature-"))
 type:project none(.tags, _ == "deprecated")
+type:meeting any(.with, oneof(_, type:person .team==engineering))
+type:meeting all(.with, oneof(_, [person/freya, person/thor]))
 ```
+
+Inside a quantifier, `oneof(_, ...)` tests the current element. Quantifiers
+keep their usual semantics: `all()` and `none()` are true for an empty array.
 
 ### Structural predicates
 
@@ -459,6 +512,7 @@ line contains a matching link, use `trait:<name> links(...)`, not
 | `.value>val`, `.value<val` | Numeric/date comparison |
 | `.value>=val`, `.value<=val` | Inclusive comparison |
 | `oneof(.value, [a,b,c])` | Value is one of listed values |
+| `oneof(.value, type:...)` | A `ref` trait's value points at an object matching the query |
 
 Date and datetime comparisons also support relative date keywords:
 - `today`
@@ -481,6 +535,7 @@ Examples:
 ```text
 trait:due .value<today
 trait:due oneof(.value, [today,tomorrow])
+trait:project oneof(.value, type:project .status==active)
 trait:due .value<=2026-03-01
 trait:remind .value>="2026-03-01T09:30"
 type:brief .date==today
@@ -510,13 +565,20 @@ trait:due refs([[person/freya]])
 trait:todo content("refactor")
 trait:tags any(.value, _ == "raven")
 trait:reviewers any(.value, _ == [[person/freya]])
+trait:reviewers all(.value, oneof(_, type:person .status==active))
 ```
+
+A reference trait tests its own value, even when the same line mentions other
+targets. Reference traits need no declared target; the query names the type.
 
 ## `refd(...)`
 
 `refd(...)` is supported on `type:<t>` and `section` roots, not on `trait:` or
 `link`. It matches items that are referenced by a source. The source argument
-can be a wikilink, a type query, a trait query, or a section query:
+can be a wikilink, a type query, a trait query, or a section query.
+Both `refd(section .title==Tasks)` and `refd([[project/web#tasks]])`
+include references under nested headings. A trait source includes the
+whole line. Add `.value==this` to match the specific reference-valued trait.
 
 ```text
 type:project refd([[person/freya]])
@@ -686,6 +748,7 @@ rvn query 'trait:todo .value==todo' --apply 'update todo done' --confirm
 | Trait root | `trait:<name> ...` |
 | Link root | `link ...` |
 | Result sort | `sort(.field)` / `sort(.field, asc\|desc)` |
+| Query membership | `oneof(.project, type:project .status==active)`, `any(.with, oneof(_, type:person ...))` |
 | Incoming refs | `refd([[target]])`, `refd(type:...)`, `refd(trait:...)`, `refd(section ...)` |
 | Named-edge path | `.project.status==active`, `.project.company.tier==1` |
 | Enclosing subject | `refd(type:task .owner==this)`, `this.lead` |

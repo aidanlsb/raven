@@ -16,18 +16,8 @@ func (p *Parser) parseFieldPathFromIdent() (FieldPath, error) {
 		return FieldPath{}, err
 	}
 	p.advance()
-	for p.curr.Type == TokenDot {
-		p.advance()
-		if p.curr.Type != TokenIdent {
-			return FieldPath{}, fmt.Errorf("expected field name after '.'")
-		}
-		more, err := splitDottedIdent(p.curr.Value)
-		if err != nil {
-			return FieldPath{}, err
-		}
-		fields = append(fields, more...)
-		p.advance()
-	}
+	// The lexer includes contiguous dots in the identifier. A separate
+	// dot starts the next predicate, as in .a==.b .c==x.
 	return FieldPath{Fields: fields}, nil
 }
 
@@ -221,25 +211,61 @@ func (p *Parser) parseValueList() ([]parsedValue, error) {
 	return values, nil
 }
 
-// parseInPredicate parses: oneof(.field, [a,b,"c"])
-// This is useful for scalar membership checks like trait:due oneof(.value, [today,tomorrow]).
+// parseInPredicate parses oneof(.field, [a,b,"c"]) and oneof(.field, type:...).
+// A literal list expands to equality predicates, as in
+// trait:due oneof(.value, [today,tomorrow]). A query tests membership.
 func (p *Parser) parseInPredicate(negated bool) (Predicate, error) {
+	return p.parseOneofPredicate(negated, false)
+}
+
+// parseOneofPredicate parses oneof(). Inside any(), all() and none(), the
+// first argument can also be the current element (_).
+func (p *Parser) parseOneofPredicate(negated, inElement bool) (Predicate, error) {
 	if err := p.expect(TokenLParen); err != nil {
 		return nil, err
 	}
 
-	// First arg: .field, .field.hop, or this.field
-	path, err := p.parseFieldOrThisPath()
-	if err != nil {
-		return nil, fmt.Errorf("expected .field as first argument to oneof()")
+	var path FieldPath
+	element := false
+	if p.curr.Type == TokenUnderscore {
+		if !inElement {
+			return nil, fmt.Errorf("oneof(_, ...) is only valid inside any(), all() or none()")
+		}
+		element = true
+		p.advance()
+	} else {
+		parsed, err := p.parseFieldOrThisPath()
+		if err != nil {
+			if inElement {
+				return nil, fmt.Errorf("expected .field or _ as first argument to oneof()")
+			}
+			return nil, fmt.Errorf("expected .field as first argument to oneof()")
+		}
+		path = parsed
 	}
 
 	if err := p.expect(TokenComma); err != nil {
 		return nil, err
 	}
 
+	if startsQueryRoot(p.curr, p.peek) {
+		subq, err := p.parseNestedQuery()
+		if err != nil {
+			return nil, err
+		}
+		if err := p.expect(TokenRParen); err != nil {
+			return nil, err
+		}
+		return &MembershipPredicate{
+			basePredicate: basePredicate{negated: negated},
+			Path:          path,
+			IsElementRef:  element,
+			SubQuery:      subq,
+		}, nil
+	}
+
 	if p.curr.Type != TokenLBracket {
-		return nil, fmt.Errorf("expected '[' to start value list as second argument to oneof()")
+		return nil, fmt.Errorf("expected '[' value list or a type: query as second argument to oneof()")
 	}
 	values, err := p.parseValueList()
 	if err != nil {
@@ -253,15 +279,29 @@ func (p *Parser) parseInPredicate(negated bool) (Predicate, error) {
 		return nil, err
 	}
 
-	// Single value: just a field predicate.
+	equals := func(negated bool, v parsedValue) Predicate {
+		rhs := literalRHS(v.Value, v.IsRef)
+		if element {
+			return &ElementEqualityPredicate{
+				basePredicate: basePredicate{negated: negated},
+				Value:         rhs.Literal,
+				RHS:           rhs,
+				CompareOp:     CompareEq,
+				IsRefValue:    rhs.IsRefValue,
+			}
+		}
+		return fieldPredicateFromPath(negated, path, CompareEq, rhs)
+	}
+
+	// Single value: just an equality predicate.
 	if len(values) == 1 {
-		return fieldPredicateFromPath(negated, path, CompareEq, literalRHS(values[0].Value, values[0].IsRef)), nil
+		return equals(negated, values[0]), nil
 	}
 
 	// Multiple values: OR of == predicates.
 	var preds []Predicate
 	for _, v := range values {
-		preds = append(preds, fieldPredicateFromPath(false, path, CompareEq, literalRHS(v.Value, v.IsRef)))
+		preds = append(preds, equals(false, v))
 	}
 	var result Predicate = &OrPredicate{Predicates: preds}
 	if negated {
@@ -495,7 +535,7 @@ func (p *Parser) parseElementUnaryPredicate() (Predicate, error) {
 		}
 	}
 
-	return nil, fmt.Errorf("expected element predicate: _ == value, .field==value, this, or a function like includes(_, \"str\")")
+	return nil, fmt.Errorf("expected element predicate: _ == value, .field==value, this, oneof(_, ...), or a function like includes(_, \"str\")")
 }
 
 func (p *Parser) parseElementUnderscoreEquality(negated bool) (Predicate, error) {
@@ -540,6 +580,14 @@ func (p *Parser) tryParseElementFuncPredicate(negated bool) (Predicate, bool, er
 	}
 	funcName := strings.ToLower(p.curr.Value)
 	switch funcName {
+	case "exists":
+		p.advance()
+		pred, err := p.parseExistsPredicate(negated)
+		return pred, true, err
+	case "oneof":
+		p.advance()
+		pred, err := p.parseOneofPredicate(negated, true)
+		return pred, true, err
 	case "includes":
 		p.advance()
 		pred, err := p.parseStringFuncPredicate(negated, StringFuncIncludes)

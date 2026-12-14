@@ -47,7 +47,7 @@ func TestEdgeSourceCondition(t *testing.T) {
 			rootAlias: "o",
 			root:      QueryTypeObject,
 			predName:  "links",
-			want:      "(l.source_id = o.id OR l.source_id LIKE o.id || '#%')",
+			want:      "(l.source_id = o.id OR instr(l.source_id, o.id || '#') = 1)",
 		},
 		{
 			name:      "refs object uses the same fragment-inclusive condition",
@@ -55,7 +55,7 @@ func TestEdgeSourceCondition(t *testing.T) {
 			rootAlias: "o",
 			root:      QueryTypeObject,
 			predName:  "refs",
-			want:      "(r.source_id = o.id OR r.source_id LIKE o.id || '#%')",
+			want:      "(r.source_id = o.id OR instr(r.source_id, o.id || '#') = 1)",
 		},
 		{
 			name:      "trait uses source line",

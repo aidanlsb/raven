@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+- RQL `refd(...)` always requires an incoming reference, including when
+  its filter uses `this`. Rewrite shared-field comparisons such as
+  `type:doc refd(type:issue .project==this.project .status==open)` as
+  `type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`,
+  and chain `refd(... .field==this)` for multi-hop reverse paths.
+  Section sources now include the whole subtree in both directions.
+
+### Added
+- RQL `oneof()` accepts a type query as its second argument to test where a
+  reference points: `type:doc oneof(.project, type:project .status==active)`.
+  It works on `ref` field paths, a `ref` trait's `.value`, and `_` inside
+  `any()`/`all()`/`none()`. The literal list form is unchanged.
+- Compare reference array elements with their containing object using
+  `type:task any(.collaborators, _==this.owner)`.
+
+### Fixed
+- Nested scope and same-line predicates, literal IDs containing SQL wildcard
+  characters, reference-valued traits and multi-hop field comparisons now
+  preserve the intended subject.
+
 ## [v0.2.0] - 2026-12-07
 
 ### Breaking

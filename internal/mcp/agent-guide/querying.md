@@ -64,9 +64,18 @@ raven_invoke(command="query", args={"query_string":"trait:todo .value==todo"})
 raven_invoke(command="query", args={"query_string":"type:meeting refs([[project/website]])"})
 raven_invoke(command="query", args={"query_string":"type:task .project.status==active"})
 raven_invoke(command="query", args={"query_string":"type:person refd(type:task .owner==this .status==open)"})
-raven_invoke(command="query", args={"query_string":"type:company refd(type:task .project.company==this)"})
+raven_invoke(command="query", args={"query_string":"type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))"})
 raven_invoke(command="query", args={"query_string":"link .ext==pdf within(type:project)"})
 ```
+
+Use `refd` for incoming references. Section sources include their full
+subtree. To test where one specific reference points, use
+`oneof(<reference>, type:...)`: `.project` for a ref field, `.value` for a ref
+trait, or `_` inside `any`/`all`/`none` for a ref array. Body mentions never
+qualify. Missing references never match, and `!oneof(...)` includes them.
+In a top-level reference array filter, compare an element to the root with
+`type:task any(.collaborators, _==this.owner)`. An array in a nested query
+preserves the enclosing binding.
 
 For text search inside typed queries, use `content("term")`.
 

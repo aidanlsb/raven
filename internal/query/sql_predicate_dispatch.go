@@ -51,6 +51,9 @@ func leafPredicateSQLBuilder(root QueryType, pred Predicate) predicateBuilderFun
 			}
 		case QueryTypeSection:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
+				if p.rhs().Path != nil {
+					return e.buildPathFieldPredicateSQL(p, alias, "")
+				}
 				return e.buildSectionFieldPredicateSQL(p, alias)
 			}
 		case QueryTypeTrait:
@@ -178,7 +181,15 @@ func leafPredicateSQLBuilder(root QueryType, pred Predicate) predicateBuilderFun
 		switch root {
 		case QueryTypeObject, QueryTypeSection:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
-				return e.buildRefdPredicateSQL(p, alias, false)
+				return e.buildRefdPredicateSQL(p, alias)
+			}
+		}
+
+	case *MembershipPredicate:
+		switch root {
+		case QueryTypeObject, QueryTypeTrait:
+			return func(e *Executor, _ Predicate, alias, typeName string) (string, []interface{}, error) {
+				return e.buildMembershipPredicateSQL(p, alias, typeName)
 			}
 		}
 

@@ -134,8 +134,8 @@ owner: person/ada
 	if got := run("type:person refd(type:task .owner==this .status==open)"); len(got) != 1 || got[0] != "person/ada" {
 		t.Fatalf("reverse = %v", got)
 	}
-	if got := run("type:company refd(type:task .project.company==this)"); len(got) != 1 || got[0] != "company/acme" {
-		t.Fatalf("flatten = %v", got)
+	if got := run("type:company refd(type:project .company==this refd(type:task .project==this))"); len(got) != 1 || got[0] != "company/acme" {
+		t.Fatalf("reversePath = %v", got)
 	}
 	if got := run("type:task refs(type:project refs(type:company .tier==1))"); len(got) != 1 || got[0] != "task/one" {
 		t.Fatalf("nested refs = %v", got)

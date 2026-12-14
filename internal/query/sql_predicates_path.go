@@ -2,7 +2,6 @@ package query
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/aidanlsb/raven/internal/schema"
 )
@@ -27,6 +26,13 @@ func (e *Executor) buildPathFieldPredicateSQL(p *FieldPredicate, alias, typeName
 	}
 
 	if rhs.Path == nil {
+		if p.path().IsThisIdentity() && (start.root == QueryTypeObject || start.root == QueryTypeSection) {
+			target, err := e.resolveTarget(p.Value)
+			if err != nil {
+				return "", nil, err
+			}
+			return wrapNot(start.alias+".id "+compareOpToSQL(p.CompareOp)+" ?", p.Negated()), []interface{}{target}, nil
+		}
 		cond, args, err := e.applyOnPath(start, p.path(), func(land subjectFrame, leaf string) (string, []interface{}, error) {
 			tmp := *p
 			tmp.basePredicate.negated = false
@@ -41,7 +47,13 @@ func (e *Executor) buildPathFieldPredicateSQL(p *FieldPredicate, alias, typeName
 		return wrapNot(cond, p.Negated()), args, nil
 	}
 
-	cond, args, err := e.buildPathToPathCompareSQL(start, p.path(), *rhs.Path, p.CompareOp)
+	// Both sides resolve independently from the current subject, even
+	// when the left-hand side starts with this.
+	current, err := e.pathStartFrame(FieldPath{}, alias, typeName)
+	if err != nil {
+		return "", nil, err
+	}
+	cond, args, err := e.buildPathToPathCompareSQL(current, p.path(), *rhs.Path, p.CompareOp)
 	if err != nil {
 		return "", nil, err
 	}
@@ -146,8 +158,8 @@ func (e *Executor) walkRefHops(start subjectFrame, hops []string, leafField stri
 		sql := fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM refs %s
 			JOIN objects %s ON %s
-			WHERE %s.source_id = %s.id AND %s.field_name = ? AND %s
-		)`, refAlias, h.dest.alias, joinMatch, refAlias, h.src.alias, refAlias, inner)
+			WHERE %s AND %s
+		)`, refAlias, h.dest.alias, joinMatch, fieldRefCondition(refAlias, h.src.alias), inner)
 		args = append([]interface{}{h.field}, args...)
 		inner = sql
 	}
@@ -165,8 +177,8 @@ func (e *Executor) leafExistsSQL(land subjectFrame, leaf string) (string, []inte
 		refAlias := e.nextAlias("fr")
 		cond := fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM refs %s
-			WHERE %s.source_id = %s.id AND %s.field_name = ?
-		)`, refAlias, refAlias, land.alias, refAlias)
+			WHERE %s
+		)`, refAlias, fieldRefCondition(refAlias, land.alias))
 		return cond, []interface{}{leaf}, nil
 	}
 	cond, args := fieldExistsCond(land.alias, jsonFieldPath(leaf), false)
@@ -228,20 +240,16 @@ func (e *Executor) buildRefIdentityCompareSQL(start subjectFrame, lhs, rhs Field
 		return "", nil, err
 	}
 
-	if lhs.IsIdentity() {
-		lhsFrame, err := e.pathStartFrame(lhs, start.alias, start.typeName)
-		if err != nil {
-			return "", nil, err
-		}
-		return fmt.Sprintf("%s.id = %s", lhsFrame.alias, rhsID), rhsArgs, nil
+	lhsFrame, err := e.pathStartFrame(lhs, start.alias, start.typeName)
+	if err != nil {
+		return "", nil, err
 	}
-
-	return e.applyOnPath(start, lhs, func(land subjectFrame, field string) (string, []interface{}, error) {
+	return e.applyOnPath(lhsFrame, lhs, func(land subjectFrame, field string) (string, []interface{}, error) {
 		if field == "" {
 			return fmt.Sprintf("%s.id = %s", land.alias, rhsID), rhsArgs, nil
 		}
 		if land.root == QueryTypeTrait && field == "value" {
-			return e.traitValueMatchesIdentitySQL(land.alias, rhsID, rhsArgs)
+			return traitIdentityExpr(land.alias) + " = " + rhsID, rhsArgs, nil
 		}
 		if e.schema != nil && !e.isRefField(land.typeName, field) {
 			return e.scalarEqualsExpr(land, field, rhsID, rhsArgs)
@@ -250,23 +258,20 @@ func (e *Executor) buildRefIdentityCompareSQL(start subjectFrame, lhs, rhs Field
 		matchSQL, matchArgs := refResolvedIDPreferredMatchExpr(refAlias, rhsID, rhsArgs)
 		cond := fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM refs %s
-			WHERE %s.source_id = %s.id AND %s.field_name = ? AND %s
-		)`, refAlias, refAlias, land.alias, refAlias, matchSQL)
+			WHERE %s AND %s
+		)`, refAlias, fieldRefCondition(refAlias, land.alias), matchSQL)
 		args := append([]interface{}{field}, matchArgs...)
 		return cond, args, nil
 	})
 }
 
-func (e *Executor) traitValueMatchesIdentitySQL(traitAlias, idExpr string, idArgs []interface{}) (string, []interface{}, error) {
-	refAlias := e.nextAlias("fr")
-	matchSQL, matchArgs := refResolvedIDPreferredMatchExpr(refAlias, idExpr, idArgs)
-	cond := fmt.Sprintf(`(LOWER(%[1]s.value) = LOWER(%[2]s) OR EXISTS (
-		SELECT 1 FROM refs %[3]s
-		WHERE %[3]s.file_path = %[1]s.file_path AND %[3]s.line_number = %[1]s.line_number AND %[4]s
-	))`, traitAlias, idExpr, refAlias, matchSQL)
-	args := append([]interface{}{}, idArgs...)
-	args = append(args, matchArgs...)
-	return cond, args, nil
+// A line can mention several targets. Match only the raw value of this
+// trait, including wikilinks indexed without a field_name. Prefer its
+// resolved ID over an identical-looking raw ID belonging to another object.
+func traitIdentityExpr(alias string) string {
+	return fmt.Sprintf(`COALESCE((SELECT tr.target_id FROM refs tr
+		WHERE tr.file_path = %[1]s.file_path AND tr.line_number = %[1]s.line_number
+		AND tr.target_raw = %[1]s.value LIMIT 1), %[1]s.value)`, alias)
 }
 
 func (e *Executor) scalarEqualsExpr(land subjectFrame, field, expr string, exprArgs []interface{}) (string, []interface{}, error) {
@@ -311,38 +316,30 @@ func (e *Executor) pathScalarExpr(start subjectFrame, path FieldPath) (string, [
 	}
 	hops := path.Fields[:len(path.Fields)-1]
 	leaf := path.Fields[len(path.Fields)-1]
-	if len(hops) == 0 {
-		expr, args := e.scalarFieldExpr(frame, leaf)
-		return expr, args, nil
-	}
 	return e.pathScalarSubquery(frame, hops, leaf)
 }
 
+// Build nested scalar selects from the inside out. SQL binds the
+// projected expression's parameters before the containing WHERE clause.
 func (e *Executor) pathScalarSubquery(start subjectFrame, hops []string, leaf string) (string, []interface{}, error) {
-	currentAlias := start.alias
-	curType := start.typeName
-	var b strings.Builder
-	args := make([]interface{}, 0, len(hops)+1)
-	b.WriteString("(SELECT __leaf__ FROM ")
-	for i, field := range hops {
-		refAlias := e.nextAlias("fr")
-		objAlias := e.nextAlias("obj")
-		if i == 0 {
-			fmt.Fprintf(&b, "refs %s JOIN objects %s ON %s WHERE %s.source_id = %s.id AND %s.field_name = ?",
-				refAlias, objAlias, refResolvedIDPreferredMatchSQL(refAlias, objAlias+".id"),
-				refAlias, currentAlias, refAlias)
-		} else {
-			fmt.Fprintf(&b, " JOIN refs %s ON %s.source_id = %s.id AND %s.field_name = ? JOIN objects %s ON %s",
-				refAlias, refAlias, currentAlias, refAlias, objAlias, refResolvedIDPreferredMatchSQL(refAlias, objAlias+".id"))
-		}
-		args = append(args, field)
-		currentAlias = objAlias
-		curType = e.fieldTargetType(curType, field)
+	if len(hops) == 0 {
+		expr, args := e.scalarFieldExpr(start, leaf)
+		return expr, args, nil
 	}
-	b.WriteString(" LIMIT 1)")
-	leafExpr, leafArgs := e.scalarFieldExpr(subjectFrame{alias: currentAlias, root: QueryTypeObject, typeName: curType}, leaf)
-	sql := strings.Replace(b.String(), "__leaf__", leafExpr, 1)
-	return sql, append(args, leafArgs...), nil
+	next := subjectFrame{alias: e.nextAlias("obj"), root: QueryTypeObject, typeName: e.fieldTargetType(start.typeName, hops[0])}
+	inner, args, err := e.pathScalarSubquery(next, hops[1:], leaf)
+	if err != nil {
+		return "", nil, err
+	}
+	sql, args := e.selectThroughRef(start, next, hops[0], inner, args)
+	return sql, args, nil
+}
+
+func (e *Executor) selectThroughRef(start, next subjectFrame, field, inner string, args []interface{}) (string, []interface{}) {
+	ref := e.nextAlias("fr")
+	sql := fmt.Sprintf(`(SELECT %s FROM refs %s JOIN objects %s ON %s WHERE %s LIMIT 1)`,
+		inner, ref, next.alias, refResolvedIDPreferredMatchSQL(ref, next.alias+".id"), fieldRefCondition(ref, start.alias))
+	return sql, append(args, field)
 }
 
 func (e *Executor) scalarFieldExpr(land subjectFrame, field string) (string, []interface{}) {
@@ -376,6 +373,9 @@ func (e *Executor) pathIdentityExpr(start subjectFrame, path FieldPath) (string,
 		}
 		return frame.alias + ".id", nil, nil
 	}
+	if frame.root == QueryTypeTrait && path.first() == "value" {
+		return traitIdentityExpr(frame.alias), nil, nil
+	}
 	return e.nestedRefIdentityExpr(frame, path.Fields)
 }
 
@@ -385,20 +385,17 @@ func (e *Executor) nestedRefIdentityExpr(start subjectFrame, fields []string) (s
 	}
 	if len(fields) == 1 {
 		refAlias := e.nextAlias("fr")
-		sql := fmt.Sprintf("(SELECT COALESCE(%s.target_id, %s.target_raw) FROM refs %s WHERE %s.source_id = %s.id AND %s.field_name = ? LIMIT 1)",
-			refAlias, refAlias, refAlias, refAlias, start.alias, refAlias)
+		sql := fmt.Sprintf("(SELECT COALESCE(%s.target_id, %s.target_raw) FROM refs %s WHERE %s LIMIT 1)",
+			refAlias, refAlias, refAlias, fieldRefCondition(refAlias, start.alias))
 		return sql, []interface{}{fields[0]}, nil
 	}
-	refAlias := e.nextAlias("fr")
-	objAlias := e.nextAlias("obj")
-	innerStart := subjectFrame{alias: objAlias, root: QueryTypeObject, typeName: e.fieldTargetType(start.typeName, fields[0])}
-	inner, innerArgs, err := e.nestedRefIdentityExpr(innerStart, fields[1:])
+	next := subjectFrame{alias: e.nextAlias("obj"), root: QueryTypeObject, typeName: e.fieldTargetType(start.typeName, fields[0])}
+	inner, args, err := e.nestedRefIdentityExpr(next, fields[1:])
 	if err != nil {
 		return "", nil, err
 	}
-	sql := fmt.Sprintf(`(SELECT %s FROM refs %s JOIN objects %s ON %s WHERE %s.source_id = %s.id AND %s.field_name = ? LIMIT 1)`,
-		inner, refAlias, objAlias, refResolvedIDPreferredMatchSQL(refAlias, objAlias+".id"), refAlias, start.alias, refAlias)
-	return sql, append([]interface{}{fields[0]}, innerArgs...), nil
+	sql, args := e.selectThroughRef(start, next, fields[0], inner, args)
+	return sql, args, nil
 }
 
 func (e *Executor) pathLeafIsRef(start subjectFrame, path FieldPath) bool {
@@ -480,9 +477,14 @@ func elementPredNeedsObject(pred Predicate) bool {
 		return false
 	}
 	switch p := pred.(type) {
+	case *ElementEqualityPredicate:
+		rhs := p.rhs()
+		return rhs.Path != nil && !rhs.Path.This
 	case *FieldPredicate:
-		return !p.path().IsIdentity()
+		return !p.path().IsIdentity() || p.rhs().Path != nil
 	case *StringFuncPredicate:
+		return !p.IsElementRef
+	case *MembershipPredicate:
 		return !p.IsElementRef
 	case *OrPredicate:
 		for _, sub := range p.Predicates {
@@ -502,16 +504,13 @@ func elementPredNeedsObject(pred Predicate) bool {
 	return false
 }
 
-func (e *Executor) buildElementThisEqualitySQL(p *ElementEqualityPredicate, refAlias string) (string, []interface{}, error) {
+func (e *Executor) buildElementPathEqualitySQL(p *ElementEqualityPredicate, refAlias, elemAlias, elemType string) (string, []interface{}, error) {
 	rhs := p.rhs()
 	if rhs.Path == nil {
 		return "", nil, fmt.Errorf("element equality expected a path RHS")
 	}
-	thisFrame, err := e.thisSubject()
-	if err != nil {
-		return "", nil, err
-	}
-	idExpr, idArgs, err := e.pathIdentityExpr(thisFrame, *rhs.Path)
+	element := subjectFrame{alias: elemAlias, typeName: elemType, root: QueryTypeObject}
+	idExpr, idArgs, err := e.pathIdentityExpr(element, *rhs.Path)
 	if err != nil {
 		return "", nil, err
 	}

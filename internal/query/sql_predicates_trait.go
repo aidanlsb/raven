@@ -52,7 +52,13 @@ func (e *Executor) buildTraitStringFuncPredicateSQL(p *StringFuncPredicate, alia
 // buildTraitArrayQuantifierPredicateSQL builds SQL for array quantifier predicates on trait values.
 // Array-valued traits are indexed as JSON arrays in traits.value.
 func (e *Executor) buildTraitArrayQuantifierPredicateSQL(p *ArrayQuantifierPredicate, alias string) (string, []interface{}, error) {
-	elemCond, elemArgs, err := e.buildElementPredicateSQL(p.ElementPred)
+	elemCond, elemArgs, err := compileBooleanPredicate(p.ElementPred, func(leaf Predicate) (string, []interface{}, error) {
+		if m, ok := leaf.(*MembershipPredicate); ok && m.IsElementRef {
+			cond, args, err := e.traitReferenceMembershipSQL(m.SubQuery, e.nextAlias("mr"), alias, "json_each.value")
+			return wrapNot(cond, m.Negated()), args, err
+		}
+		return e.buildElementPredicateSQL(leaf)
+	})
 	if err != nil {
 		return "", nil, err
 	}
@@ -142,34 +148,17 @@ func (e *Executor) buildAtPredicateSQL(p *AtPredicate, alias string) (string, []
 		return cond, []interface{}{p.Target}, nil
 	}
 
-	// Subquery - match traits at the same location as matching traits
-	var traitConditions []string
-	var args []interface{}
-
-	traitConditions = append(traitConditions, "co.trait_type = ?")
-	args = append(args, p.SubQuery.TypeName)
-
-	if p.SubQuery.Predicate != nil {
-		// Build predicate condition for the co-located traits
-		cond, predArgs, err := e.buildTraitPredicateSQL(p.SubQuery.Predicate, "co")
-		if err != nil {
-			return "", nil, err
-		}
-		traitConditions = append(traitConditions, cond)
-		args = append(args, predArgs...)
+	co := e.nextAlias("co")
+	where, args, err := e.traitSubqueryCondition(p.SubQuery, co)
+	if err != nil {
+		return "", nil, err
 	}
-
 	cond := fmt.Sprintf(`EXISTS (
-		SELECT 1 FROM traits co
-		WHERE co.file_path = %s.file_path
-		  AND co.line_number = %s.line_number
-		  AND co.id != %s.id
-		  AND %s
-	)`, alias, alias, alias, strings.Join(traitConditions, " AND "))
-
-	if p.Negated() {
-		cond = "NOT " + cond
-	}
-
-	return cond, args, nil
+		SELECT 1 FROM traits %[1]s
+		WHERE %[1]s.file_path = %[2]s.file_path
+		  AND %[1]s.line_number = %[2]s.line_number
+		  AND %[1]s.id != %[2]s.id
+		  AND %[3]s
+	)`, co, alias, where)
+	return wrapNot(cond, p.Negated()), args, nil
 }

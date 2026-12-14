@@ -3,6 +3,8 @@ package query
 import (
 	"fmt"
 	"strings"
+
+	"github.com/aidanlsb/raven/internal/paths"
 )
 
 // buildOrPredicateSQL builds SQL for OR predicates.
@@ -51,24 +53,43 @@ func (e *Executor) buildGroupPredicateSQL(p *GroupPredicate, alias string,
 	return "(" + strings.Join(conditions, " AND ") + ")", args, nil
 }
 
+// Use a literal prefix test. Object IDs can contain SQL wildcard characters.
+func fileSourceCondition(edgeAlias, idExpr string) string {
+	return fmt.Sprintf("(%[1]s.source_id = %[2]s OR instr(%[1]s.source_id, %[2]s || '#') = 1)", edgeAlias, idExpr)
+}
+
+func sectionSourceCondition(edgeAlias, rootAlias string) string {
+	return fmt.Sprintf(
+		"%[1]s.file_path = %[2]s.file_path AND %[1]s.line_number >= %[2]s.line_start AND (%[2]s.subtree_line_end IS NULL OR %[1]s.line_number <= %[2]s.subtree_line_end)",
+		edgeAlias, rootAlias,
+	)
+}
+
 // edgeSourceCondition scopes refs/links edge rows to a query root.
 // Object roots include the file object and any section-fragment source IDs
-// under it (source_id = id OR source_id LIKE id || '#%'). Trait roots use the
+// under it. Trait roots use the
 // source line; section roots use the complete subtree line range.
 func edgeSourceCondition(edgeAlias, rootAlias string, root QueryType, predName string) (string, error) {
 	switch root {
 	case QueryTypeObject:
-		return fmt.Sprintf("(%[1]s.source_id = %[2]s.id OR %[1]s.source_id LIKE %[2]s.id || '#%%')", edgeAlias, rootAlias), nil
+		return fileSourceCondition(edgeAlias, rootAlias+".id"), nil
 	case QueryTypeTrait:
 		return fmt.Sprintf("%[1]s.file_path = %[2]s.file_path AND %[1]s.line_number = %[2]s.line_number", edgeAlias, rootAlias), nil
 	case QueryTypeSection:
-		return fmt.Sprintf(
-			"%[1]s.file_path = %[2]s.file_path AND %[1]s.line_number >= %[2]s.line_start AND (%[2]s.subtree_line_end IS NULL OR %[1]s.line_number <= %[2]s.subtree_line_end)",
-			edgeAlias, rootAlias,
-		), nil
+		return sectionSourceCondition(edgeAlias, rootAlias), nil
 	default:
 		return "", fmt.Errorf("%s() predicate is not supported for %s queries", predName, queryTypeName(root))
 	}
+}
+
+// A named hop follows one frontmatter field on the source object.
+// Bare ref-valued traits can also have a field_name and use the file ID
+// before the first heading. Exclude those lines even when the names collide.
+func fieldRefCondition(edge, source string) string {
+	return fmt.Sprintf(`%[1]s.source_id = %[2]s.id AND %[1]s.field_name = ?
+		AND NOT EXISTS (SELECT 1 FROM traits t_field
+			WHERE t_field.file_path = %[1]s.file_path AND t_field.line_number = %[1]s.line_number
+			AND t_field.trait_type = %[1]s.field_name)`, edge, source)
 }
 
 // buildStringFuncCondition builds SQL for string function predicates against a field expression.
@@ -149,124 +170,61 @@ func buildRefStringFuncMatchSQL(p *StringFuncPredicate, refAlias string) (string
 	return "(" + idCond + " OR " + rawCond + ")", append(idArgs, rawArgs...), nil
 }
 
-// buildRefdPredicateSQL builds SQL for refd(...) predicates.
-// Matches objects/traits that are referenced by the subquery matches.
-// isTrait indicates if we're building for a trait query (uses different columns).
-func (e *Executor) buildRefdPredicateSQL(p *RefdPredicate, alias string, isTrait bool) (string, []interface{}, error) {
-	_ = isTrait
-	if p.Target != "" {
-		sourceID, err := e.resolveTarget(p.Target)
-		if err != nil {
-			return "", nil, err
-		}
-		rAlias := e.nextAlias("r")
-		cond := fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM refs %s
-			WHERE (%s.source_id = ? OR %s.source_id LIKE ? || '#%%')
-			  AND %s
-		)`, rAlias, rAlias, rAlias, refResolvedIDPreferredMatchSQL(rAlias, alias+".id"))
-		if p.Negated() {
-			cond = "NOT " + cond
-		}
-		return cond, []interface{}{sourceID, sourceID}, nil
+// refd always requires an incoming edge, even when the source filter
+// compares fields to this. The source scope mirrors forward refs().
+func (e *Executor) buildRefdPredicateSQL(p *RefdPredicate, alias string) (string, []interface{}, error) {
+	if p.Target == "" {
+		return e.buildRefdSubquerySQL(p, alias)
 	}
-
-	if p.SubQuery == nil {
-		return "", nil, fmt.Errorf("refd predicate must have target or subquery")
+	sourceID, err := e.resolveTarget(p.Target)
+	if err != nil {
+		return "", nil, err
 	}
-
-	// Named-edge reverse uses this/path correlation. Skip the untyped refs
-	// join so multi-hop reverse can flatten: type:company refd(type:task
-	// .project.company==this) does not require a direct task→company edge.
-	if queryCorrelatesViaThis(p.SubQuery) {
-		cond, args, err := e.buildCorrelatedRefdSubquerySQL(p.SubQuery)
-		if err != nil {
-			return "", nil, err
-		}
-		if p.Negated() {
-			cond = "NOT " + cond
-		}
-		return cond, args, nil
+	r := e.nextAlias("r")
+	source := fileSourceCondition(r, "?")
+	args := []interface{}{sourceID, sourceID}
+	if _, _, section := paths.ParseSectionID(sourceID); section {
+		sec := e.nextAlias("sec")
+		source = fmt.Sprintf("EXISTS (SELECT 1 FROM sections %s WHERE %s.id = ? AND %s)", sec, sec, sectionSourceCondition(r, sec))
+		args = args[:1]
 	}
-
-	rAlias := e.nextAlias("r")
-	targetMatch := refResolvedIDPreferredMatchSQL(rAlias, alias+".id")
-
-	switch p.SubQuery.Type {
-	case QueryTypeObject:
-		srcAlias := e.nextAlias("src")
-		where, args, err := e.buildObjectWhereForAlias(p.SubQuery, srcAlias)
-		if err != nil {
-			return "", nil, err
-		}
-		cond := fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM refs %s
-			JOIN objects %s ON (%s.source_id = %s.id OR %s.source_id LIKE %s.id || '#%%')
-			WHERE %s AND %s
-		)`, rAlias, srcAlias, rAlias, srcAlias, rAlias, srcAlias, targetMatch, where)
-		if p.Negated() {
-			cond = "NOT " + cond
-		}
-		return cond, args, nil
-	case QueryTypeSection:
-		srcAlias := e.nextAlias("srcs")
-		where, args, err := e.sectionSubqueryCondition(p.SubQuery, srcAlias)
-		if err != nil {
-			return "", nil, err
-		}
-		cond := fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM refs %s
-			JOIN sections %s ON %s.source_id = %s.id
-			WHERE %s AND %s
-		)`, rAlias, srcAlias, rAlias, srcAlias, targetMatch, where)
-		if p.Negated() {
-			cond = "NOT " + cond
-		}
-		return cond, args, nil
-	case QueryTypeTrait:
-		srcAlias := e.nextAlias("srct")
-		where, args, err := e.traitSubqueryCondition(p.SubQuery, srcAlias)
-		if err != nil {
-			return "", nil, err
-		}
-		cond := fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM refs %s
-			JOIN traits %s ON %s.file_path = %s.file_path AND %s.line_number = %s.line_number
-			WHERE %s AND %s
-		)`, rAlias, srcAlias, rAlias, srcAlias, rAlias, srcAlias, targetMatch, where)
-		if p.Negated() {
-			cond = "NOT " + cond
-		}
-		return cond, args, nil
-	default:
-		return "", nil, fmt.Errorf("refd() subquery must be a type, trait, or section query")
-	}
+	cond := fmt.Sprintf("EXISTS (SELECT 1 FROM refs %s WHERE %s AND %s)", r, source, refResolvedIDPreferredMatchSQL(r, alias+".id"))
+	return wrapNot(cond, p.Negated()), args, nil
 }
 
-func (e *Executor) buildCorrelatedRefdSubquerySQL(sub *Query) (string, []interface{}, error) {
+func (e *Executor) buildRefdSubquerySQL(p *RefdPredicate, targetAlias string) (string, []interface{}, error) {
+	sub := p.SubQuery
+	if sub == nil {
+		return "", nil, fmt.Errorf("missing source subquery")
+	}
+	src := e.nextAlias("src")
+	var table, where string
+	var args []interface{}
+	var err error
 	switch sub.Type {
 	case QueryTypeObject:
-		srcAlias := e.nextAlias("src")
-		where, args, err := e.buildObjectWhereForAlias(sub, srcAlias)
-		if err != nil {
-			return "", nil, err
-		}
-		return fmt.Sprintf("EXISTS (SELECT 1 FROM objects %s WHERE %s)", srcAlias, where), args, nil
+		table = "objects"
+		where, args, err = e.buildObjectWhereForAlias(sub, src)
 	case QueryTypeSection:
-		srcAlias := e.nextAlias("srcs")
-		where, args, err := e.sectionSubqueryCondition(sub, srcAlias)
-		if err != nil {
-			return "", nil, err
-		}
-		return fmt.Sprintf("EXISTS (SELECT 1 FROM sections %s WHERE %s)", srcAlias, where), args, nil
+		table = "sections"
+		where, args, err = e.sectionSubqueryCondition(sub, src)
 	case QueryTypeTrait:
-		srcAlias := e.nextAlias("srct")
-		where, args, err := e.traitSubqueryCondition(sub, srcAlias)
-		if err != nil {
-			return "", nil, err
-		}
-		return fmt.Sprintf("EXISTS (SELECT 1 FROM traits %s WHERE %s)", srcAlias, where), args, nil
+		table = "traits"
+		where, args, err = e.traitSubqueryCondition(sub, src)
 	default:
-		return "", nil, fmt.Errorf("refd() subquery must be a type, trait, or section query")
+		return "", nil, fmt.Errorf("expected a type, section or trait source")
 	}
+	if err != nil {
+		return "", nil, err
+	}
+	r := e.nextAlias("r")
+	source, err := edgeSourceCondition(r, src, sub.Type, "refd")
+	if err != nil {
+		return "", nil, err
+	}
+	cond := fmt.Sprintf(`EXISTS (
+		SELECT 1 FROM refs %s JOIN %s %s ON %s
+		WHERE %s AND %s
+	)`, r, table, src, source, refResolvedIDPreferredMatchSQL(r, targetAlias+".id"), where)
+	return wrapNot(cond, p.Negated()), args, nil
 }

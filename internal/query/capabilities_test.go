@@ -42,6 +42,8 @@ func representativePredicate(kind predKind) Predicate {
 		return &ContentPredicate{SearchTerm: "term"}
 	case predKindAt:
 		return &AtPredicate{Target: "x"}
+	case predKindMembership:
+		return &MembershipPredicate{Path: fieldPathFromName("x"), SubQuery: &Query{Type: QueryTypeObject, TypeName: "note"}}
 	default:
 		return nil
 	}
@@ -52,6 +54,7 @@ var allRoots = []QueryType{QueryTypeObject, QueryTypeTrait, QueryTypeSection, Qu
 var allPredKinds = []predKind{
 	predKindField, predKindStringFunc, predKindArray, predKindHas, predKindContains,
 	predKindIn, predKindWithin, predKindRefs, predKindLinks, predKindRefd, predKindContent, predKindAt,
+	predKindMembership,
 }
 
 // TestCapabilityMatrix_LegalityIsSingleSourced verifies that predicateAllowedAtRoot
