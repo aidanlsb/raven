@@ -10,7 +10,7 @@ Use this checklist to change schema and live data without leaving them out of sy
    For other migrations, backfill with `rvn query`, `rvn set`, `rvn edit`, or
    `rvn reclassify`.
 4. Remember that fields and traits share the same value type set; traits have one value slot, but it may be an array value.
-5. Enforce stronger constraints only after the backfill is complete: required fields, enum narrowing, ref targets, or removals.
+5. Enforce stronger constraints only after the backfill is complete: required fields, enum narrowing, ref targets, or removals. `rvn schema remove type` previews object-to-page rewrites and applies with `--force`.
 6. Run `rvn schema validate` to check schema correctness.
 7. Run `rvn check` to verify vault content against the updated schema.
 8. Run `rvn reindex` after normal schema changes, or `rvn reindex --full` after broad rename-heavy or external file changes (see `raven-maintenance`).

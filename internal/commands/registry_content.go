@@ -546,6 +546,12 @@ The file is automatically moved to the new type's default_path unless
 --no-move is specified or no default_path is defined for the new type.
 References are updated when the file moves (controlled by --update-refs).
 
+Built-in types (page, section, date) are not valid reclassify targets.
+The exception is page when the object's current type is not in the schema:
+that is the recovery path for files left with an unknown type. Extra
+frontmatter keys not defined on page are dropped and require --force.
+The file is moved to the page directory.
+
 Bulk operations:
 Use --stdin to read references from stdin (one per line), with the target type
 as the only positional argument. Bulk reclassification previews moves, field

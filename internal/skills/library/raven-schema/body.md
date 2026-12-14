@@ -55,6 +55,7 @@ Examples:
      (exhaustive map; preview first, then confirm)
    - Rename: `rvn schema rename type|field` (preview first, then confirm)
    - Remove: `rvn schema remove type|field|trait`
+     (`schema remove type` previews object-to-page rewrites; apply with `--force`)
 5. Validate and refresh derived state:
    - `rvn schema validate` after editing schema definitions
    - `rvn check` after object backfills or migrations (see `raven-maintenance`)
@@ -77,7 +78,7 @@ Examples:
 
 - Do not make fields required until every affected object already contains a valid value.
 - For ref or ref[] fields, always set the target type.
-- Removed fields remain in frontmatter but are no longer validated; removed traits remain in files but are no longer indexed.
+- Removed fields remain in frontmatter but are no longer validated; removed traits remain in files but are no longer indexed. Removing a type is different: objects are rewritten as pages, type-specific fields are dropped so `rvn check` passes, files move to the page directory, and the empty type directory is removed.
 - `rvn schema update field|trait --type/--values` is rejected. Use
   `rvn schema convert` with exhaustive `--map-json` for every type or
   allowed-value remap.

@@ -52,9 +52,8 @@ type UpdateResult struct {
 }
 
 type RemoveTypeRequest struct {
-	TypeName    string
-	Force       bool
-	Interactive bool
+	TypeName string
+	Force    bool
 }
 
 type RemoveTraitRequest struct {
@@ -417,73 +416,6 @@ func currentFieldType(def *schema.FieldDefinition) string {
 		return "string"
 	}
 	return strings.TrimSpace(string(def.Type))
-}
-
-func RemoveType(rt *vaultruntime.Runtime, req RemoveTypeRequest) (*RemoveResult, error) {
-	typeName := strings.TrimSpace(req.TypeName)
-	if typeName == "" {
-		return nil, svcerr.New(codes.ErrInvalidInput, "type name cannot be empty")
-	}
-	if schema.IsBuiltinType(typeName) {
-		return nil, svcerr.New(codes.ErrInvalidInput, fmt.Sprintf("'%s' is a built-in type and cannot be removed", typeName))
-	}
-
-	warnings := make([]commandexec.Warning, 0)
-	editWarnings, err := editRuntimeSchema(rt, "Run 'rvn init' first", func(doc *schemadoc.Document) error {
-		if _, exists := doc.Schema().Types[typeName]; !exists {
-			return svcerr.New(codes.ErrTypeNotFound, fmt.Sprintf("type '%s' not found", typeName))
-		}
-
-		dbErr := rt.OpenDB()
-		if errors.Is(dbErr, index.ErrIndexRebuildRequired) {
-			return indexRebuildRequiredError(dbErr)
-		}
-		if dbErr == nil {
-			db := rt.DB
-			if objects, objectsErr := objectsByType(db, typeName); objectsErr == nil && len(objects) > 0 {
-				warnings = append(warnings, commandexec.Warning{
-					Code:    codes.WarnOrphanedFiles,
-					Message: fmt.Sprintf("%d files of type '%s' will become 'page' type", len(objects), typeName),
-				})
-				if req.Interactive && !req.Force {
-					details := map[string]interface{}{
-						"type":           typeName,
-						"affected_count": len(objects),
-					}
-					sample := make([]string, 0, 5)
-					for i, obj := range objects {
-						if i >= 5 {
-							break
-						}
-						sample = append(sample, obj.FilePath)
-					}
-					if len(sample) > 0 {
-						details["affected_files"] = sample
-					}
-					if len(objects) > len(sample) {
-						details["remaining_count"] = len(objects) - len(sample)
-					}
-					return svcerr.New(codes.ErrConfirmationRequired, fmt.Sprintf("%d files of type '%s' will become 'page' type", len(objects), typeName)).WithSuggestion("Use --force to skip confirmation").WithDetails(details)
-				}
-			}
-		}
-
-		typesNode, ok := doc.Root()["types"].(map[string]interface{})
-		if !ok {
-			return svcerr.New(codes.ErrSchemaInvalid, "types section not found")
-		}
-		delete(typesNode, typeName)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	return &RemoveResult{
-		Removed:  "type",
-		Name:     typeName,
-		Warnings: append(warnings, editWarnings...),
-	}, nil
 }
 
 func RemoveTrait(rt *vaultruntime.Runtime, req RemoveTraitRequest) (*RemoveResult, error) {

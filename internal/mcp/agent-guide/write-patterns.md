@@ -170,6 +170,8 @@ Single-object `set`, `add`, `update`, `edit`, `section_create`, `section_move`,
 call them after clear user approval or an unambiguous request, and use
 `dry-run=true` when the command exposes it and you want to confirm the effect
 first. `section_delete`, `restore`, and `trash_empty` are always preview-first and require `confirm=true`.
+`schema_remove_type` previews when objects of the type exist; apply with
+`force=true` so those files become pages in the page directory.
 MCP bulk operations pass the command's ID array (`references`, `object_ids`, or
 `trait_ids`) and stay preview-first until `confirm=true`; `stdin=true` is a CLI
 transport pattern, not an MCP input.

@@ -223,18 +223,51 @@ func TestMCPIntegration_SchemaRemoveTypeAndTraitWarningsViaToolCall(t *testing.T
 		t.Fatalf("schema remove setup (trait usage) failed: %s", addTraitUsage.Text)
 	}
 
-	removeType := server.callTool("schema_remove_type", map[string]interface{}{
+	previewType := server.callTool("schema_remove_type", map[string]interface{}{
 		"name": "project",
+	})
+	if previewType.IsError {
+		t.Fatalf("schema remove type preview failed: %s", previewType.Text)
+	}
+
+	var previewTypeResp struct {
+		OK   bool `json:"ok"`
+		Data struct {
+			Preview bool `json:"preview"`
+			Files   []struct {
+				OldPath string `json:"old_path"`
+				NewPath string `json:"new_path"`
+			} `json:"files"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(previewType.Text), &previewTypeResp); err != nil {
+		t.Fatalf("failed to parse schema remove type preview: %v", err)
+	}
+	if !previewTypeResp.OK || !previewTypeResp.Data.Preview {
+		t.Fatalf("expected preview=true, got: %s", previewType.Text)
+	}
+	if len(previewTypeResp.Data.Files) == 0 {
+		t.Fatalf("expected preview to list files, got: %s", previewType.Text)
+	}
+	v.AssertFileContains("schema.yaml", "project:")
+
+	removeType := server.callTool("schema_remove_type", map[string]interface{}{
+		"name":  "project",
+		"force": true,
 	})
 	if removeType.IsError {
 		t.Fatalf("schema remove type failed: %s", removeType.Text)
 	}
 
 	var removeTypeResp struct {
-		OK       bool `json:"ok"`
-		Warnings []struct {
-			Code string `json:"code"`
-		} `json:"warnings"`
+		OK   bool `json:"ok"`
+		Data struct {
+			Preview bool `json:"preview"`
+			Files   []struct {
+				OldPath string `json:"old_path"`
+				NewPath string `json:"new_path"`
+			} `json:"files"`
+		} `json:"data"`
 	}
 	if err := json.Unmarshal([]byte(removeType.Text), &removeTypeResp); err != nil {
 		t.Fatalf("failed to parse schema remove type response: %v", err)
@@ -242,10 +275,14 @@ func TestMCPIntegration_SchemaRemoveTypeAndTraitWarningsViaToolCall(t *testing.T
 	if !removeTypeResp.OK {
 		t.Fatalf("expected ok=true in schema remove type response: %s", removeType.Text)
 	}
-	if len(removeTypeResp.Warnings) == 0 || removeTypeResp.Warnings[0].Code != "ORPHANED_FILES" {
-		t.Fatalf("expected ORPHANED_FILES warning, got: %s", removeType.Text)
+	if removeTypeResp.Data.Preview {
+		t.Fatalf("expected apply with force, got: %s", removeType.Text)
+	}
+	if len(removeTypeResp.Data.Files) == 0 {
+		t.Fatalf("expected converted files in apply payload, got: %s", removeType.Text)
 	}
 	v.AssertFileNotContains("schema.yaml", "project:")
+	v.AssertFileContains(removeTypeResp.Data.Files[0].NewPath, "type: page")
 
 	removeTrait := server.callTool("schema_remove_trait", map[string]interface{}{
 		"name": "priority",

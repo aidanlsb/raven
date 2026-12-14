@@ -76,6 +76,7 @@ func reindexPhaseVault(t *testing.T, vaultPath string) {
 
 func withConfirm(req *commandexec.Request) { req.Args["confirm"] = true }
 func withDryRun(req *commandexec.Request)  { req.Args["dry-run"] = true }
+func withForce(req *commandexec.Request)   { req.Args["force"] = true }
 
 func TestMutationPhaseSingleObjectWrites(t *testing.T) {
 	t.Parallel()
@@ -359,6 +360,28 @@ func TestMutationPhaseCheckFix(t *testing.T) {
 		t.Parallel()
 		v := build(t)
 		res := runInvoked(t, v.Path, "check_fix", map[string]any{}, withConfirm)
+		requirePhase(t, res, commandexec.MutationPhaseApplied)
+	})
+}
+
+func TestMutationPhaseSchemaRemoveType(t *testing.T) {
+	t.Parallel()
+
+	removeProject := func() map[string]any {
+		return map[string]any{"name": "project"}
+	}
+
+	t.Run("preview when objects exist", func(t *testing.T) {
+		t.Parallel()
+		v := buildPhaseVault(t)
+		res := runInvoked(t, v.Path, "schema_remove_type", removeProject(), nil)
+		requirePhase(t, res, commandexec.MutationPhasePreview)
+	})
+
+	t.Run("applies with force", func(t *testing.T) {
+		t.Parallel()
+		v := buildPhaseVault(t)
+		res := runInvoked(t, v.Path, "schema_remove_type", removeProject(), withForce)
 		requirePhase(t, res, commandexec.MutationPhaseApplied)
 	})
 }

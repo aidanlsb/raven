@@ -74,3 +74,30 @@ type TemplateUnbindResult struct {
 	Removed        bool   `json:"removed"`
 	DefaultCleared bool   `json:"default_cleared,omitempty"`
 }
+
+// RemoveTypeFileChange is one object rewritten as a page when a type is removed.
+type RemoveTypeFileChange struct {
+	ObjectID      string   `json:"object_id"`
+	OldPath       string   `json:"old_path"`
+	NewPath       string   `json:"new_path"`
+	Moved         bool     `json:"moved"`
+	DroppedFields []string `json:"dropped_fields,omitempty"`
+	UpdatedRefs   []string `json:"updated_refs,omitempty"`
+}
+
+// RemoveTypePreviewResult is the preview payload for schema remove type.
+type RemoveTypePreviewResult struct {
+	Preview bool                   `json:"preview"`
+	Removed string                 `json:"removed"`
+	Name    string                 `json:"name"`
+	Files   []RemoveTypeFileChange `json:"files"`
+	Hint    string                 `json:"hint"`
+}
+
+// RemoveTypeAppliedResult is the applied payload for schema remove type.
+type RemoveTypeAppliedResult struct {
+	Removed          string                 `json:"removed"`
+	Name             string                 `json:"name"`
+	Files            []RemoveTypeFileChange `json:"files"`
+	RemovedDirectory string                 `json:"removed_directory,omitempty"`
+}

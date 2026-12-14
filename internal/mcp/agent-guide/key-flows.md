@@ -76,6 +76,10 @@ raven_invoke(command="reclassify", args={"reference":"pages/draft", "new-type":"
 raven_invoke(command="reclassify", args={"reference":"person/freya", "new-type":"company", "fields-json":{"legal_name":"false"}})
 raven_invoke(command="reclassify", args={"references":["pages/one","pages/two"], "new-type":"project"})
 raven_invoke(command="reclassify", args={"references":["pages/one","pages/two"], "new-type":"project", "confirm":true})
+# Unknown-type recovery only; known types still cannot target page:
+raven_invoke(command="reclassify", args={"reference":"legacy/orphaned", "new-type":"page", "force":true})
+raven_invoke(command="schema_remove_type", args={"name":"legacy"})
+raven_invoke(command="schema_remove_type", args={"name":"legacy", "force":true})
 ```
 
 Deletion flow:

@@ -29,7 +29,7 @@ Use this page as the compact CLI chooser for day-to-day Raven work.
 
 ## Organizing content
 
-- Change an object's type safely: `rvn reclassify <reference> <new-type> --json`
+- Change an object's type safely: `rvn reclassify <reference> <new-type> --json`. `page` is allowed only when the current type is not in the schema (`--force` if fields would drop).
 - Copy an external non-Markdown file into the vault, then run `rvn reindex --json`
 - Safe move or rename with ref updates: `rvn move <source> <dest> --json` (applies immediately; add `--dry-run` to preview). Bulk `--stdin` moves require `--confirm`.
 - Create a section: `rvn section create <file> "<title>" --level N [--after|--before|--under <section>] --json`.
