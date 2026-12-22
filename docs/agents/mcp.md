@@ -552,7 +552,8 @@ Pass `dry-run` to preview a single-object write without applying it:
 
 High-blast-radius operations stay preview-first and require `confirm` to apply:
 bulk writes (bulk ID arrays), `query` with `apply`, `schema rename`, `schema
-convert`, `check` fixes, and `section_delete`.
+convert`, `check` fixes, and `section_delete`. `schema remove type` also
+previews when objects exist; apply it with `force=true` (not `confirm`).
 
 ```json
 {

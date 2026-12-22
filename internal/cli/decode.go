@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"strings"
 )
 
 // This file holds small, package-wide helpers for decoding values out of the
@@ -40,26 +39,6 @@ func detailInt(details map[string]interface{}, key string) int {
 		return 0
 	}
 	return intValue(details[key])
-}
-
-func detailStringSlice(details map[string]interface{}, key string) []string {
-	if details == nil {
-		return nil
-	}
-	switch values := details[key].(type) {
-	case []string:
-		return values
-	case []interface{}:
-		out := make([]string, 0, len(values))
-		for _, value := range values {
-			if item, ok := value.(string); ok && strings.TrimSpace(item) != "" {
-				out = append(out, item)
-			}
-		}
-		return out
-	default:
-		return nil
-	}
 }
 
 func decodeResultData(raw interface{}, out interface{}) error {

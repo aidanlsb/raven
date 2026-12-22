@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   GO-2026-7051 (excessive CPU in IDNA processing), and GO-2026-7052
   (excessive CPU in ReverseProxy trailer handling).
 
+### Fixed
+- `rvn schema remove type` now rewrites each object as a `page`, moves it to
+  the page directory (updating inbound refs the same way as `rvn move`),
+  removes the now-empty type directory, and refreshes the index. Preview lists
+  every file that would be rewritten; `--force` applies. Type-specific
+  frontmatter keys are dropped so `rvn check` passes (`page` only defines
+  `title`; extra keys are `unknown_frontmatter_key`). `rvn reclassify <obj>
+  page` is allowed only when the object's current type is not in the schema.
+  Bumped shipped skills `raven-schema` to 3, `raven-maintenance` to 5, and
+  `raven-core` to 8.
+
 ## [v0.2.0] - 2026-12-07
 
 ### Breaking

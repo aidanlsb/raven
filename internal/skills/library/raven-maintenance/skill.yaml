@@ -1,6 +1,6 @@
 id: raven-maintenance
 title: Raven Maintenance
-version: 4
+version: 5
 summary: Vault health checks, reindexing, and data import.
 entry: body.md
 references:

@@ -192,14 +192,18 @@ var schemaOperationTable = map[string]schemaOperation{
 		Target: opTargetType,
 		Execute: func(rt *vaultruntime.Runtime, req commandexec.Request, start time.Time) commandexec.Result {
 			result, err := schemasvc.RemoveType(rt, schemasvc.RemoveTypeRequest{
-				TypeName:    stringArg(req.Args, "name"),
-				Force:       boolArg(req.Args, "force") || req.Confirm,
-				Interactive: false,
+				TypeName: stringArg(req.Args, "name"),
+				Force:    boolArg(req.Args, "force") || req.Confirm,
 			})
 			if err != nil {
 				return commandexec.FromServiceError(err)
 			}
-			return schemaCommandSuccess(*result, result.Warnings, start)
+			payload := result.Payload()
+			if result.Preview {
+				return commandexec.Success(payload, &commandexec.Meta{QueryTimeMs: time.Since(start).Milliseconds()}).
+					WithMutationPhase(commandexec.MutationPhasePreview)
+			}
+			return schemaCommandSuccess(payload, result.Warnings, start)
 		},
 	},
 

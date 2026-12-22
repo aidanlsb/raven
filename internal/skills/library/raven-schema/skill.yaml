@@ -1,6 +1,6 @@
 id: raven-schema
 title: Raven Schema
-version: 2
+version: 3
 summary: Schema design and migration workflows for types, fields, and traits.
 entry: body.md
 references:

@@ -34,6 +34,12 @@ type reclassifyRequest struct {
 	UpdateRefs bool
 	Force      bool
 	Preview    bool
+	PriorMoves []mutation.Move
+
+	// allowPage lets callers convert to the built-in page type. Schema remove
+	// type uses it while the old type is still in the schema. Reclassify uses
+	// it only when the object's current type is unknown.
+	allowPage bool
 }
 
 type ReclassifyByReferenceRequest struct {
@@ -105,7 +111,10 @@ func reclassify(rt *vaultruntime.Runtime, req reclassifyRequest) (*ReclassifyRes
 	}
 
 	if schema.IsBuiltinType(req.NewTypeName) {
-		return nil, svcerr.New(codes.ErrInvalidInput, fmt.Sprintf("cannot reclassify to built-in type '%s'", req.NewTypeName)).WithSuggestion("Built-in types (page, section, date) cannot be used as reclassify targets")
+		allowPage := req.NewTypeName == "page" && (req.allowPage || isUnknownObjectType(rt.Schema, oldType))
+		if !allowPage {
+			return nil, svcerr.New(codes.ErrInvalidInput, fmt.Sprintf("cannot reclassify to built-in type '%s'", req.NewTypeName)).WithSuggestion("Built-in types (page, section, date) cannot be used as reclassify targets. Reclassify to page is allowed only when the object's current type is not in the schema.")
+		}
 	}
 
 	newTypeDef, typeExists := rt.Schema.Types[req.NewTypeName]
@@ -143,6 +152,7 @@ func reclassify(rt *vaultruntime.Runtime, req reclassifyRequest) (*ReclassifyRes
 	if err != nil {
 		relPath = req.FilePath
 	}
+	relPath = filepath.ToSlash(relPath)
 
 	result := &ReclassifyResult{
 		ObjectID:      req.ObjectID,
@@ -183,28 +193,43 @@ func reclassify(rt *vaultruntime.Runtime, req reclassifyRequest) (*ReclassifyRes
 
 	moveDestRelPath := ""
 	moveDestAbsPath := ""
-	if !req.NoMove && newTypeDef != nil && strings.TrimSpace(newTypeDef.DefaultPath) != "" {
-		// default_path is an object-ID-space directory (relative to the objects
-		// root). Normalize it once through the canonical dir-root helper instead
-		// of ad-hoc TrimSuffix.
-		defaultDir := strings.TrimSuffix(paths.NormalizeDirRoot(newTypeDef.DefaultPath), "/")
+	if !req.NoMove {
+		destRelPath := ""
+		if req.NewTypeName == "page" {
+			_, destRelPath = PageDestination(rt, req.ObjectID, oldType)
+		} else if newTypeDef != nil && strings.TrimSpace(newTypeDef.DefaultPath) != "" {
+			// default_path is an object-ID-space directory (relative to the objects
+			// root). Normalize it once through the canonical dir-root helper instead
+			// of ad-hoc TrimSuffix.
+			defaultDir := strings.TrimSuffix(paths.NormalizeDirRoot(newTypeDef.DefaultPath), "/")
 
-		// The directory the object currently lives in, in object-ID space.
-		currentDir := path.Dir(req.ObjectID)
-		if currentDir == "." {
-			currentDir = ""
+			// The directory the object currently lives in, in object-ID space.
+			currentDir := path.Dir(req.ObjectID)
+			if currentDir == "." {
+				currentDir = ""
+			}
+
+			if currentDir != defaultDir {
+				// Build the destination object ID, then let the canonical helper
+				// apply the correct root/type rules for the new type.
+				newID := path.Join(defaultDir, paths.ShortNameFromID(req.ObjectID))
+				destRelPath = rt.VaultCfg.ObjectIDToFilePath(newID, req.NewTypeName)
+			}
 		}
-
-		if currentDir != defaultDir {
-			// Build the destination object ID, then let the canonical helper
-			// apply the correct root/type rules for the new type.
-			newID := path.Join(defaultDir, paths.ShortNameFromID(req.ObjectID))
-			destRelPath := rt.VaultCfg.ObjectIDToFilePath(newID, req.NewTypeName)
+		if destRelPath != "" {
 			moveDestRelPath = paths.EnsureMDExtension(destRelPath)
-			moveDestAbsPath = filepath.Join(rt.VaultPath, moveDestRelPath)
-			if _, err := os.Stat(moveDestAbsPath); err == nil {
+			currentRel := filepath.ToSlash(relPath)
+			if moveDestRelPath == currentRel {
 				moveDestRelPath = ""
-				moveDestAbsPath = ""
+			} else {
+				moveDestAbsPath = filepath.Join(rt.VaultPath, filepath.FromSlash(moveDestRelPath))
+				if _, err := os.Stat(moveDestAbsPath); err == nil {
+					if req.NewTypeName == "page" {
+						return nil, svcerr.New(codes.ErrObjectExists, fmt.Sprintf("destination already exists: %s", moveDestRelPath)).WithSuggestion("Move or rename the existing page, then retry")
+					}
+					moveDestRelPath = ""
+					moveDestAbsPath = ""
+				}
 			}
 		}
 	}
@@ -229,6 +254,7 @@ func reclassify(rt *vaultruntime.Runtime, req reclassifyRequest) (*ReclassifyRes
 		ReplacementContent: []byte(newContent),
 		UpdateRefs:         req.UpdateRefs,
 		Preview:            req.Preview,
+		PriorMoves:         req.PriorMoves,
 	})
 	if err != nil {
 		return nil, err
@@ -341,7 +367,7 @@ func collectDroppedFieldsForReclassify(fm *parser.Frontmatter, newTypeDef *schem
 
 	var dropped []string
 	for fieldName := range fm.Fields {
-		if fieldName == "type" {
+		if schema.IsReservedFrontmatterKey(fieldName) {
 			continue
 		}
 		if _, ok := newTypeDef.Fields[fieldName]; !ok {
@@ -400,4 +426,15 @@ func updateFrontmatterForReclassify(content, newType string, fieldValues map[str
 	}
 
 	return newFrontmatter + strings.Join(lines[endLine+1:], "\n"), nil
+}
+
+func isUnknownObjectType(sch *schema.Schema, typeName string) bool {
+	if schema.IsBuiltinType(typeName) {
+		return false
+	}
+	if sch == nil {
+		return true
+	}
+	_, ok := sch.Types[typeName]
+	return !ok
 }

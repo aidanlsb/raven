@@ -318,16 +318,23 @@ with --confirm.`,
 	"schema_remove_type": {
 		Name:        "schema remove type",
 		CLIPath:     []string{"schema", "remove", "type"},
-		Description: "Remove a type from the schema",
+		Description: "Remove a type and convert its objects to pages",
 		LongDesc: `Remove a type definition from schema.yaml.
 
-Existing files of this type will become 'page' type (fallback).
-Use --force to skip confirmation prompt.`,
+Existing objects of this type are rewritten as pages: type becomes page,
+fields not defined on page are dropped (title and reserved keys such as
+alias are kept), files are moved to the page directory, inbound refs are
+updated the same way as rvn move, and the now-empty type directory is
+removed. The index is refreshed after the schema write.
+
+Without --force, this is a preview: JSON lists every file that would be
+rewritten and moved, and nothing is written. --force applies the same plan.
+If no objects of the type exist, the type is removed immediately.`,
 		Args: []ArgMeta{
 			{Name: "name", Description: "Name of the type to remove", Required: true},
 		},
 		Flags: []FlagMeta{
-			{Name: "force", Description: "Skip confirmation prompt", Type: FlagTypeBool},
+			{Name: "force", Description: "Apply the conversion (default: preview when objects exist)", Type: FlagTypeBool},
 		},
 		Examples: []string{
 			"rvn schema remove type event --json",
