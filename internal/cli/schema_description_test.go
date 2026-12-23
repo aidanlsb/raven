@@ -1,7 +1,6 @@
 package cli_test
 
 import (
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -68,7 +67,7 @@ traits: {}
 		Build()
 
 	binary := testutil.BuildCLI(t)
-	cmd := exec.Command(binary, "--vault-path", v.Path, "schema", "type", "project")
+	cmd := testutil.CLICommand(t, binary, "--vault-path", v.Path, "schema", "type", "project")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("schema type command failed: %v\n%s", err, output)

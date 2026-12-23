@@ -15,9 +15,13 @@ func runMCPParitySkillTests(t *testing.T, binary string) {
 		vMCP := testutil.NewTestVault(t).WithSchema(testutil.PersonProjectSchema()).Build()
 		vCLI := testutil.NewTestVault(t).WithSchema(testutil.PersonProjectSchema()).Build()
 		server := newTestServer(t, vMCP.Path, binary)
+		// An explicit root keeps both sides off the developer's real
+		// ~/.agents/skills: the CLI runs with an isolated HOME, while the
+		// in-process MCP server would otherwise read the real one.
+		dest := filepath.Join(t.TempDir(), "skills")
 
-		mcpResult := server.callTool("skill_list", map[string]interface{}{})
-		cliResult := vCLI.RunCLI("skill", "list")
+		mcpResult := server.callTool("skill_list", map[string]interface{}{"dest": dest})
+		cliResult := vCLI.RunCLI("skill", "list", "--dest", dest)
 
 		assertEnvelopeParity(t, mcpResult, cliResult, []string{"scope", "root", "skills"})
 	})

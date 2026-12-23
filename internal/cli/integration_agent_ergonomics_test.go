@@ -3,7 +3,6 @@
 package cli_test
 
 import (
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -222,7 +221,7 @@ func TestIntegration_QueryPipeShowsObjectName(t *testing.T) {
 func TestIntegration_SearchHelpDoesNotDedupeDefaultTwice(t *testing.T) {
 	t.Parallel()
 	binary := testutil.BuildCLI(t)
-	cmd := exec.Command(binary, "search", "--help")
+	cmd := testutil.CLICommand(t, binary, "search", "--help")
 	cmd.Stdin = nil
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -237,7 +236,7 @@ func TestIntegration_HumanUnknownFlagDoesNotDumpUsage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	binary := testutil.BuildCLI(t)
-	cmd := exec.Command(binary, "--vault-path", dir, "search", "--not-a-real-flag")
+	cmd := testutil.CLICommand(t, binary, "--vault-path", dir, "search", "--not-a-real-flag")
 	cmd.Stdin = nil
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout

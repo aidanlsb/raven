@@ -29,7 +29,7 @@ func TestIntegration_JSONFlagParseErrorsUseEnvelope(t *testing.T) {
 
 	run := func(t *testing.T, args ...string) (stdout, stderr string, exitCode int, err error) {
 		t.Helper()
-		cmd := exec.Command(binary, args...)
+		cmd := testutil.CLICommand(t, binary, args...)
 		var stdoutBuf, stderrBuf bytes.Buffer
 		cmd.Stdout = &stdoutBuf
 		cmd.Stderr = &stderrBuf

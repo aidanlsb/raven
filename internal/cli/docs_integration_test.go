@@ -135,7 +135,7 @@ func runDocsCLI(t *testing.T, configPath string, args ...string) *testutil.CLIRe
 	cmdArgs := []string{"--config", configPath, "--json"}
 	cmdArgs = append(cmdArgs, args...)
 
-	cmd := exec.Command(binary, cmdArgs...)
+	cmd := testutil.CLICommand(t, binary, cmdArgs...)
 	output, err := cmd.CombinedOutput()
 	result := &testutil.CLIResult{RawJSON: string(output)}
 	if err != nil {
