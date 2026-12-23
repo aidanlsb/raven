@@ -30,6 +30,7 @@ Scope/structural predicates are root-dependent. Predicates rejected for a root p
 |--------------------|:----------:|:---------:|:--------------:|:------:|
 | Field compares, `exists(.field)` | yes | yes (built-in fields) | yes (`.value`) | compares only; `exists()` is rejected |
 | `oneof(.field, [...])` | yes | yes | yes (`.value`) | yes |
+| `oneof(.ref, type:...)` | yes (`ref` fields) | no | yes (`ref` `.value`) | no |
 | String funcs (`includes`/`startswith`/`endswith`/`matches`) | yes | yes (non-numeric) | yes (`.value`) | yes (string fields) |
 | `any`/`all`/`none` | yes (array fields) | no | yes (array `.value`) | no |
 | `has(...)` (direct downward) | yes | yes | no | no |
@@ -58,6 +59,7 @@ only the trait's source line. The bare `link` root supports neither predicate.
 - Comparisons: `.field<value`, `.field<=value`, `.field>value`, `.field>=value`
 - Presence: `exists(.field)`, `!exists(.field)`
 - Scalar membership: `oneof(.field, [a,b,"quoted",[[target]]])`
+- Query membership: `oneof(.project, type:project .status==active)`
 
 Values can be bare identifiers, quoted strings, or wikilink references. `.field==*` is not supported; use `exists(.field)`.
 
@@ -106,13 +108,20 @@ Type queries support field predicates plus:
 Named refs are paths on the current subject: `type:task .project.status==active`,
 multi-hop `.project.company.tier==1`. Inside `any`/`all`/`none` the subject is
 the element (`any(.collaborators, .team==infra)`); `_` is the element
-(`_==this`). `this` is the immediately enclosing query subject, nested only,
-and a path root (`this.lead`). Reverse named edges use `this` rather than a new
-verb: `type:person refd(type:task .owner==this .status==open)`. Multi-hop
-reverse flattens: `type:company refd(type:task .project.company==this)`.
-`.due>.created` compares two fields; quote dotted literals (`.ext==".pdf"`).
-Top-level `this` and hops through non-ref fields are errors. `sort()` stays on
-the root subject's own fields.
+(`_==this`). In a top-level reference array, `this` is the root object
+(`type:task any(.collaborators, _==this.owner)`). In a nested query it
+names the immediately enclosing subject, including inside arrays.
+
+`refd` requires an incoming reference even with `this`. Section sources
+include nested headings. To test where one specific reference points, use
+`oneof(<reference>, type:...)`, for example
+`type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`.
+The left side is a scalar ref path, a ref trait's `.value`, or `_` inside
+`any`/`all`/`none`. Missing and unresolved references never match, and
+`!oneof(...)` includes them; add `exists(.field)` to exclude them. The inner
+query binds `this` to the enclosing query subject. A `ref[]` field on the left
+is rejected; quantify with `any(.with, oneof(_, type:...))` instead.
+`.due>.created` compares fields. Quote dotted literals (`.ext==".pdf"`).
 
 Direct `refs([[target]])` and field-ref equality match a resolved refs row on
 its canonical target id. Unresolved rows still match on the stored raw

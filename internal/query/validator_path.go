@@ -17,6 +17,9 @@ type validateCtx struct {
 	inArray    bool
 	elemType   schema.FieldType
 	elemTarget string
+	// subject is the query being validated when this context describes an
+	// array element. Nested queries inside the element bind this to it.
+	subject *validateCtx
 }
 
 func (c *validateCtx) clone() *validateCtx {
@@ -135,6 +138,8 @@ func (v *Validator) validateLegalObjectPredicateCtx(ctx *validateCtx, pred Predi
 		return v.validateRefdSubquery(p.SubQuery, ctx)
 	case *ContentPredicate:
 		return validateContentTerm(p)
+	case *MembershipPredicate:
+		return v.validateMembershipPredicateCtx(ctx, p)
 	}
 	return nil
 }
@@ -162,6 +167,8 @@ func (v *Validator) validateLegalTraitPredicateCtx(ctx *validateCtx, pred Predic
 		return validateRegexPattern(p)
 	case *ArrayQuantifierPredicate:
 		return v.validateTraitArrayQuantifierPredicateCtx(ctx, p)
+	case *MembershipPredicate:
+		return v.validateMembershipPredicateCtx(ctx, p)
 	case *InPredicate:
 		return v.validateScopeSubquery(QueryTypeTrait, "in", p.SubQuery, ctx)
 	case *WithinPredicate:
@@ -285,7 +292,8 @@ func (v *Validator) validateNonObjectPathRHS(ctx *validateCtx, rhs CompareRHS, r
 		return nil
 	}
 	if rhs.Path.This {
-		return v.validatePathUsesThis(ctx, *rhs.Path)
+		_, err := v.resolvePath(ctx, *rhs.Path)
+		return err
 	}
 	return &ValidationError{
 		Message:    fmt.Sprintf("unquoted %s on the right-hand side is a path, not a literal", rhs.Path.String()),
@@ -331,6 +339,9 @@ func (v *Validator) validateFieldPredicateCtx(ctx *validateCtx, p *FieldPredicat
 	if _, err := v.resolvePath(ctx, p.path()); err != nil {
 		return err
 	}
+	if p.path().IsThisIdentity() && p.CompareOp != CompareEq && p.CompareOp != CompareNeq {
+		return &ValidationError{Message: "subject identity supports only == and !="}
+	}
 	return v.validateCompareRHSCtx(ctx, p.rhs(), p.CompareOp, p.IsExists)
 }
 
@@ -344,6 +355,9 @@ func (v *Validator) validateObjectStringFuncPredicateCtx(ctx *validateCtx, p *St
 	resolved, err := v.resolvePath(ctx, p.path())
 	if err != nil {
 		return err
+	}
+	if resolved != nil && resolved.identity {
+		return &ValidationError{Message: "string functions require a field path, such as this.name"}
 	}
 	if resolved != nil && resolved.leafDef != nil {
 		if resolved.leafDef.Type.IsArray() {
@@ -416,7 +430,13 @@ func (v *Validator) validateTraitArrayQuantifierPredicateCtx(ctx *validateCtx, p
 
 func arrayElementCtx(parent *validateCtx, elemType schema.FieldType, elemTarget string) *validateCtx {
 	child := parent.clone()
+	// Nested queries already bind this (e.g. _==this in refd).
+	// A top-level ref array has only its containing query to bind.
+	if elemType.IsRef() && child.outer == nil && parent.root == QueryTypeObject {
+		child.outer = parent
+	}
 	child.inArray = true
+	child.subject = parent
 	child.elemType = elemType
 	child.elemTarget = elemTarget
 	return child
@@ -428,6 +448,12 @@ func (v *Validator) validateArrayElementPredicateCtx(ctx *validateCtx, pred Pred
 	}
 	switch p := pred.(type) {
 	case *ElementEqualityPredicate:
+		if p.rhs().Path != nil && (ctx.root != QueryTypeObject || !ctx.elemType.IsRef()) {
+			return &ValidationError{Message: "array element path comparisons require an object ref[] field"}
+		}
+		if ctx.elemType.IsRef() && p.CompareOp != CompareEq && p.CompareOp != CompareNeq {
+			return &ValidationError{Message: "reference array elements support only == and !="}
+		}
 		if err := v.validateCompareRHSCtx(ctx, p.rhs(), p.CompareOp, false); err != nil {
 			return err
 		}
@@ -463,6 +489,8 @@ func (v *Validator) validateArrayElementPredicateCtx(ctx *validateCtx, pred Pred
 			}
 		}
 		return v.validateObjectStringFuncPredicateCtx(ctx, p)
+	case *MembershipPredicate:
+		return v.validateMembershipPredicateCtx(ctx, p)
 	case *OrPredicate:
 		for _, subPred := range p.Predicates {
 			if err := v.validateArrayElementPredicateCtx(ctx, subPred); err != nil {
@@ -482,7 +510,7 @@ func (v *Validator) validateArrayElementPredicateCtx(ctx *validateCtx, pred Pred
 	default:
 		return &ValidationError{
 			Message:    fmt.Sprintf("unsupported array element predicate type %T", pred),
-			Suggestion: `Use _==value, _==this, .field==value, or string functions like includes(_, "...")`,
+			Suggestion: `Use _==value, _==this, .field==value, oneof(_, type:...), or string functions like includes(_, "...")`,
 		}
 	}
 }
@@ -558,6 +586,13 @@ func (v *Validator) resolvePath(ctx *validateCtx, path FieldPath) (*resolvedPath
 				Message:    fmt.Sprintf("%s queries do not support field paths (%s)", queryTypeName(start.root), path.String()),
 				Suggestion: "Use a built-in field of that root",
 			}
+		}
+		if start.root == QueryTypeSection {
+			if _, ok := lookupSectionField(path.first()); !ok {
+				return nil, &ValidationError{Message: fmt.Sprintf("section has no field '%s'", path.first())}
+			}
+		} else if _, ok := linkFieldTypes[path.first()]; !ok {
+			return nil, unknownLinkFieldError(path.first())
 		}
 		return &resolvedPath{leafTypeName: start.typeName, leafField: path.first()}, nil
 	default:
@@ -635,4 +670,115 @@ func (v *Validator) resolvePathOnTypeDef(typeName string, typeDef *schema.TypeDe
 		currentDef = next
 	}
 	return &resolvedPath{leafTypeName: currentType}, nil
+}
+
+// validateMembershipPredicateCtx checks oneof(<reference>, type:...). The
+// left operand must name one reference. The query supplies the matching
+// objects and binds this to the enclosing query subject.
+func (v *Validator) validateMembershipPredicateCtx(ctx *validateCtx, p *MembershipPredicate) error {
+	sub := p.SubQuery
+	if sub == nil || sub.Type != QueryTypeObject {
+		return &ValidationError{
+			Message:    "oneof() membership requires a type: query as its second argument",
+			Suggestion: "Use a type query, for example oneof(.project, type:project .status==active)",
+		}
+	}
+	target, err := v.membershipOperandTarget(ctx, p)
+	if err != nil {
+		return err
+	}
+	query := ctx
+	if ctx.inArray && ctx.subject != nil {
+		query = ctx.subject
+	}
+	if err := v.validateQueryCtx(sub, query); err != nil {
+		return err
+	}
+	if v.hasSchema() && target != "" && target != sub.TypeName {
+		return &ValidationError{
+			Message:    fmt.Sprintf("oneof(%s, ...) compares references to type:%s, got type:%s", membershipOperandLabel(p), target, sub.TypeName),
+			Suggestion: fmt.Sprintf("Use a type:%s query, or compare a reference field that targets %s", target, sub.TypeName),
+		}
+	}
+	return nil
+}
+
+func membershipOperandLabel(p *MembershipPredicate) string {
+	if p.IsElementRef {
+		return "_"
+	}
+	return p.Path.String()
+}
+
+// membershipOperandTarget returns the declared target type of the left
+// operand, or "" when the schema declares none.
+func (v *Validator) membershipOperandTarget(ctx *validateCtx, p *MembershipPredicate) (string, error) {
+	label := membershipOperandLabel(p)
+	if p.IsElementRef {
+		if !ctx.inArray {
+			return "", &ValidationError{Message: "oneof(_, ...) is only valid inside any(), all() or none()"}
+		}
+		if !ctx.elemType.IsRef() {
+			return "", &ValidationError{
+				Message:    fmt.Sprintf("oneof(_, type:...) requires reference elements, not %s[]", ctx.elemType),
+				Suggestion: "Use a literal list, for example oneof(_, [a, b]), for non-reference arrays",
+			}
+		}
+		return ctx.elemTarget, nil
+	}
+
+	path := p.Path
+	if path.IsIdentity() {
+		return "", &ValidationError{
+			Message:    fmt.Sprintf("oneof(%s, type:...) needs a reference to test, not the subject itself", label),
+			Suggestion: "Name a reference field, for example oneof(.project, type:project .status==active)",
+		}
+	}
+	resolved, err := v.resolvePath(ctx, path)
+	if err != nil {
+		return "", err
+	}
+	if !v.hasSchema() {
+		return "", nil
+	}
+
+	start := ctx
+	if path.This {
+		start = ctx.outer
+	}
+	onElement := ctx.inArray && !path.This
+	if !onElement && start.root == QueryTypeTrait {
+		traitDef := v.schema.Traits[start.typeName]
+		switch {
+		case traitDef == nil || !traitDef.Type.IsRef():
+			return "", &ValidationError{
+				Message:    fmt.Sprintf("oneof(%s, type:...) requires a reference-valued trait", label),
+				Suggestion: "Use a literal list, for example oneof(.value, [a, b]), for other trait values",
+			}
+		case traitDef.Type.IsArray():
+			return "", &ValidationError{
+				Message:    fmt.Sprintf("oneof(%s, type:...) compares one reference, but trait '%s' is %s", label, start.typeName, traitDef.Type),
+				Suggestion: "Use a quantifier, for example any(.value, oneof(_, type:...))",
+			}
+		}
+		return "", nil
+	}
+
+	if resolved == nil || resolved.leafDef == nil || !resolved.leafDef.Type.IsRef() {
+		kind := "not a reference"
+		if resolved != nil && resolved.leafDef != nil {
+			kind = fmt.Sprintf("%s, not a reference", resolved.leafDef.Type)
+		}
+		return "", &ValidationError{
+			Message:    fmt.Sprintf("oneof(%s, type:...) requires a reference field, but %s is %s", label, path.String(), kind),
+			Suggestion: "Use a literal list, for example oneof(.status, [open, blocked]), for other fields",
+		}
+	}
+	if resolved.leafDef.Type.IsArray() {
+		return "", &ValidationError{
+			Message:    fmt.Sprintf("oneof(%s, type:...) compares one reference, but %s is %s", label, path.String(), resolved.leafDef.Type),
+			Suggestion: fmt.Sprintf("Use a quantifier, for example any(%s, oneof(_, type:...))", path.String()),
+		}
+	}
+	return resolved.leafDef.Target, nil
 }

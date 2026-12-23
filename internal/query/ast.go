@@ -297,7 +297,7 @@ type AtPredicate struct {
 
 func (AtPredicate) predicateNode() {}
 
-// RefdPredicate filters objects/traits by what references them (inverse of refs()).
+// RefdPredicate filters objects and sections by what references them (inverse of refs()).
 // Syntax: refd(type:type ...), refd(trait:name ...), refd([[target]]), refd(target)
 type RefdPredicate struct {
 	basePredicate
@@ -306,3 +306,16 @@ type RefdPredicate struct {
 }
 
 func (RefdPredicate) predicateNode() {}
+
+// MembershipPredicate tests whether a reference resolves to an object that
+// matches a type query. The literal-list form of oneof() expands to field
+// equality predicates instead.
+// Syntax: oneof(.field, type:<name> ...), oneof(.value, type:...), oneof(_, type:...)
+type MembershipPredicate struct {
+	basePredicate
+	Path         FieldPath // Reference on the current subject; empty when IsElementRef
+	IsElementRef bool      // True for the current reference element (_)
+	SubQuery     *Query    // Query whose matching objects form the set
+}
+
+func (MembershipPredicate) predicateNode() {}

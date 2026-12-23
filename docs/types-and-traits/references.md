@@ -198,7 +198,11 @@ rvn query 'type:task .project.company.tier==1'
 
 # Named-edge reverse uses this (immediately enclosing subject)
 rvn query 'type:person refd(type:task .owner==this .status==open)'
-rvn query 'type:company refd(type:task .project.company==this)'
+rvn query 'type:company refd(type:project .company==this refd(type:task .project==this))'
+
+# A reference field points at an object matching a query
+rvn query 'type:doc oneof(.project, type:project .status==active)'
+rvn query 'type:meeting any(.with, oneof(_, type:person .team==engineering))'
 
 # Objects referenced by a source (any edge)
 rvn query 'type:project refd(type:meeting)'
@@ -213,7 +217,10 @@ rvn query 'trait:todo refs([[person/freya]])'
 | `refd(...)` | Item is referenced by a source or query match (`type:<t>` and `section` roots only; not `trait:` or `link`) |
 
 `refd(...)` accepts `[[target]]`, `type:...`, `trait:...`, or `section ...` as
-the referencing source.
+the referencing source. Section sources include nested headings. A filter
+using `this` still requires a direct reference. To test where one specific
+reference points, use `oneof(.field, type:...)`, as in
+`type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`.
 
 `refs()` accepts nested queries, wiki-links, or bare target shorthand. Prefer
 canonical IDs in direct targets, especially in saved queries; bare shorthand is

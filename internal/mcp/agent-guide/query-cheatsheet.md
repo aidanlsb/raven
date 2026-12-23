@@ -17,6 +17,11 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `.field == value` (works for arrays)
   - `any(.field, _ == value)` (explicit)
 - List membership: `oneof(.field, [a, b, c])` (this is set membership, NOT the scope predicate `in(...)`)
+- Query membership: `oneof(.project, type:project .status==active)` (where one reference points)
+  - `type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`
+  - `trait:project oneof(.value, type:project .status==active)` (the trait's own value)
+  - `type:meeting any(.with, oneof(_, type:person .team==engineering))` (reference arrays)
+  - `!oneof(...)` includes missing references; add `exists(.project)` to exclude them
 - String matching: `includes(.field, "text")`, `startswith(...)`, `endswith(...)`, `matches(...)`. On `ref` / `ref[]`, these search resolved target ID and stored raw target, not frontmatter JSON.
 - Text search: `content("phrase")`
 - Result sort (top-level only, repeatable): `sort(.field)`, `sort(.field, desc)`. Strings are case-insensitive; missing values sort last. Example: `type:issue .status==open sort(.priority, desc) sort(.title)`
@@ -25,11 +30,11 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `type:task .project.company.tier==1`
   - `type:task any(.collaborators, .team==infra)`
   - `type:task .due>.created` (RHS path, not the literal `".created"`)
-- `this` is the immediately enclosing query subject (nested queries only):
+- `this` names the enclosing query subject or the root object in a top-level reference array.
   - `type:person refd(type:task .owner==this .status==open)`
-  - `type:company refd(type:task .project.company==this)` (flatten reverse)
+  - `type:company refd(type:project .company==this refd(type:task .project==this))` (multi-hop reverse)
   - `type:person refd(type:task any(.collaborators, _==this))`
-  - Top-level `this` is an error
+  - `type:task any(.collaborators, _==this.owner)`
 - References:
   - `refs([[target]])` (objects/traits that reference target; any edge)
   - `refs(type:project .status==active)`

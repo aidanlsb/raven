@@ -62,9 +62,12 @@ func TestValidator_FieldPaths(t *testing.T) {
 		{query: "type:task any(.collaborators, .team==infra)"},
 		{query: "type:person refd(type:task .owner==this .status==open)"},
 		{query: "type:person refd(type:task this.lead==ada)"},
-		{query: "type:company refd(type:task .project.company==this)"},
+		{query: "type:company refd(type:project .company==this refd(type:task .project==this))"},
 		{query: "type:person refd(type:task any(.collaborators, _==this))"},
 		{query: "type:task .due>.created"},
+		{query: "type:task any(.collaborators, .lead==this.owner)"},
+		{query: "type:task any(.collaborators, .lead==this.unknown)", wantErr: "has no field"},
+		{query: "section refd(type:task .status==this.unknown)", wantErr: "section has no field"},
 		{
 			query:   "type:task .owner==this",
 			wantErr: "only valid in a nested query",

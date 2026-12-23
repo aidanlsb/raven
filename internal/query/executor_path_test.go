@@ -147,13 +147,13 @@ func TestRelationshipPathQueries(t *testing.T) {
 			want:  []string{"person/ada"},
 		},
 		{
-			name:  "this.field",
-			query: "type:person refd(type:task .owner==this.lead)",
+			name:  "oneof through a reverse reference",
+			query: "type:person oneof(.lead, type:person refd(type:task .owner==this))",
 			want:  []string{"person/bob"},
 		},
 		{
 			name:  "multi-hop reverse flatten",
-			query: "type:company refd(type:task .project.company==this)",
+			query: "type:company refd(type:project .company==this refd(type:task .project==this))",
 			want:  []string{"company/acme", "company/beta"},
 		},
 		{
