@@ -205,7 +205,9 @@ rvn query 'trait:due .value<today'
 
 A query returns exactly one result kind: objects, sections, traits, or
 outgoing link edges. Queries can nest, and they compose with
-`AND`, `OR`, and `NOT`. See
+`AND`, `OR`, and `NOT`. Name a row with `as $name` to relate nested queries to
+it, and add `--project` to return related values, such as each todo's due
+date, alongside each result. See
 [Query language](../querying/query-language.md) for the full syntax.
 
 ## Type and field descriptions

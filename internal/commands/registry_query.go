@@ -99,6 +99,18 @@ queries do not support links(), refs(), refd(), content(), in(), or arrays. To
 find trait lines with matching links, use trait:<name> links(...), not
 link within(trait:<name>).
 
+Projections (--project) return values from related rows alongside each result.
+Bind the primary root with as $name, then map each output name to an RQL query
+that uses the binding and a bare field of that query's root to select:
+  rvn query 'trait:todo as $t .value==todo' --project
+    '{"due": {"query": "trait:due at($t)", "select": "value"}}'
+Each item gets "projected": {"due": [...]}. Every entry is an array in file and
+line order: [] when nothing matches, and candidates without the field add
+nothing. Express traversal in the projection query, not in select: the status
+of an issue's project is {"query": "type:project as $q $i.project==$q",
+"select": "status"}. Totals, order, and pagination are unchanged. --project
+cannot be combined with --ids, --count-only, --apply, or --browse.
+
 Scope predicates are root-dependent, and traits attach to the nearest section:
 - Prefer the forgiving forms contains(...) and within(...) unless you specifically
   want a direct-only match. A @todo under a "## Tasks" heading is NOT directly on
@@ -181,6 +193,7 @@ For trait queries (trait:...):
 			{Name: "browse", Description: "Interactively browse results in Raven's picker and open the selected result in the configured editor", Type: FlagTypeBool},
 			{Name: "no-links", Description: "Disable clickable hyperlinks in terminal output", Type: FlagTypeBool},
 			{Name: "inputs", Description: "Saved query inputs as JSON object", Type: FlagTypeJSON, Examples: []string{`{"project": "projects/raven"}`}},
+			{Name: "project", Description: "Per-row projections as a JSON object mapping each name to {query, select}; each query must use the primary query's binding", Type: FlagTypeJSON, Examples: []string{`{"due": {"query": "trait:due at($t)", "select": "value"}}`}},
 		},
 		MutexGroups: [][]string{{"refresh", "no-refresh"}},
 		Examples: []string{
@@ -196,6 +209,8 @@ For trait queries (trait:...):
 			"rvn query 'trait:due .value<today' --ids",
 			"rvn query 'trait:todo .value==todo' --limit 50 --offset 100 --json",
 			"rvn query 'trait:todo .value==todo' --count-only --json",
+			`rvn query 'trait:todo as $t .value==todo' --project '{"due": {"query": "trait:due at($t)", "select": "value"}}' --json`,
+			`rvn query 'type:project as $p .status==active' --project '{"open_issues": {"query": "type:issue .project==$p .status==open", "select": "title"}}' --json`,
 			"rvn query 'type:issue .status==open' --browse",
 			"rvn query 'type:project .status==active' --apply 'set status=done' --confirm --json",
 			"rvn query 'trait:todo .value==todo' --apply 'update todo done' --confirm --json",
@@ -211,6 +226,7 @@ For trait queries (trait:...):
 			"Find outgoing file and URL links by target metadata and source scope",
 			"Probe result size with --count-only before reading",
 			"Page through large result sets with --limit/--offset while has_more is true",
+			"Return related values per row with --project, such as each todo's due date or each project's open issues",
 			"Bulk update query results with --apply",
 			"Pipe query results to other commands with --ids",
 		},

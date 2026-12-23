@@ -59,7 +59,7 @@ var (
 		table:     "links",
 		alias:     "l",
 		rowColumns: "l.source_id, l.source_type, l.file_path, l.line_number, l.position_start, l.position_end, " +
-			"l.raw_target, l.display, l.is_image, l.scheme, l.ext, l.normalized_key",
+			"l.raw_target, l.display, l.is_image, l.scheme, l.ext, l.normalized_key, l.id",
 		// Links have no durable edge ID. In IDs-only mode, project the source
 		// object ID once per matching edge.
 		idColumn:   "l.source_id",
@@ -122,11 +122,19 @@ func appendLimitOffset(sqlStr string, args []interface{}, limit, offset int) (st
 // queries additionally run the ref-field ambiguity pre-check here, matching the
 // previous per-root behavior.
 func (e *Executor) buildEntityWhereClause(q *Query, spec entitySQLSpec) (string, []interface{}, error) {
+	return e.buildEntityWhereClauseAs(q, spec, spec.alias)
+}
+
+// buildEntityWhereClauseAs is buildEntityWhereClause with the root table
+// aliased as alias instead of the spec's default, so a root can appear twice
+// in one statement (as projections do).
+func (e *Executor) buildEntityWhereClauseAs(q *Query, spec entitySQLSpec, alias string) (string, []interface{}, error) {
 	var conditions []string
 	var args []interface{}
 
 	if spec.typeColumn != "" {
-		conditions = append(conditions, spec.typeColumn+" = ?")
+		column := alias + "." + strings.TrimPrefix(spec.typeColumn, spec.alias+".")
+		conditions = append(conditions, column+" = ?")
 		args = append(args, q.TypeName)
 	} else {
 		conditions = append(conditions, "1=1")
@@ -143,9 +151,9 @@ func (e *Executor) buildEntityWhereClause(q *Query, spec entitySQLSpec) (string,
 		if q.Type == QueryTypeObject || q.Type == QueryTypeTrait {
 			typeName = q.TypeName
 		}
-		restore := e.pushQuerySubject(subjectFrame{alias: spec.alias, root: q.Type, typeName: q.TypeName, binding: q.Binding})
+		restore := e.pushQuerySubject(subjectFrame{alias: alias, root: q.Type, typeName: q.TypeName, binding: q.Binding})
 		defer restore()
-		cond, predArgs, err := e.buildPredicateSQL(q.Type, q.Predicate, spec.alias, typeName)
+		cond, predArgs, err := e.buildPredicateSQL(q.Type, q.Predicate, alias, typeName)
 		if err != nil {
 			return "", nil, err
 		}

@@ -34,6 +34,10 @@ Semantically distinct or secondary collections keep descriptive keys, such as
 keep candidate IDs in `error.details.matches`; that is error detail, not a
 successful result collection.
 
+A `query` called with `project` adds `projected` to each item: an object keyed
+by projection name whose values are always arrays (`[]` when no related row
+has a value). Without `project`, items have no `projected` key.
+
 Enriched `read` JSON (`data.content`) includes `data.links`. Each entry is a
 `[[wikilink]]` in that exact `content` string:
 

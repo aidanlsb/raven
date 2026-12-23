@@ -49,6 +49,19 @@ rvn query 'trait:tags any(.value, _ == "raven")' --json
 rvn query 'trait:reviewers any(.value, _ == [[person/freya]])' --json
 ```
 
+## Related values per row (projections)
+
+```bash
+rvn query 'trait:todo as $t .value==todo' --json --project \
+  '{"due": {"query": "trait:due at($t)", "select": "value"}, "priority": {"query": "trait:priority at($t)", "select": "value"}}'
+rvn query 'type:project as $p .status==active' --json --project \
+  '{"open_issues": {"query": "type:issue .project==$p .status==open", "select": "title"}}'
+rvn query 'type:issue as $i .status==open' --json --project \
+  '{"project_status": {"query": "type:project as $q $i.project==$q", "select": "status"}}'
+rvn query 'trait:todo as $t .value==todo' --json --project \
+  '{"project": {"query": "type:project contains($t)", "select": "name"}}'
+```
+
 ## Bulk operations
 
 ```bash

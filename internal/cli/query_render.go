@@ -29,66 +29,70 @@ func renderCanonicalQueryHuman(queryStr string, data interface{}, browse bool) e
 		return nil
 	case querysvc.QueryObjectResult:
 		objects := objectsFromItems(payload.Items)
+		projected := ui.NewProjected(objectProjected(payload.Items))
 		label := queryLabelOrParse(payload.Type, queryStr)
 		sch, _ := loadSchemaSafe(getVaultPath())
 		if browse {
 			if len(objects) == 0 {
-				printQueryObjectResults(queryStr, label, objects, sch, payload.Total)
+				printQueryObjectResults(queryStr, label, objects, sch, payload.Total, projected)
 				return nil
 			}
 			return browseQueryResults(browseItemsForObjectResults(objects, sch), objectBrowseHeaders(objects, sch), objectBrowseLayout(objects, sch))
 		}
 		if ShouldUsePipeFormat() {
-			WritePipeableList(os.Stdout, pipeItemsForObjectResults(objects, sch))
+			WritePipeableList(os.Stdout, withProjectedPipeColumns(pipeItemsForObjectResults(objects, sch), projected))
 			return nil
 		}
-		printQueryObjectResults(queryStr, label, objects, sch, payload.Total)
+		printQueryObjectResults(queryStr, label, objects, sch, payload.Total, projected)
 		return nil
 	case querysvc.QueryTraitResult:
 		traits := traitsFromItems(payload.Items)
+		projected := ui.NewProjected(traitProjected(payload.Items))
 		label := queryLabelOrParse(payload.Trait, queryStr)
 		if browse {
 			if len(traits) == 0 {
-				printQueryTraitResults(queryStr, label, traits, payload.Total)
+				printQueryTraitResults(queryStr, label, traits, payload.Total, projected)
 				return nil
 			}
 			return browseQueryResults(browseItemsForTraitResults(traits), traitBrowseHeaders(), ui.TraitLayout())
 		}
 		if ShouldUsePipeFormat() {
-			WritePipeableList(os.Stdout, pipeItemsForTraitResults(traits))
+			WritePipeableList(os.Stdout, withProjectedPipeColumns(pipeItemsForTraitResults(traits), projected))
 			return nil
 		}
-		printQueryTraitResults(queryStr, label, traits, payload.Total)
+		printQueryTraitResults(queryStr, label, traits, payload.Total, projected)
 		return nil
 	case querysvc.QuerySectionResult:
 		sections := sectionsFromItems(payload.Items)
+		projected := ui.NewProjected(sectionProjected(payload.Items))
 		if browse {
 			if len(sections) == 0 {
-				printQuerySectionResults(queryStr, sections, payload.Total)
+				printQuerySectionResults(queryStr, sections, payload.Total, projected)
 				return nil
 			}
 			return browseQueryResults(browseItemsForSectionResults(sections), sectionBrowseHeaders(), ui.SearchLayout())
 		}
 		if ShouldUsePipeFormat() {
-			WritePipeableList(os.Stdout, pipeItemsForSectionResults(sections))
+			WritePipeableList(os.Stdout, withProjectedPipeColumns(pipeItemsForSectionResults(sections), projected))
 			return nil
 		}
-		printQuerySectionResults(queryStr, sections, payload.Total)
+		printQuerySectionResults(queryStr, sections, payload.Total, projected)
 		return nil
 	case querysvc.QueryLinkResult:
 		links := linksFromItems(payload.Items)
+		projected := ui.NewProjected(linkProjected(payload.Items))
 		if browse {
 			if len(links) == 0 {
-				printQueryLinkResults(queryStr, links, payload.Total)
+				printQueryLinkResults(queryStr, links, payload.Total, projected)
 				return nil
 			}
 			return browseQueryResults(browseItemsForLinkResults(links), linkBrowseHeaders(), ui.SearchLayout())
 		}
 		if ShouldUsePipeFormat() {
-			WritePipeableList(os.Stdout, pipeItemsForLinkResults(links))
+			WritePipeableList(os.Stdout, withProjectedPipeColumns(pipeItemsForLinkResults(links), projected))
 			return nil
 		}
-		printQueryLinkResults(queryStr, links, payload.Total)
+		printQueryLinkResults(queryStr, links, payload.Total, projected)
 		return nil
 	default:
 		return handleErrorMsg(ErrInternal, "unexpected query result shape", "")
@@ -203,4 +207,48 @@ func linksFromItems(items []querysvc.LinkItem) []model.Link {
 		})
 	}
 	return results
+}
+
+// withProjectedPipeColumns appends one pipe column per projection, after the
+// standard columns, so the ID stays in the second column.
+func withProjectedPipeColumns(items []PipeableItem, projected ui.Projected) []PipeableItem {
+	if len(projected.Names) == 0 {
+		return items
+	}
+	for i := range items {
+		items[i].Extra = projected.Cells(i)
+	}
+	return items
+}
+
+func objectProjected(items []querysvc.ObjectItem) []map[string][]any {
+	rows := make([]map[string][]any, len(items))
+	for i, item := range items {
+		rows[i] = item.Projected
+	}
+	return rows
+}
+
+func traitProjected(items []querysvc.TraitItem) []map[string][]any {
+	rows := make([]map[string][]any, len(items))
+	for i, item := range items {
+		rows[i] = item.Projected
+	}
+	return rows
+}
+
+func sectionProjected(items []querysvc.SectionItem) []map[string][]any {
+	rows := make([]map[string][]any, len(items))
+	for i, item := range items {
+		rows[i] = item.Projected
+	}
+	return rows
+}
+
+func linkProjected(items []querysvc.LinkItem) []map[string][]any {
+	rows := make([]map[string][]any, len(items))
+	for i, item := range items {
+		rows[i] = item.Projected
+	}
+	return rows
 }

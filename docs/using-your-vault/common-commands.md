@@ -120,9 +120,11 @@ Structured filtering by type, section, trait, or link. See
 rvn query 'type:project .status==active'
 rvn query 'type:issue .status==open' --browse
 rvn query 'trait:todo .value==todo' --pipe | rvn pick --multi | rvn update --stdin todo done --confirm
+rvn query 'trait:todo as $t .value==todo' --project '{"due": {"query": "trait:due at($t)", "select": "value"}}'
 ```
 
 Key flags:
+- `--project`: add values from related rows to each result, shown as extra columns (see [Projections](../querying/query-language.md#projections))
 - `--browse`: open results in the interactive picker and open the selection in your editor
 - `--pipe`: emit tab-separated rows for `rvn pick` and other pipe workflows
 - `--ids`: emit one ID per row for `--stdin` bulk commands

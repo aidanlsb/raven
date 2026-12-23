@@ -12,14 +12,18 @@ import (
 )
 
 func PrintObjectTable(results []model.Object, sch *schema.Schema, links RetrievalLinks) {
+	printObjectTable(results, sch, links, Projected{})
+}
+
+func printObjectTable(results []model.Object, sch *schema.Schema, links RetrievalLinks, projected Projected) {
 	if len(results) == 0 {
 		return
 	}
 
 	nameField, fieldColumns := ObjectTableColumns(results, sch)
 	display := NewDisplayContext()
-	table := NewResultsTable(display, ObjectLayout(fieldColumns))
-	table.SetHeaders(ObjectTableHeaders(nameField, fieldColumns))
+	table := NewResultsTable(display, projected.insertColumns(ObjectLayout(fieldColumns)))
+	table.SetHeaders(projected.insertHeaders(ObjectTableHeaders(nameField, fieldColumns)))
 
 	for i, r := range results {
 		cells := make([]string, 0, len(fieldColumns)+3)
@@ -41,7 +45,7 @@ func PrintObjectTable(results []model.Object, sch *schema.Schema, links Retrieva
 
 		table.AddRow(ResultRow{
 			Num:      i + 1,
-			Cells:    cells,
+			Cells:    projected.insertCells(cells, i),
 			Location: fmt.Sprintf("%s:%d", r.FilePath, r.LineStart),
 		})
 	}

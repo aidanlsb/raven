@@ -19,20 +19,20 @@ func retrievalLinks() ui.RetrievalLinks {
 	}
 }
 
-func printQueryObjectResults(queryStr, typeName string, results []model.Object, sch *schema.Schema, total int) {
-	ui.PrintQueryObjectResults(queryStr, typeName, results, sch, retrievalLinks(), total)
+func printQueryObjectResults(queryStr, typeName string, results []model.Object, sch *schema.Schema, total int, projected ui.Projected) {
+	ui.PrintQueryObjectResults(queryStr, typeName, results, sch, retrievalLinks(), total, projected)
 }
 
-func printQueryTraitResults(queryStr, traitName string, results []model.Trait, total int) {
-	ui.PrintQueryTraitResults(queryStr, traitName, results, retrievalLinks(), total)
+func printQueryTraitResults(queryStr, traitName string, results []model.Trait, total int, projected ui.Projected) {
+	ui.PrintQueryTraitResults(queryStr, traitName, results, retrievalLinks(), total, projected)
 }
 
-func printQuerySectionResults(queryStr string, results []model.Section, total int) {
-	ui.PrintQuerySectionResults(queryStr, results, retrievalLinks(), total)
+func printQuerySectionResults(queryStr string, results []model.Section, total int, projected ui.Projected) {
+	ui.PrintQuerySectionResults(queryStr, results, retrievalLinks(), total, projected)
 }
 
-func printQueryLinkResults(queryStr string, results []model.Link, total int) {
-	ui.PrintQueryLinkResults(queryStr, results, retrievalLinks(), total)
+func printQueryLinkResults(queryStr string, results []model.Link, total int, projected ui.Projected) {
+	ui.PrintQueryLinkResults(queryStr, results, retrievalLinks(), total, projected)
 }
 
 func printSearchResults(queryStr string, results []model.SearchMatch, total int) {

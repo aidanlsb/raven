@@ -10,6 +10,7 @@ import (
 	"github.com/aidanlsb/raven/internal/model"
 	"github.com/aidanlsb/raven/internal/querysvc"
 	"github.com/aidanlsb/raven/internal/schema"
+	"github.com/aidanlsb/raven/internal/ui"
 )
 
 func TestEmptyQueryAndSearchPrintNoResults(t *testing.T) {
@@ -28,10 +29,10 @@ func TestEmptyQueryAndSearchPrintNoResults(t *testing.T) {
 		name string
 		fn   func()
 	}{
-		{name: "objects", fn: func() { printQueryObjectResults("type:person", "person", nil, nil, 0) }},
-		{name: "traits", fn: func() { printQueryTraitResults("trait:todo", "todo", nil, 0) }},
-		{name: "sections", fn: func() { printQuerySectionResults("section", nil, 0) }},
-		{name: "links", fn: func() { printQueryLinkResults("link", nil, 0) }},
+		{name: "objects", fn: func() { printQueryObjectResults("type:person", "person", nil, nil, 0, ui.Projected{}) }},
+		{name: "traits", fn: func() { printQueryTraitResults("trait:todo", "todo", nil, 0, ui.Projected{}) }},
+		{name: "sections", fn: func() { printQuerySectionResults("section", nil, 0, ui.Projected{}) }},
+		{name: "links", fn: func() { printQueryLinkResults("link", nil, 0, ui.Projected{}) }},
 		{name: "search", fn: func() { printSearchResults("missing", nil, 0) }},
 	}
 	for _, tt := range cases {
@@ -236,7 +237,7 @@ func TestPrintQuerySectionResultsIncludesColumnHeaders(t *testing.T) {
 				Level:     2,
 				LineStart: 17,
 			},
-		}, 1)
+		}, 1, ui.Projected{})
 	})
 
 	for _, want := range []string{"title", "heading", "location", "Section query results", "h2 #section-query-results", "page/raven.md:17"} {
@@ -267,7 +268,7 @@ func TestPrintQueryTraitResultsIncludesColumnHeaders(t *testing.T) {
 			Line:      23,
 		}
 		trait.SetIndexValueString(&value)
-		printQueryTraitResults("trait:status", "status", []model.Trait{trait}, 1)
+		printQueryTraitResults("trait:status", "status", []model.Trait{trait}, 1, ui.Projected{})
 	})
 
 	for _, want := range []string{"content", "trait", "location", "Review section query output", "@status(open)", "page/raven.md:23"} {
@@ -308,7 +309,7 @@ func TestPrintQueryLinkResultsHyperlinksVaultFileTarget(t *testing.T) {
 		NormalizedKey: "files/spec.pdf",
 	}
 	out := captureStdout(t, func() {
-		printQueryLinkResults("link .ext==pdf", []model.Link{link}, 1)
+		printQueryLinkResults("link .ext==pdf", []model.Link{link}, 1, ui.Projected{})
 	})
 
 	targetURL := buildEditorURL(cfg, filepath.Join(resolvedVaultPath, filepath.FromSlash(link.NormalizedKey)), 1)
@@ -344,7 +345,7 @@ func TestPrintQueryLinkResultsNoLinksDisablesHyperlinks(t *testing.T) {
 			Display:       "Spec",
 			Scheme:        "file",
 			NormalizedKey: "files/spec.pdf",
-		}}, 1)
+		}}, 1, ui.Projected{})
 	})
 
 	if strings.Contains(out, "\x1b]8;;") {
@@ -424,7 +425,7 @@ func TestPrintQueryObjectResultsShowsCappedCount(t *testing.T) {
 			FilePath:  "people/odin.md",
 			LineStart: 1,
 			Fields:    map[string]fieldvalue.FieldValue{"name": fieldvalue.String("Odin")},
-		}}, sch, 31)
+		}}, sch, 31, ui.Projected{})
 	})
 	if !strings.Contains(out, "3 of 31") && !strings.Contains(out, "1 of 31") {
 		t.Fatalf("expected capped count in header, got: %q", out)
@@ -454,5 +455,32 @@ func TestPipeItemsForObjectResultsUseDisplayName(t *testing.T) {
 	}
 	if items[0].Content != "Odin" {
 		t.Fatalf("Content = %q, want Odin", items[0].Content)
+	}
+}
+
+func TestQueryResultsShowProjectedColumns(t *testing.T) {
+	prevJSON := jsonOutput
+	prevHyperlinksDisabled := hyperlinksDisabled
+	jsonOutput = false
+	setHyperlinksDisabled(true)
+	t.Cleanup(func() {
+		jsonOutput = prevJSON
+		setHyperlinksDisabled(prevHyperlinksDisabled)
+	})
+
+	trait := model.Trait{ID: "t1", TraitType: "todo", Content: "Ship it", FilePath: "projects/raven.md", Line: 4}
+	projected := ui.NewProjected([]map[string][]any{{"due": {"2026-06-12"}, "priority": {}}})
+	out := captureStdout(t, func() {
+		printQueryTraitResults("trait:todo as $t", "todo", []model.Trait{trait}, 1, projected)
+	})
+	for _, want := range []string{"due", "priority", "2026-06-12", "Ship it", "projects/raven.md:4"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected projected trait output to include %q, got: %q", want, out)
+		}
+	}
+
+	items := withProjectedPipeColumns(pipeItemsForTraitResults([]model.Trait{trait}), projected)
+	if got, want := formatPipeableItemLine(items[0]), "\tprojects/raven.md:4\t2026-06-12\t-"; !strings.HasSuffix(got, want) {
+		t.Fatalf("pipe line = %q, want suffix %q", got, want)
 	}
 }

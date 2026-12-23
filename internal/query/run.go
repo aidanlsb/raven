@@ -1,6 +1,10 @@
 package query
 
-import "github.com/aidanlsb/raven/internal/model"
+import (
+	"fmt"
+
+	"github.com/aidanlsb/raven/internal/model"
+)
 
 // RunRequest selects the execution mode for Run. It mirrors the read-service
 // request so callers can express count-only, ids-only, and paginated reads
@@ -10,6 +14,9 @@ type RunRequest struct {
 	CountOnly bool
 	Limit     int
 	Offset    int
+	// Projections are evaluated for the returned page in row mode. They are
+	// rejected with IDsOnly and CountOnly, which return no rows to attach to.
+	Projections []Projection
 }
 
 // RunResult is the unified result of Run. Only the slice matching the query
@@ -22,6 +29,9 @@ type RunResult struct {
 	Traits   []model.Trait
 	Sections []model.Section
 	Links    []model.Link
+	// Projected is aligned with the returned rows when projections were
+	// requested: Projected[i] holds the values for the i-th row.
+	Projected []ProjectedValues
 	// Warnings are non-fatal execution diagnostics, such as literal
 	// predicate targets that do not resolve.
 	Warnings []Warning
@@ -53,6 +63,10 @@ func (e *Executor) run(q *Query, req RunRequest) (*RunResult, error) {
 	scoped := e
 	result := &RunResult{}
 
+	if len(req.Projections) > 0 && (req.CountOnly || req.IDsOnly) {
+		return nil, fmt.Errorf("projections cannot be combined with count-only or ids-only mode")
+	}
+
 	if req.CountOnly {
 		total, err := scoped.entityCount(q)
 		if err != nil {
@@ -82,6 +96,11 @@ func (e *Executor) run(q *Query, req RunRequest) (*RunResult, error) {
 		return nil, err
 	}
 	result.Returned = returned
+	if len(req.Projections) > 0 {
+		if err := scoped.runProjections(q, result, req.Projections); err != nil {
+			return nil, err
+		}
+	}
 	total, err := scoped.pageTotal(q, req.Limit, req.Offset, returned)
 	if err != nil {
 		return nil, err

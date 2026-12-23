@@ -50,7 +50,8 @@ Traits attach to the nearest section, so lead with the forgiving forms:
 - `has`/`contains` look downward (on `type:`/`section`); `in`/`within` look upward (on `trait:`/`section`).
 - `in(...)` is scope containment, not set membership — for "value is one of a set" use `oneof(.field, [a,b])`.
 - `at(trait:...)` is available only on trait roots and matches a second trait on
-  the same source line.
+  the same source line. `at($t)` matches traits on the line of the trait bound
+  to `$t`, never `$t` itself.
 
 For the complete root/predicate capability matrix, invoke
 `raven_invoke(command="docs", args={"section":"querying","topic":"query-language"})`.
@@ -91,12 +92,34 @@ means a missing correlation.
 
 For text search inside typed queries, use `content("term")`.
 
+## Projections: related values on each row
+
+When the user wants each result *with* related values (each todo with its due
+date, each project with its open issues), use `project` instead of running a
+second query per row. Bind the primary root, then map each output name to a
+query that uses the binding and a bare field of that query's root:
+
+```text
+raven_invoke(command="query", args={"query_string":"trait:todo as $t .value==todo","project":{"due":{"query":"trait:due at($t)","select":"value"}}})
+raven_invoke(command="query", args={"query_string":"type:project as $p .status==active","project":{"open_issues":{"query":"type:issue .project==$p .status==open","select":"title"}}})
+raven_invoke(command="query", args={"query_string":"type:issue as $i .status==open","project":{"project_status":{"query":"type:project as $q $i.project==$q","select":"status"}}})
+```
+
+- Each item gets `projected.<name>`, always an array: `[]` means no related
+  row has a value, not an error.
+- Traversal belongs in the projection query; `select` is never a path.
+- A projection that does not use the primary binding is rejected.
+- Totals and pagination are unchanged, and only the returned page is
+  projected. `project` cannot be combined with `ids`, `count-only`, or
+  `apply`.
+
 ## Saved queries
 
 Saved queries are named RQL definitions with optional declared inputs and a
 description. They do not store runtime execution policy. When invoking one,
-pass `no-refresh`, `refresh`, `ids`, `limit`, `offset`, `count-only`, `apply`,
-`confirm`, `pipe`, or `browse` in the current `query` call as needed.
+pass `no-refresh`, `refresh`, `ids`, `limit`, `offset`, `count-only`,
+`project`, `apply`, `confirm`, `pipe`, or `browse` in the current `query` call
+as needed.
 Queries refresh stale Markdown files automatically; set `no-refresh` to skip
 that, or `refresh` to force it when `auto_reindex` is false.
 

@@ -37,7 +37,7 @@ Scope/structural predicates are root-dependent. Predicates rejected for a root p
 | `contains(...)` (recursive downward) | yes | yes | no | no |
 | `in(...)` (direct upward scope) | no | yes | yes | no |
 | `within(...)` (recursive upward/source scope) | no | yes | yes | yes |
-| `at(trait:...)` | no | no | yes | no |
+| `at(trait:...)` / `at($t)` | no | no | yes | no |
 | `refs(...)` | yes | yes | yes | no |
 | `links(...)` | yes | yes | yes | no |
 | `refd(...)` | yes | yes | no | no |
@@ -155,6 +155,29 @@ type:project contains(trait:todo .value==todo)
 
 `has()` matches traits/sections directly on the object; `contains()` searches the whole section tree. Because traits attach to the nearest section, a `@todo` under a `## Tasks` heading is not directly on the object — `type:project has(trait:todo)` usually returns nothing, so prefer `type:project contains(trait:todo .value==todo)`.
 
+## Projections
+
+`--project` (MCP: `project`) attaches values from related rows to each result
+row. Bind the primary root, then map each output name to a query that uses the
+binding and a bare `select` field of that query's root:
+
+```bash
+rvn query 'trait:todo as $t .value==todo' --json --project \
+  '{"due": {"query": "trait:due at($t)", "select": "value"}}'
+rvn query 'type:project as $p .status==active' --json --project \
+  '{"open_issues": {"query": "type:issue .project==$p .status==open", "select": "title"}}'
+```
+
+Each item gets `projected.<name>`, always an array in file/line order (`[]`
+when nothing matches; matches without the field add nothing). `select` is
+`value` for traits, a schema field for objects, or a built-in section or link
+field, never a path. Put traversal in the projection query instead:
+`{"query": "type:project as $q $i.project==$q", "select": "status"}` gives an
+issue's project status. A projection that does not use the primary binding is
+rejected. Totals and pagination are unchanged; only the returned page is
+projected. `--project` cannot be combined with `--ids`, `--count-only`,
+`--apply`, or `--browse`, and saved queries do not store it.
+
 ## Trait-query predicates
 
 Trait queries support `.value` predicates plus:
@@ -162,6 +185,7 @@ Trait queries support `.value` predicates plus:
 - `in(...)`: trait is directly on a matching object or section scope
 - `within(...)`: trait is within a matching object or section scope
 - `at(trait:...)`: trait is co-located with a matching trait on the same line
+- `at($t)`: trait shares a line with the trait bound to `$t` (never `$t` itself)
 - `refs(...)`: trait line references a target or matching type query
 - `links(...)`: trait line contains an outgoing non-Raven link matching the shared link fields
 - `content("term")`: term appears in the trait line

@@ -321,11 +321,34 @@ Example bulk apply preview:
 }
 ```
 
+### Query projections
+
+`project` is a JSON object. Each key names a projection; each value has an RQL
+`query` that uses the primary query's binding and a bare `select` field of that
+query's root. Each returned item gets `projected.<name>` as an array of values.
+
+```json
+{
+  "command": "query",
+  "args": {
+    "query_string": "trait:todo as $t .value==todo",
+    "limit": 50,
+    "project": {
+      "due": { "query": "trait:due at($t)", "select": "value" },
+      "priority": { "query": "trait:priority at($t)", "select": "value" }
+    }
+  }
+}
+```
+
+`project` cannot be combined with `ids`, `count-only`, or `apply`. See
+[Projections](../querying/query-language.md#projections).
+
 ### Saved query inputs
 
 Saved queries still use the `query` command. Pass the saved query name as `query_string` and optional inputs under `inputs`.
-Pass runtime options such as `limit`, `offset`, `refresh`, `apply`, and
-`confirm` in that same `query` invocation. Saved query definitions never store
+Pass runtime options such as `limit`, `offset`, `refresh`, `project`, `apply`,
+and `confirm` in that same `query` invocation. Saved query definitions never store
 execution policy.
 
 ```json

@@ -40,6 +40,9 @@ type ObjectItem struct {
 	Fields   map[string]fieldvalue.FieldValue `json:"fields"`
 	FilePath string                           `json:"file_path"`
 	Line     int                              `json:"line"`
+	// Projected holds values requested with --project, keyed by projection
+	// name. Omitted when no projections were requested.
+	Projected map[string][]any `json:"projected,omitempty"`
 }
 
 // TraitItem is a single row in a `trait:` query result.
@@ -52,6 +55,9 @@ type TraitItem struct {
 	FilePath  string  `json:"file_path"`
 	Line      int     `json:"line"`
 	ScopeID   string  `json:"object_id"` // JSON name retained for compatibility.
+	// Projected holds values requested with --project, keyed by projection
+	// name. Omitted when no projections were requested.
+	Projected map[string][]any `json:"projected,omitempty"`
 }
 
 // SectionItem is a single row in a `section` query result.
@@ -68,6 +74,9 @@ type SectionItem struct {
 	DirectLineEnd   *int    `json:"direct_line_end"`
 	SubtreeLineEnd  *int    `json:"subtree_line_end"`
 	ParentSectionID *string `json:"parent_section_id"`
+	// Projected holds values requested with --project, keyed by projection
+	// name. Omitted when no projections were requested.
+	Projected map[string][]any `json:"projected,omitempty"`
 }
 
 // LinkItem is one outgoing Markdown link edge returned by a `link` query.
@@ -85,6 +94,9 @@ type LinkItem struct {
 	Scheme        string `json:"scheme"`
 	Ext           string `json:"ext"`
 	NormalizedKey string `json:"normalized_key"`
+	// Projected holds values requested with --project, keyed by projection
+	// name. Omitted when no projections were requested.
+	Projected map[string][]any `json:"projected,omitempty"`
 }
 
 // QueryObjectResult is the success payload for a `type:` query.
@@ -237,12 +249,13 @@ func objectQueryItems(result *ExecuteResult) []ObjectItem {
 	items := make([]ObjectItem, len(result.Objects))
 	for i, row := range result.Objects {
 		items[i] = ObjectItem{
-			Num:      result.Offset + i + 1,
-			ID:       row.ID,
-			Type:     row.Type,
-			Fields:   row.Fields,
-			FilePath: row.FilePath,
-			Line:     row.LineStart,
+			Num:       result.Offset + i + 1,
+			ID:        row.ID,
+			Type:      row.Type,
+			Fields:    row.Fields,
+			FilePath:  row.FilePath,
+			Line:      row.LineStart,
+			Projected: projectedAt(result, i),
 		}
 	}
 	return items
@@ -260,6 +273,7 @@ func traitQueryItems(result *ExecuteResult) []TraitItem {
 			FilePath:  row.FilePath,
 			Line:      row.Line,
 			ScopeID:   row.ParentScopeID,
+			Projected: projectedAt(result, i),
 		}
 	}
 	return items
@@ -281,6 +295,7 @@ func sectionQueryItems(result *ExecuteResult) []SectionItem {
 			DirectLineEnd:   row.LineEnd,
 			SubtreeLineEnd:  row.SubtreeLineEnd,
 			ParentSectionID: row.ParentSectionID,
+			Projected:       projectedAt(result, i),
 		}
 	}
 	return items
@@ -303,7 +318,17 @@ func linkQueryItems(result *ExecuteResult) []LinkItem {
 			Scheme:        row.Scheme,
 			Ext:           row.Ext,
 			NormalizedKey: row.NormalizedKey,
+			Projected:     projectedAt(result, i),
 		}
 	}
 	return items
+}
+
+// projectedAt returns the projected values for the i-th returned row, or nil
+// when no projections were requested.
+func projectedAt(result *ExecuteResult, i int) map[string][]any {
+	if i >= len(result.Projected) {
+		return nil
+	}
+	return result.Projected[i]
 }

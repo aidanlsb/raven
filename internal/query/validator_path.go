@@ -95,17 +95,24 @@ func (v *Validator) contextForQuery(q *Query, outer *validateCtx) (*validateCtx,
 }
 
 func (v *Validator) validateQueryCtx(q *Query, outer *validateCtx) error {
+	_, err := v.validateQueryScope(q, outer)
+	return err
+}
+
+// validateQueryScope validates q nested under outer and returns q's own
+// context, whose scope includes q's binding.
+func (v *Validator) validateQueryScope(q *Query, outer *validateCtx) (*validateCtx, error) {
 	if q == nil {
-		return nil
+		return nil, nil
 	}
 	ctx, err := v.contextForQuery(q, outer)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if err := v.validatePredicateCtx(ctx, q.Predicate); err != nil {
-		return err
+		return nil, err
 	}
-	return v.validateOrderBy(q, ctx.typeDef)
+	return ctx, v.validateOrderBy(q, ctx.typeDef)
 }
 
 func (v *Validator) validatePredicateCtx(ctx *validateCtx, pred Predicate) error {

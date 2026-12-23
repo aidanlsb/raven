@@ -45,7 +45,7 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - Upward scope (on `trait:`/`section`) — direct: `in([[target]])`, `in(type:...)`, `in(section ...)`
   - Upward scope (on `trait:`/`section`), plus source scope on `link` — recursive: `within([[target]])`, `within(type:...)`, `within(section ...)`
   - Downward scope (on `type:`/`section`): `has(section ...)`, `has(trait:...)`, `contains(section ...)`, `contains(trait:...)`
-  - Same-line trait match (on `trait:` only): `at(trait:priority .value==high)`
+  - Same-line trait match (on `trait:` only): `at(trait:priority .value==high)`, or `at($t)` for the line of a bound trait
 
 **Scope is root-dependent, and traits attach to the nearest section.** Lead with the forgiving forms: `type:project contains(trait:todo ...)` (not `has`) and `trait:todo within(type:project)` (not `in`). A `@todo` under `## Tasks` is not directly on the project object, so `has`/`in` (direct-only) usually return nothing.
 
@@ -105,6 +105,12 @@ difference instead of returning several unbounded result sets.
   - `type:project .status == active`
 - PDF links from projects:
   - `link .ext == pdf within(type:project)`
+- Each todo with its due date and priority (projection):
+  - `query_string: "trait:todo as $t .value==todo"`, `project: {"due": {"query": "trait:due at($t)", "select": "value"}, "priority": {"query": "trait:priority at($t)", "select": "value"}}`
+- Each active project with its open issue titles (projection):
+  - `query_string: "type:project as $p .status==active"`, `project: {"open_issues": {"query": "type:issue .project==$p .status==open", "select": "title"}}`
+- Each issue with its project's status (traversal inside the projection query):
+  - `query_string: "type:issue as $i"`, `project: {"project_status": {"query": "type:project as $q $i.project==$q", "select": "status"}}`
 
 ## Related topics
 

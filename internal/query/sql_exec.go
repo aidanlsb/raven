@@ -109,6 +109,7 @@ func scanLinkRows(rows *sql.Rows) ([]model.Link, error) {
 			&r.Scheme,
 			&r.Ext,
 			&r.NormalizedKey,
+			&r.RowID,
 		); err != nil {
 			return model.Link{}, err
 		}

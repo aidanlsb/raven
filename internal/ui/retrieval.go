@@ -60,17 +60,17 @@ func CountBadge(returned, total int, suffix string) string {
 	return Badge(label)
 }
 
-func PrintQueryObjectResults(queryStr, typeName string, results []model.Object, sch *schema.Schema, links RetrievalLinks, total int) {
+func PrintQueryObjectResults(queryStr, typeName string, results []model.Object, sch *schema.Schema, links RetrievalLinks, total int, projected Projected) {
 	if len(results) == 0 {
 		printNoResults()
 		return
 	}
 
 	fmt.Printf("%s %s\n\n", SectionHeader(typeName), CountBadge(len(results), total, ""))
-	PrintObjectTable(results, sch, links)
+	printObjectTable(results, sch, links, projected)
 }
 
-func PrintQueryTraitResults(queryStr, traitName string, results []model.Trait, links RetrievalLinks, total int) {
+func PrintQueryTraitResults(queryStr, traitName string, results []model.Trait, links RetrievalLinks, total int, projected Projected) {
 	if len(results) == 0 {
 		printNoResults()
 		return
@@ -79,8 +79,8 @@ func PrintQueryTraitResults(queryStr, traitName string, results []model.Trait, l
 	fmt.Printf("%s %s\n\n", SectionHeader("@"+traitName), CountBadge(len(results), total, ""))
 
 	display := NewDisplayContext()
-	table := NewResultsTable(display, TraitLayout())
-	table.SetHeaders(TraitTableHeaders())
+	table := NewResultsTable(display, projected.insertColumns(TraitLayout()))
+	table.SetHeaders(projected.insertHeaders(TraitTableHeaders()))
 
 	contentWidth := table.ContentWidth("content")
 	maxContentLen := contentWidth * 2
@@ -117,7 +117,7 @@ func PrintQueryTraitResults(queryStr, traitName string, results []model.Trait, l
 
 		table.AddRow(ResultRow{
 			Num:      i + 1,
-			Cells:    []string{FormatRowNum(i+1, len(results)), content, traitStr, location},
+			Cells:    projected.insertCells([]string{FormatRowNum(i+1, len(results)), content, traitStr, location}, i),
 			Location: fmt.Sprintf("%s:%d", r.FilePath, r.Line),
 		})
 	}
@@ -125,7 +125,7 @@ func PrintQueryTraitResults(queryStr, traitName string, results []model.Trait, l
 	fmt.Println(table.Render())
 }
 
-func PrintQuerySectionResults(queryStr string, results []model.Section, links RetrievalLinks, total int) {
+func PrintQuerySectionResults(queryStr string, results []model.Section, links RetrievalLinks, total int, projected Projected) {
 	if len(results) == 0 {
 		printNoResults()
 		return
@@ -134,15 +134,15 @@ func PrintQuerySectionResults(queryStr string, results []model.Section, links Re
 	fmt.Printf("%s %s\n\n", SectionHeader("section"), CountBadge(len(results), total, ""))
 
 	display := NewDisplayContext()
-	table := NewResultsTable(display, SearchLayout())
-	table.SetHeaders(SectionTableHeaders())
+	table := NewResultsTable(display, projected.insertColumns(SearchLayout()))
+	table.SetHeaders(projected.insertHeaders(SectionTableHeaders()))
 
 	for i, r := range results {
 		meta := fmt.Sprintf("h%d #%s", r.Level, r.Slug)
 		location := links.location(r.FilePath, r.LineStart)
 		table.AddRow(ResultRow{
 			Num:      i + 1,
-			Cells:    []string{FormatRowNum(i+1, len(results)), TruncateWithEllipsis(r.Title, table.GetColumnWidth(1)), meta, location},
+			Cells:    projected.insertCells([]string{FormatRowNum(i+1, len(results)), TruncateWithEllipsis(r.Title, table.GetColumnWidth(1)), meta, location}, i),
 			Location: fmt.Sprintf("%s:%d", r.FilePath, r.LineStart),
 		})
 	}
@@ -150,7 +150,7 @@ func PrintQuerySectionResults(queryStr string, results []model.Section, links Re
 	fmt.Println(table.Render())
 }
 
-func PrintQueryLinkResults(queryStr string, results []model.Link, links RetrievalLinks, total int) {
+func PrintQueryLinkResults(queryStr string, results []model.Link, links RetrievalLinks, total int, projected Projected) {
 	if len(results) == 0 {
 		printNoResults()
 		return
@@ -159,8 +159,8 @@ func PrintQueryLinkResults(queryStr string, results []model.Link, links Retrieva
 	fmt.Printf("%s %s\n\n", SectionHeader("link"), CountBadge(len(results), total, ""))
 
 	display := NewDisplayContext()
-	table := NewResultsTable(display, SearchLayout())
-	table.SetHeaders(LinkTableHeaders())
+	table := NewResultsTable(display, projected.insertColumns(SearchLayout()))
+	table.SetHeaders(projected.insertHeaders(LinkTableHeaders()))
 
 	for i, r := range results {
 		target := r.RawTarget
@@ -181,7 +181,7 @@ func PrintQueryLinkResults(queryStr string, results []model.Link, links Retrieva
 		location := links.location(r.FilePath, r.Line)
 		table.AddRow(ResultRow{
 			Num:      i + 1,
-			Cells:    []string{FormatRowNum(i+1, len(results)), target, kind, location},
+			Cells:    projected.insertCells([]string{FormatRowNum(i+1, len(results)), target, kind, location}, i),
 			Location: fmt.Sprintf("%s:%d", r.FilePath, r.Line),
 		})
 	}

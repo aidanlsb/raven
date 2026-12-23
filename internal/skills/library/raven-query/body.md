@@ -21,6 +21,16 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
 - Use `sort(.field)` / `sort(.field, desc)` on the top-level query when result
   order matters. Repeat for multi-field sorts. Do not put `sort()` inside
   subqueries, `|` branches, or parentheses.
+- To relate a nested row to an outer one, bind the outer root with `as $name`
+  and use `$name` inside (`type:person as $p refd(type:task .owner==$p)`).
+  There is no `this`.
+- When each result needs related values (a todo's due date, a project's open
+  issues), use `--project` on one query rather than a query per row. Bind the
+  primary root and give each projection a query that uses the binding plus a
+  bare `select` field:
+  `rvn query 'trait:todo as $t .value==todo' --project '{"due": {"query": "trait:due at($t)", "select": "value"}}' --json`.
+- Read `QUERY_TARGET_UNRESOLVED` and `QUERY_BINDING_UNUSED` warnings before
+  trusting an empty or surprising result.
 - For `--apply`, always preview first, then add `--confirm` only when the user approves.
 
 ## Choosing query vs search

@@ -25,6 +25,17 @@ type ExecuteRequest struct {
 	Offset      int
 	CountOnly   bool
 	Apply       []string
+	// Projections request per-row values from related rows. Names are unique;
+	// callers pass them in the order they should appear.
+	Projections []ProjectionSpec
+}
+
+// ProjectionSpec is one requested projection: an RQL query that uses the
+// primary query's binding, and the field of its root to return.
+type ProjectionSpec struct {
+	Name   string
+	Query  string
+	Select string
 }
 
 type ExecuteResult struct {
@@ -39,6 +50,11 @@ type ExecuteResult struct {
 	Traits    []model.Trait
 	Sections  []model.Section
 	Links     []model.Link
+	// ProjectionNames lists the requested projections in request order.
+	ProjectionNames []string
+	// Projected is aligned with the returned rows when projections were
+	// requested.
+	Projected []query.ProjectedValues
 	// Warnings are non-fatal validation and execution diagnostics.
 	Warnings []commandexec.Warning
 }
@@ -95,6 +111,10 @@ func Run(rt *vaultruntime.Runtime, req ExecuteRequest) (*RunResult, error) {
 	if req.Offset < 0 {
 		return nil, svcerr.New(codes.ErrInvalidInput, "--offset must be >= 0").
 			WithSuggestion("Use --offset 0 for no offset")
+	}
+	if len(req.Projections) > 0 && (req.IDsOnly || req.CountOnly || len(req.Apply) > 0) {
+		return nil, svcerr.New(codes.ErrInvalidInput, "--project cannot be used with --ids, --count-only, or --apply").
+			WithSuggestion("Projections attach values to result rows; run the query in row mode")
 	}
 	if len(req.Apply) > 0 && (req.Limit > 0 || req.Offset > 0 || req.CountOnly) {
 		return nil, svcerr.New(codes.ErrInvalidInput, "--limit, --offset, and --count-only cannot be used with --apply").
@@ -156,6 +176,7 @@ func Run(rt *vaultruntime.Runtime, req ExecuteRequest) (*RunResult, error) {
 		Limit:       req.Limit,
 		Offset:      req.Offset,
 		CountOnly:   req.CountOnly,
+		Projections: req.Projections,
 	})
 	if err != nil {
 		return nil, executeError(resolvedQuery, err)
@@ -195,8 +216,12 @@ func ExecuteQuery(rt *vaultruntime.Runtime, req ExecuteRequest) (*ExecuteResult,
 	if err != nil {
 		return nil, err
 	}
+	projections, err := parseProjections(req.Projections)
+	if err != nil {
+		return nil, err
+	}
 	validator := query.NewValidator(rt.Schema)
-	if err := validator.Validate(parsed); err != nil {
+	if err := validator.ValidateWithProjections(parsed, projections); err != nil {
 		return nil, err
 	}
 	executor := query.NewExecutor(rt.DB.DB())
@@ -205,6 +230,7 @@ func ExecuteQuery(rt *vaultruntime.Runtime, req ExecuteRequest) (*ExecuteResult,
 	runResult, err := executor.Run(parsed, query.RunRequest{
 		IDsOnly: req.IDsOnly, CountOnly: req.CountOnly,
 		Limit: req.Limit, Offset: req.Offset,
+		Projections: projections,
 	})
 	if err != nil {
 		return nil, err
@@ -215,8 +241,53 @@ func ExecuteQuery(rt *vaultruntime.Runtime, req ExecuteRequest) (*ExecuteResult,
 		Offset: req.Offset, Limit: req.Limit, IDs: runResult.IDs,
 		Objects: runResult.Objects, Traits: runResult.Traits,
 		Sections: runResult.Sections, Links: runResult.Links,
-		Warnings: queryWarnings(validator.Warnings(), runResult.Warnings),
+		ProjectionNames: projectionNames(projections),
+		Projected:       runResult.Projected,
+		Warnings:        queryWarnings(validator.Warnings(), runResult.Warnings),
 	}, nil
+}
+
+// parseProjections parses each projection query. Parse errors name the
+// projection; semantic checks happen in the validator.
+func parseProjections(specs []ProjectionSpec) ([]query.Projection, error) {
+	if len(specs) == 0 {
+		return nil, nil
+	}
+	out := make([]query.Projection, 0, len(specs))
+	seen := make(map[string]struct{}, len(specs))
+	for _, spec := range specs {
+		if _, dup := seen[spec.Name]; dup {
+			return nil, &query.ValidationError{Message: fmt.Sprintf("duplicate projection name '%s'", spec.Name)}
+		}
+		seen[spec.Name] = struct{}{}
+		queryString := strings.TrimSpace(spec.Query)
+		if queryString == "" {
+			return nil, &query.ValidationError{
+				Message:    fmt.Sprintf("projection '%s': query is required", spec.Name),
+				Suggestion: "Give each projection a query and a select, for example: {\"query\": \"trait:due at($t)\", \"select\": \"value\"}",
+			}
+		}
+		parsed, err := query.Parse(queryString)
+		if err != nil {
+			return nil, &query.ValidationError{
+				Message:    fmt.Sprintf("projection '%s': parse error: %v", spec.Name, err),
+				Suggestion: queryParseSuggestion(queryString),
+			}
+		}
+		out = append(out, query.Projection{Name: spec.Name, Query: parsed, Select: strings.TrimSpace(spec.Select)})
+	}
+	return out, nil
+}
+
+func projectionNames(projections []query.Projection) []string {
+	if len(projections) == 0 {
+		return nil
+	}
+	names := make([]string, len(projections))
+	for i, p := range projections {
+		names[i] = p.Name
+	}
+	return names
 }
 
 // queryWarnings converts query-layer diagnostics into envelope warnings,
