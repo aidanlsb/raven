@@ -203,7 +203,7 @@ func runCLIWithConfig(t *testing.T, binary, configPath string, args ...string) *
 	cmdArgs := append(baseArgsForConfig(configPath), "--json")
 	cmdArgs = append(cmdArgs, args...)
 
-	cmd := exec.Command(binary, cmdArgs...)
+	cmd := testutil.CLICommand(t, binary, cmdArgs...)
 	output, err := cmd.CombinedOutput()
 	result := &testutil.CLIResult{RawJSON: string(output)}
 	if err != nil {

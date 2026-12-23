@@ -28,7 +28,7 @@ func startBinaryLSP(t *testing.T, vaultPath string) *lspBinaryClient {
 	t.Helper()
 
 	binary := testutil.BuildCLI(t)
-	cmd := exec.Command(binary, "lsp", "--vault-path", vaultPath)
+	cmd := testutil.CLICommand(t, binary, "lsp", "--vault-path", vaultPath)
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

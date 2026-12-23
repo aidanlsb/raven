@@ -5,7 +5,6 @@ package cli_test
 import (
 	"database/sql"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -466,7 +465,7 @@ func TestIntegration_QueryEmptyResultsHumanJSONPipeAndIDs(t *testing.T) {
 	}
 
 	binary := testutil.BuildCLI(t)
-	human := exec.Command(binary, "--vault-path", v.Path, "query", "type:person", "--no-pipe")
+	human := testutil.CLICommand(t, binary, "--vault-path", v.Path, "query", "type:person", "--no-pipe")
 	humanOut, err := human.CombinedOutput()
 	if err != nil {
 		t.Fatalf("human query failed: %v\noutput=%s", err, humanOut)
@@ -475,7 +474,7 @@ func TestIntegration_QueryEmptyResultsHumanJSONPipeAndIDs(t *testing.T) {
 		t.Fatalf("human empty query = %q, want %q", got, "No results")
 	}
 
-	pipe := exec.Command(binary, "--vault-path", v.Path, "query", "type:person", "--pipe")
+	pipe := testutil.CLICommand(t, binary, "--vault-path", v.Path, "query", "type:person", "--pipe")
 	pipeOut, err := pipe.CombinedOutput()
 	if err != nil {
 		t.Fatalf("pipe query failed: %v\noutput=%s", err, pipeOut)
@@ -484,7 +483,7 @@ func TestIntegration_QueryEmptyResultsHumanJSONPipeAndIDs(t *testing.T) {
 		t.Fatalf("pipe empty query = %q, want empty", got)
 	}
 
-	ids := exec.Command(binary, "--vault-path", v.Path, "query", "type:person", "--ids")
+	ids := testutil.CLICommand(t, binary, "--vault-path", v.Path, "query", "type:person", "--ids")
 	idsOut, err := ids.CombinedOutput()
 	if err != nil {
 		t.Fatalf("ids query failed: %v\noutput=%s", err, idsOut)
@@ -493,7 +492,7 @@ func TestIntegration_QueryEmptyResultsHumanJSONPipeAndIDs(t *testing.T) {
 		t.Fatalf("ids empty query = %q, want empty", got)
 	}
 
-	search := exec.Command(binary, "--vault-path", v.Path, "search", "zzzz-no-such-term")
+	search := testutil.CLICommand(t, binary, "--vault-path", v.Path, "search", "zzzz-no-such-term")
 	searchOut, err := search.CombinedOutput()
 	if err != nil {
 		t.Fatalf("human search failed: %v\noutput=%s", err, searchOut)

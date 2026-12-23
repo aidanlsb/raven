@@ -167,7 +167,7 @@ func (v *TestVault) runCLIHumanWithStdin(stdin *string, args ...string) *HumanCL
 	v.t.Helper()
 	binary := BuildCLI(v.t)
 	cmdArgs := append([]string{"--vault-path", v.Path}, args...)
-	cmd := exec.Command(binary, cmdArgs...)
+	cmd := CLICommand(v.t, binary, cmdArgs...)
 	if stdin != nil {
 		cmd.Stdin = strings.NewReader(*stdin)
 	} else {
@@ -204,7 +204,7 @@ func (v *TestVault) RunCLI(args ...string) *CLIResult {
 	cmdArgs := []string{"--vault-path", v.Path, "--json"}
 	cmdArgs = append(cmdArgs, args...)
 
-	cmd := exec.Command(binary, cmdArgs...)
+	cmd := CLICommand(v.t, binary, cmdArgs...)
 	output, err := cmd.CombinedOutput()
 
 	result := &CLIResult{
@@ -261,7 +261,7 @@ func (v *TestVault) RunCLIWithStdin(stdin string, args ...string) *CLIResult {
 	cmdArgs := []string{"--vault-path", v.Path, "--json"}
 	cmdArgs = append(cmdArgs, args...)
 
-	cmd := exec.Command(binary, cmdArgs...)
+	cmd := CLICommand(v.t, binary, cmdArgs...)
 	cmd.Stdin = strings.NewReader(stdin)
 	output, err := cmd.CombinedOutput()
 

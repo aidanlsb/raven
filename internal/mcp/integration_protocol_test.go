@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -84,7 +83,7 @@ func TestMCPIntegration_ServeRejectsLegacyToolNames(t *testing.T) {
 		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"raven_new","arguments":{"type":"page","title":"Legacy Path"}}}`,
 	}, "\n") + "\n"
 
-	cmd := exec.Command(binary, "--vault-path", v.Path, "mcp", "serve")
+	cmd := testutil.CLICommand(t, binary, "--vault-path", v.Path, "mcp", "serve")
 	cmd.Stdin = strings.NewReader(requests)
 	var stdout bytes.Buffer
 	var stderr bytes.Buffer
@@ -213,7 +212,7 @@ func TestMCPIntegration_ServeTypedLaunchPins(t *testing.T) {
 func runServeInitialize(t *testing.T, binary string, extraArgs ...string) (stdout, stderr string) {
 	t.Helper()
 	args := append(append([]string{}, extraArgs...), "mcp", "serve")
-	cmd := exec.Command(binary, args...)
+	cmd := testutil.CLICommand(t, binary, args...)
 	cmd.Stdin = strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}` + "\n")
 	var stdoutBuf, stderrBuf bytes.Buffer
 	cmd.Stdout = &stdoutBuf

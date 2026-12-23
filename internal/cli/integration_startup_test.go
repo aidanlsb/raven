@@ -126,7 +126,7 @@ func TestIntegration_InitSecondVaultHumanOutputDisclosesSwitch(t *testing.T) {
 
 	runInitPostInit(t, binary, configFile, firstPath)
 
-	cmd := exec.Command(binary, "--config", configFile, "init", secondPath)
+	cmd := testutil.CLICommand(t, binary, "--config", configFile, "init", secondPath)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("human init failed: %v\n%s", err, output)
@@ -202,7 +202,7 @@ func TestIntegration_InitSecondVaultRoutesAmbientWritesToNewActiveVault(t *testi
 		t.Fatalf("explicit write did not reach second vault:\n%s", secondSchema)
 	}
 
-	use := exec.Command(binary, "--config", configFile, "--json", "vault", "use", "--", "first")
+	use := testutil.CLICommand(t, binary, "--config", configFile, "--json", "vault", "use", "--", "first")
 	if useOutput, useErr := use.CombinedOutput(); useErr != nil {
 		t.Fatalf("switch back to first vault: %v\n%s", useErr, useOutput)
 	}
@@ -226,7 +226,7 @@ func TestIntegration_InitSecondVaultRoutesAmbientWritesToNewActiveVault(t *testi
 
 func runInitPostInit(t *testing.T, binary, configFile, vaultPath string) map[string]interface{} {
 	t.Helper()
-	cmd := exec.Command(binary, "--config", configFile, "--json", "init", vaultPath)
+	cmd := testutil.CLICommand(t, binary, "--config", configFile, "--json", "init", vaultPath)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("init failed: %v\n%s", err, output)
@@ -251,7 +251,7 @@ func runInitPostInit(t *testing.T, binary, configFile, vaultPath string) map[str
 
 func runVaultListCurrent(t *testing.T, binary, configFile string) map[string]interface{} {
 	t.Helper()
-	cmd := exec.Command(binary, "--config", configFile, "--json", "vault", "list")
+	cmd := testutil.CLICommand(t, binary, "--config", configFile, "--json", "vault", "list")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("vault list failed: %v\n%s", err, output)
@@ -290,7 +290,7 @@ func TestIntegration_JSONPreRunMissingVaultReturnsEnvelope(t *testing.T) {
 	binary := testutil.BuildCLI(t)
 	missingVault := filepath.Join(t.TempDir(), "missing-vault")
 
-	cmd := exec.Command(binary, "--vault-path", missingVault, "--json", "query", "type:project")
+	cmd := testutil.CLICommand(t, binary, "--vault-path", missingVault, "--json", "query", "type:project")
 	output, err := cmd.CombinedOutput()
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) {
@@ -335,7 +335,7 @@ func TestIntegration_JSONPreRunConfigFailureReturnsEnvelope(t *testing.T) {
 		t.Fatalf("write config: %v", err)
 	}
 
-	cmd := exec.Command(binary, "--config", configFile, "--json", "version")
+	cmd := testutil.CLICommand(t, binary, "--config", configFile, "--json", "version")
 	output, err := cmd.CombinedOutput()
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) {
@@ -375,7 +375,7 @@ func TestIntegration_JSONSuccessReturnsZeroExit(t *testing.T) {
 		t.Fatalf("write config: %v", err)
 	}
 
-	cmd := exec.Command(binary, "--config", configFile, "--json", "version")
+	cmd := testutil.CLICommand(t, binary, "--config", configFile, "--json", "version")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("expected JSON success to exit zero: %v\n%s", err, output)
@@ -395,7 +395,7 @@ func TestIntegration_JSONSuccessReturnsZeroExit(t *testing.T) {
 func TestIntegration_ServeCommandRemoved(t *testing.T) {
 	t.Parallel()
 	binary := testutil.BuildCLI(t)
-	cmd := exec.Command(binary, "--json", "serve")
+	cmd := testutil.CLICommand(t, binary, "--json", "serve")
 	output, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatalf("expected rvn serve to fail, got success:\n%s", output)

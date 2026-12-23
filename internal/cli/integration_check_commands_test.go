@@ -3,7 +3,6 @@
 package cli_test
 
 import (
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -288,7 +287,7 @@ meeting: "[[meeting/all-hands]]"
 	// check create-missing is interactive and non-JSON; accept default "yes"
 	// for "Certain (from typed fields)" prompts by sending an empty line.
 	binary := testutil.BuildCLI(t)
-	cmd := exec.Command(binary, "--vault-path", v.Path, "check", "create-missing")
+	cmd := testutil.CLICommand(t, binary, "--vault-path", v.Path, "check", "create-missing")
 	cmd.Stdin = strings.NewReader("\n")
 	output, _ := cmd.CombinedOutput()
 	outputStr := string(output)
@@ -336,7 +335,7 @@ See [[meeting/all-hands]] for notes.
 	// - Create new type meeting?: y
 	// - Default path for meeting: meeting/
 	binary := testutil.BuildCLI(t)
-	cmd := exec.Command(binary, "--vault-path", v.Path, "check", "create-missing")
+	cmd := testutil.CLICommand(t, binary, "--vault-path", v.Path, "check", "create-missing")
 	cmd.Stdin = strings.NewReader("meeting\ny\nmeeting/\n")
 	output, _ := cmd.CombinedOutput()
 	outputStr := string(output)
@@ -390,7 +389,7 @@ meeting: "[[meeting/all-hands]]"
 
 	// Agent-style call: JSON mode + create-missing + confirm.
 	binary := testutil.BuildCLI(t)
-	cmd := exec.Command(binary, "--vault-path", v.Path, "--json", "check", "create-missing", "--confirm")
+	cmd := testutil.CLICommand(t, binary, "--vault-path", v.Path, "--json", "check", "create-missing", "--confirm")
 	_, _ = cmd.CombinedOutput() // check may exit non-zero due validation issues; side effects are what we validate.
 
 	v.AssertFileExists("objects/meeting/all-hands.md")
