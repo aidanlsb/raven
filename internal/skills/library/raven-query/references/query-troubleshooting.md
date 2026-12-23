@@ -26,10 +26,6 @@ Use this page to diagnose empty, broad, ambiguous, or rejected queries.
 
 - `.` is a property of the current subject. Intermediate hops must be scalar
   `ref` fields; `.status.active` on a string is rejected.
-- `this` is no longer a keyword. Bind the outer row with `as $name` right
-  after its root and use `$name` inside: `type:person as $p refd(type:task
-  .owner==$p)`. A leftover `within(this)` is a literal target that does not
-  resolve.
 - `$x is not bound by an enclosing query`: the binding is declared in a
   sibling or inner query, or not at all. Declare it on a query that encloses
   the use.

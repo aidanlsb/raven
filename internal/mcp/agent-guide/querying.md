@@ -80,8 +80,8 @@ right after its root and use `$name` inside: `$name.field` in comparisons,
 `.ref==$name` or `_==$name` for identity, or `$name` as the target of `in`,
 `within`, `refs`, `refd` (object/section bindings), `has`, `contains`
 (section/trait), or `at` (trait). Example:
-`type:task as $t any(.collaborators, _==$t.owner)`. There is no `this`
-keyword. A `$name` that no enclosing query binds is a validation error.
+`type:task as $t any(.collaborators, _==$t.owner)`. A `$name` that no
+enclosing query binds is a validation error.
 
 Two query warnings change how to read a result. `QUERY_TARGET_UNRESOLVED`
 means a literal target in `in`/`within`/`refs`/`refd` resolved to nothing, so

@@ -283,8 +283,6 @@ Rules:
   query already bound is an error.
 - An unbound `$name` is a validation error. A binding that is declared but
   never used produces a `QUERY_BINDING_UNUSED` warning.
-- `this` has no special meaning. It is an ordinary word, so `within(this)` is
-  a literal target that does not resolve.
 
 A binding can be used in three ways.
 
@@ -362,15 +360,6 @@ ambiguous references never match, and an empty query matches nothing.
 reference is missing. Add `exists(.project)` to require a populated field.
 
 Sort and pagination apply to the outer results.
-
-**Migrating from `this`.** Earlier versions used `this` for the enclosing
-subject. Name that subject instead: `type:person refd(type:task .owner==this)`
-becomes `type:person as $p refd(type:task .owner==$p)`, and
-`type:task any(.collaborators, _==this.owner)` becomes
-`type:task as $t any(.collaborators, _==$t.owner)`. A leftover `this` is
-treated as plain text: as a target it raises `QUERY_TARGET_UNRESOLVED`, and
-as a comparison value it matches the literal string. Review saved queries
-before bulk updates.
 
 A comparison right-hand side can be a literal, a path on the current subject,
 or a binding (`$p` / `$p.field`):

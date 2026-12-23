@@ -122,7 +122,7 @@ after a root (`type:task as $t`, `trait:todo as $t`, `section as $s`,
   (`trait:todo as $t within(section contains(trait:priority at($t)))`).
 
 Names match `[a-z_][a-z0-9_]*`, one per root, and cannot shadow an enclosing
-binding. There is no `this` keyword. Unused bindings warn with
+binding. Unused bindings warn with
 `QUERY_BINDING_UNUSED`. A literal target in `in`/`within`/`refs`/`refd` that
 resolves to nothing warns with `QUERY_TARGET_UNRESOLVED`; `refs` still
 matches raw reference text, the others match nothing.

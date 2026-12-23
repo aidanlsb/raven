@@ -102,9 +102,11 @@ refs rows in the caller's scope (a named field via `fieldRefCondition`, or the
 trait occurrence's line and raw value), each row joins `objects` on its
 resolved `target_id`, and the inner query filters that object. Unresolved and
 ambiguous rows have no `target_id`, so they never match. The inner query is
-compiled after the left operand and binds `this` to the enclosing query
-subject. A ref[] element frame pushed for a top-level quantifier is marked
-`element` and skipped for that binding.
+compiled after the left operand. Each `subjectFrame` on the query stack
+records the `as $name` binding of the query that pushed it, and
+`bindingSubject(name)` resolves `$name` by searching the stack for that frame,
+so array element frames and nesting depth do not affect which row a binding
+names.
 
 ## Reference semantics
 

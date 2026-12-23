@@ -30,7 +30,7 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `type:task .project.company.tier==1`
   - `type:task any(.collaborators, .team==infra)`
   - `type:task .due>.created` (RHS path, not the literal `".created"`)
-- Named bindings: `as $name` right after a root names its row; use `$name` anywhere inside. No `this` keyword.
+- Named bindings: `as $name` right after a root names its row; use `$name` anywhere inside.
   - `type:person as $p refd(type:task .owner==$p .status==open)`
   - `type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))` (multi-hop reverse)
   - `type:person as $p refd(type:task any(.collaborators, _==$p))`

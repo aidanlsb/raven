@@ -59,7 +59,7 @@ Common predicates:
   $name.field, or $name as a target anywhere inside: type:task as $t
   any(.collaborators, _==$t.owner). in/within/refs/refd take object or
   section bindings, has/contains take section or trait bindings, and at takes
-  a trait binding. There is no this keyword.
+  a trait binding.
 - refd(...) — Require an incoming reference, even with a binding. Section
   sources include their entire subtree. Example: type:person as $p
   refd(type:task .owner==$p)
