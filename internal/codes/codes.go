@@ -122,6 +122,12 @@ const (
 	WarnCheckRunIncomplete      WarningCode = "CHECK_INCOMPLETE"
 	WarnVaultFallback           WarningCode = "VAULT_FALLBACK"
 	WarnVaultRegisterFailed     WarningCode = "VAULT_REGISTER_FAILED"
+	// WarnQueryTargetUnresolved signals that a literal query predicate target
+	// (in/within/refs/refd) does not resolve to an indexed object or section.
+	WarnQueryTargetUnresolved WarningCode = "QUERY_TARGET_UNRESOLVED"
+	// WarnQueryBindingUnused signals a query binding (`as $name`) that nothing
+	// in the query references.
+	WarnQueryBindingUnused WarningCode = "QUERY_BINDING_UNUSED"
 )
 
 var knownErrorCodes = map[ErrorCode]struct{}{
@@ -141,7 +147,7 @@ var knownWarningCodes = map[WarningCode]struct{}{
 	WarnRefTargetMissing: {}, WarnDeprecated: {}, WarnSchemaOutdated: {}, WarnSchemaLoadFailed: {}, WarnDatabaseOutdated: {}, WarnIndexUpdateFailed: {}, WarnRefResolutionIncomplete: {}, WarnDocsFetchFailed: {}, WarnDocsCacheStale: {},
 	WarnWrongCommand: {}, WarnMissingField: {}, WarnBacklinks: {}, WarnSectionSkipped: {}, WarnUnknownField: {}, WarnTypeMismatch: {},
 	WarnOrphanedFiles: {}, WarnOrphanedTraits: {}, WarnCheckIncomplete: {}, WarnCheckRunIncomplete: {}, WarnVaultFallback: {},
-	WarnVaultRegisterFailed: {},
+	WarnVaultRegisterFailed: {}, WarnQueryTargetUnresolved: {}, WarnQueryBindingUnused: {},
 }
 
 // IsErrorCode reports whether code is part of Raven's stable error contract.

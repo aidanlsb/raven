@@ -30,6 +30,7 @@ type SortField struct {
 type Query struct {
 	Type      QueryType
 	TypeName  string      // Type name or trait name; empty for bare roots
+	Binding   string      // Name bound by `as $name` (without the $); empty when unbound
 	Predicate Predicate   // Filter to apply (may be nil)
 	OrderBy   []SortField // Top-level sort() clauses in priority order
 }
@@ -77,14 +78,14 @@ func (op CompareOp) String() string {
 }
 
 // FieldPath is a dotted property path rooted at the current subject (`.field`)
-// or at `this` (the immediately enclosing query subject).
+// or at a named binding (`$name.field`).
 type FieldPath struct {
-	This   bool     // true if the path is rooted at `this`
-	Fields []string // empty means the root itself (`this` with no hops)
+	Var    string   // binding name (without the $) when rooted at `$name`; empty for the current subject
+	Fields []string // empty means the root itself (a bare `$name`)
 }
 
 // CompareRHS is a comparison right-hand side: a literal, a current-subject
-// path, or a `this` path.
+// path, or a binding path.
 type CompareRHS struct {
 	Literal    string     // set for literals and [[ref]] tokens
 	IsRefValue bool       // true if Literal came from a [[ref]] token
@@ -108,39 +109,43 @@ type FieldPredicate struct {
 func (FieldPredicate) predicateNode() {}
 
 // HasPredicate filters scopes by whether they directly contain matching sections or traits.
-// Syntax: has(section ...), has(trait:name ...)
+// Syntax: has(section ...), has(trait:name ...), has($binding)
 type HasPredicate struct {
 	basePredicate
-	SubQuery *Query // A trait query
+	TargetVar string // Bound section or trait (mutually exclusive with SubQuery)
+	SubQuery  *Query // A section or trait query
 }
 
 func (HasPredicate) predicateNode() {}
 
 // InPredicate filters scoped results by their direct containing scope.
-// Syntax: in(type:<name> ...), in(section ...), in([[target]])
+// Syntax: in(type:<name> ...), in(section ...), in([[target]]), in($binding)
 type InPredicate struct {
 	basePredicate
-	Target   string // Specific target ID (mutually exclusive with SubQuery)
-	SubQuery *Query // A scope query (mutually exclusive with Target)
+	Target    string // Specific target ID (mutually exclusive with TargetVar and SubQuery)
+	TargetVar string // Bound object or section
+	SubQuery  *Query // A scope query
 }
 
 func (InPredicate) predicateNode() {}
 
 // ContainsPredicate filters scopes by whether they recursively contain matching sections or traits.
-// Syntax: contains(section ...), contains(trait:name ...)
+// Syntax: contains(section ...), contains(trait:name ...), contains($binding)
 type ContainsPredicate struct {
 	basePredicate
-	SubQuery *Query
+	TargetVar string // Bound section or trait (mutually exclusive with SubQuery)
+	SubQuery  *Query
 }
 
 func (ContainsPredicate) predicateNode() {}
 
 // RefsPredicate filters type-query results by what they reference.
-// Syntax: refs([[target]]), refs(target), refs(type:<name> ...)
+// Syntax: refs([[target]]), refs(target), refs(type:<name> ...), refs($binding)
 type RefsPredicate struct {
 	basePredicate
-	Target   string // Specific target like "projects/website" (mutually exclusive with SubQuery)
-	SubQuery *Query // Subquery to match targets (mutually exclusive with Target)
+	Target    string // Specific target like "projects/website" (mutually exclusive with TargetVar and SubQuery)
+	TargetVar string // Bound object or section
+	SubQuery  *Query // Subquery to match targets
 }
 
 func (RefsPredicate) predicateNode() {}
@@ -164,11 +169,12 @@ type ContentPredicate struct {
 func (ContentPredicate) predicateNode() {}
 
 // WithinPredicate filters scoped results by any containing scope.
-// Syntax: within(type:<name> ...), within(section ...), within([[target]])
+// Syntax: within(type:<name> ...), within(section ...), within([[target]]), within($binding)
 type WithinPredicate struct {
 	basePredicate
-	Target   string // Specific target ID (mutually exclusive with SubQuery)
-	SubQuery *Query // A scope query (mutually exclusive with Target)
+	Target    string // Specific target ID (mutually exclusive with TargetVar and SubQuery)
+	TargetVar string // Bound object or section
+	SubQuery  *Query // A scope query
 }
 
 func (WithinPredicate) predicateNode() {}
@@ -266,7 +272,7 @@ type ArrayQuantifierPredicate struct {
 func (ArrayQuantifierPredicate) predicateNode() {}
 
 // ElementEqualityPredicate represents _ == value or _ != value within array context.
-// Syntax: _ == "urgent", _ != "deprecated", _ == this
+// Syntax: _ == "urgent", _ != "deprecated", _ == $p
 type ElementEqualityPredicate struct {
 	basePredicate
 	Value      string
@@ -286,23 +292,24 @@ type GroupPredicate struct {
 
 func (GroupPredicate) predicateNode() {}
 
-// AtPredicate filters traits by co-location (same file:line).
-// Syntax: at(trait:name ...), at([[target]]), at(_)
-// For traits only - matches traits at the same file and line.
+// AtPredicate filters traits by co-location (same file:line). A trait is
+// never co-located with itself.
+// Syntax: at(trait:name ...), at($binding)
 type AtPredicate struct {
 	basePredicate
-	Target   string // Specific trait ID (if referencing a known trait)
-	SubQuery *Query // A trait query to match against
+	TargetVar string // Bound trait (mutually exclusive with SubQuery)
+	SubQuery  *Query // A trait query to match against
 }
 
 func (AtPredicate) predicateNode() {}
 
 // RefdPredicate filters objects and sections by what references them (inverse of refs()).
-// Syntax: refd(type:type ...), refd(trait:name ...), refd([[target]]), refd(target)
+// Syntax: refd(type:type ...), refd(trait:name ...), refd([[target]]), refd(target), refd($binding)
 type RefdPredicate struct {
 	basePredicate
-	Target   string // Specific source ID
-	SubQuery *Query // Query matching the sources that reference this
+	Target    string // Specific source ID
+	TargetVar string // Bound object or section source
+	SubQuery  *Query // Query matching the sources that reference the result
 }
 
 func (RefdPredicate) predicateNode() {}

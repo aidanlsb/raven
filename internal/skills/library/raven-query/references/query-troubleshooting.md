@@ -22,16 +22,27 @@ Use this page to diagnose empty, broad, ambiguous, or rejected queries.
   `within(...)` are not valid on every root.
 - Use `--limit` and inspect IDs before any apply command.
 
-## Path and `this` errors
+## Path and binding errors
 
 - `.` is a property of the current subject. Intermediate hops must be scalar
   `ref` fields; `.status.active` on a string is rejected.
-- Use `this` inside nested queries or top-level reference array predicates.
-  If a `refd` query that compared fields with `this` stopped matching after
-  v0.2.0, the source never referenced the result directly. Test the reference
-  with `oneof` instead, for example
-  `type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`,
-  or chain `refd(type:project .company==this refd(type:task .project==this))`.
+- `$x is not bound by an enclosing query`: the binding is declared in a
+  sibling or inner query, or not at all. Declare it on a query that encloses
+  the use.
+- `within($t) requires an object or section binding`: the binding's root
+  cannot be that predicate's target. `in`/`within`/`refs`/`refd` take
+  object/section bindings, `has`/`contains` take section/trait bindings, and
+  `at` takes a trait binding.
+- `QUERY_BINDING_UNUSED` warning: a declared binding is never used, so the
+  correlation you meant to write is missing.
+- `QUERY_TARGET_UNRESOLVED` warning: a literal target in `in`/`within`/`refs`/
+  `refd` resolves to no object or section. The empty result is not evidence;
+  fix the target.
+- If a `refd` query compares with a binding but matches nothing, the source
+  may not reference the result directly. Test the reference with `oneof`
+  instead, for example
+  `type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))`,
+  or chain `type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))`.
 - `oneof(.field, type:...)` rejects `ref[]` fields, non-reference fields, and a
   query whose type differs from the field's declared target. Quantify arrays
   with `any(.field, oneof(_, type:...))`. `!oneof` includes missing references.

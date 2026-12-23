@@ -5,13 +5,13 @@ import (
 	"strings"
 )
 
-// String renders a field path in RQL syntax: `.a.b`, `this`, or `this.a.b`.
+// String renders a field path in RQL syntax: `.a.b`, `$p`, or `$p.a.b`.
 func (p FieldPath) String() string {
 	switch {
-	case p.This && len(p.Fields) == 0:
-		return "this"
-	case p.This:
-		return "this." + strings.Join(p.Fields, ".")
+	case p.Var != "" && len(p.Fields) == 0:
+		return "$" + p.Var
+	case p.Var != "":
+		return "$" + p.Var + "." + strings.Join(p.Fields, ".")
 	case len(p.Fields) == 0:
 		return "."
 	default:
@@ -19,23 +19,28 @@ func (p FieldPath) String() string {
 	}
 }
 
-// IsThisIdentity reports whether the path is the bare enclosing subject (`this`).
-func (p FieldPath) IsThisIdentity() bool {
-	return p.This && len(p.Fields) == 0
+// IsBound reports whether the path is rooted at a named binding.
+func (p FieldPath) IsBound() bool {
+	return p.Var != ""
 }
 
-// IsIdentity reports whether the path names the root itself (`this` with no hops).
+// IsBindingIdentity reports whether the path is a bare binding (`$p`).
+func (p FieldPath) IsBindingIdentity() bool {
+	return p.Var != "" && len(p.Fields) == 0
+}
+
+// IsIdentity reports whether the path names its root itself (a bare `$p`).
 func (p FieldPath) IsIdentity() bool {
 	return len(p.Fields) == 0
 }
 
 func (p FieldPath) clone() FieldPath {
 	if len(p.Fields) == 0 {
-		return FieldPath{This: p.This}
+		return FieldPath{Var: p.Var}
 	}
 	fields := make([]string, len(p.Fields))
 	copy(fields, p.Fields)
-	return FieldPath{This: p.This, Fields: fields}
+	return FieldPath{Var: p.Var, Fields: fields}
 }
 
 func (p FieldPath) first() string {
@@ -60,7 +65,7 @@ func (p *FieldPredicate) path() FieldPath {
 	if p == nil {
 		return FieldPath{}
 	}
-	if p.Path.This || len(p.Path.Fields) > 0 {
+	if p.Path.Var != "" || len(p.Path.Fields) > 0 {
 		return p.Path
 	}
 	return fieldPathFromName(p.Field)
@@ -81,7 +86,7 @@ func (p *FieldPredicate) isSimpleField() bool {
 		return false
 	}
 	path := p.path()
-	if path.This || len(path.Fields) != 1 {
+	if path.Var != "" || len(path.Fields) != 1 {
 		return false
 	}
 	return p.rhs().Path == nil
@@ -94,7 +99,7 @@ func (p *StringFuncPredicate) path() FieldPath {
 	if p.IsElementRef {
 		return FieldPath{}
 	}
-	if p.Path.This || len(p.Path.Fields) > 0 {
+	if p.Path.Var != "" || len(p.Path.Fields) > 0 {
 		return p.Path
 	}
 	return fieldPathFromName(p.Field)
@@ -105,14 +110,14 @@ func (p *StringFuncPredicate) isSimpleField() bool {
 		return false
 	}
 	path := p.path()
-	return !path.This && len(path.Fields) == 1
+	return path.Var == "" && len(path.Fields) == 1
 }
 
 func (p *ArrayQuantifierPredicate) path() FieldPath {
 	if p == nil {
 		return FieldPath{}
 	}
-	if p.Path.This || len(p.Path.Fields) > 0 {
+	if p.Path.Var != "" || len(p.Path.Fields) > 0 {
 		return p.Path
 	}
 	return fieldPathFromName(p.Field)
@@ -123,7 +128,7 @@ func (p *ArrayQuantifierPredicate) isSimpleField() bool {
 		return false
 	}
 	path := p.path()
-	return !path.This && len(path.Fields) == 1
+	return path.Var == "" && len(path.Fields) == 1
 }
 
 func (p *ElementEqualityPredicate) rhs() CompareRHS {
@@ -136,10 +141,6 @@ func (p *ElementEqualityPredicate) rhs() CompareRHS {
 	return CompareRHS{Literal: p.Value, IsRefValue: p.IsRefValue}
 }
 
-func (r CompareRHS) isThis() bool {
-	return r.Path != nil && r.Path.This
-}
-
 func literalRHS(value string, isRef bool) CompareRHS {
 	return CompareRHS{Literal: value, IsRefValue: isRef}
 }
@@ -147,14 +148,6 @@ func literalRHS(value string, isRef bool) CompareRHS {
 func pathRHS(path FieldPath) CompareRHS {
 	cloned := path.clone()
 	return CompareRHS{Path: &cloned}
-}
-
-func isThisKeyword(tok Token) bool {
-	if tok.Type != TokenIdent {
-		return false
-	}
-	val := strings.ToLower(tok.Value)
-	return val == "this" || strings.HasPrefix(val, "this.")
 }
 
 func splitDottedIdent(value string) ([]string, error) {

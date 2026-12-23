@@ -12,7 +12,7 @@ func TestParseFieldPaths(t *testing.T) {
 		name        string
 		input       string
 		wantFields  []string
-		wantThis    bool
+		wantVar     string
 		wantRHS     string
 		wantRHSPath *FieldPath
 		wantExists  bool
@@ -48,16 +48,29 @@ func TestParseFieldPaths(t *testing.T) {
 			wantRHSPath: &FieldPath{Fields: []string{"project", "created"}},
 		},
 		{
-			name:        "rhs this identity",
-			input:       "type:person refd(type:task .owner==this)",
+			name:        "rhs binding identity",
+			input:       "type:person as $p refd(type:task .owner==$p)",
 			wantFields:  []string{"owner"},
-			wantRHSPath: &FieldPath{This: true},
+			wantRHSPath: &FieldPath{Var: "p"},
 		},
 		{
-			name:        "rhs this field",
-			input:       "type:person refd(type:task .owner==this.lead)",
+			name:        "rhs binding field",
+			input:       "type:person as $p refd(type:task .owner==$p.lead)",
 			wantFields:  []string{"owner"},
-			wantRHSPath: &FieldPath{This: true, Fields: []string{"lead"}},
+			wantRHSPath: &FieldPath{Var: "p", Fields: []string{"lead"}},
+		},
+		{
+			name:       "lhs binding field",
+			input:      "type:task as $t refd(type:person $t.lead==ada)",
+			wantVar:    "t",
+			wantFields: []string{"lead"},
+			wantRHS:    "ada",
+		},
+		{
+			name:       "this is an ordinary literal",
+			input:      "type:task .owner==this",
+			wantFields: []string{"owner"},
+			wantRHS:    "this",
 		},
 		{
 			name:       "exists multi-hop",
@@ -78,8 +91,8 @@ func TestParseFieldPaths(t *testing.T) {
 				t.Fatalf("no FieldPredicate in %T", q.Predicate)
 			}
 			path := fp.path()
-			if path.This != tt.wantThis {
-				t.Errorf("Path.This = %v, want %v", path.This, tt.wantThis)
+			if path.Var != tt.wantVar {
+				t.Errorf("Path.Var = %q, want %q", path.Var, tt.wantVar)
 			}
 			if got := strings.Join(path.Fields, "."); got != strings.Join(tt.wantFields, ".") {
 				t.Errorf("Path.Fields = %v, want %v", path.Fields, tt.wantFields)
@@ -92,7 +105,7 @@ func TestParseFieldPaths(t *testing.T) {
 				if rhs.Path == nil {
 					t.Fatalf("RHS.Path = nil, want %s", tt.wantRHSPath.String())
 				}
-				if rhs.Path.This != tt.wantRHSPath.This || strings.Join(rhs.Path.Fields, ".") != strings.Join(tt.wantRHSPath.Fields, ".") {
+				if rhs.Path.Var != tt.wantRHSPath.Var || strings.Join(rhs.Path.Fields, ".") != strings.Join(tt.wantRHSPath.Fields, ".") {
 					t.Errorf("RHS.Path = %s, want %s", rhs.Path.String(), tt.wantRHSPath.String())
 				}
 				return
@@ -104,26 +117,6 @@ func TestParseFieldPaths(t *testing.T) {
 				t.Errorf("RHS.Literal = %q, want %q", rhs.Literal, tt.wantRHS)
 			}
 		})
-	}
-}
-
-func TestParseThisPredicate(t *testing.T) {
-	t.Parallel()
-
-	q, err := Parse("type:task refd(type:person this.lead==ada)")
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	fp := findFieldPredicate(q.Predicate)
-	if fp == nil {
-		t.Fatal("expected FieldPredicate")
-	}
-	path := fp.path()
-	if !path.This || strings.Join(path.Fields, ".") != "lead" {
-		t.Fatalf("path = %s, want this.lead", path.String())
-	}
-	if fp.Value != "ada" {
-		t.Fatalf("Value = %q, want ada", fp.Value)
 	}
 }
 
@@ -150,10 +143,10 @@ func TestParseArrayElementFieldPath(t *testing.T) {
 	}
 }
 
-func TestParseElementEqualsThis(t *testing.T) {
+func TestParseElementEqualsBinding(t *testing.T) {
 	t.Parallel()
 
-	q, err := Parse(`type:person refd(type:task any(.collaborators, _==this))`)
+	q, err := Parse(`type:person as $p refd(type:task any(.collaborators, _==$p))`)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -170,8 +163,8 @@ func TestParseElementEqualsThis(t *testing.T) {
 		t.Fatalf("element pred %T, want ElementEqualityPredicate", aq.ElementPred)
 	}
 	rhs := eq.rhs()
-	if rhs.Path == nil || !rhs.Path.IsThisIdentity() {
-		t.Fatalf("RHS = %#v, want this", rhs)
+	if rhs.Path == nil || !rhs.Path.IsBindingIdentity() || rhs.Path.Var != "p" {
+		t.Fatalf("RHS = %#v, want $p", rhs)
 	}
 }
 
@@ -253,19 +246,6 @@ func TestParseSortRejectsPath(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "sort() only supports a field of the query root") {
 		t.Fatalf("error = %v", err)
-	}
-}
-
-func TestParseTopLevelThisIsSyntaxOK(t *testing.T) {
-	t.Parallel()
-	// Parser accepts this; the validator rejects top-level this.
-	q, err := Parse("type:task .owner==this")
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	fp := q.Predicate.(*FieldPredicate)
-	if !fp.rhs().isThis() {
-		t.Fatalf("expected this RHS, got %#v", fp.rhs())
 	}
 }
 

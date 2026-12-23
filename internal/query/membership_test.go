@@ -126,7 +126,7 @@ func TestMembershipQueries(t *testing.T) {
 		want []string
 	}{
 		// The motivating query. Body mentions of A or B never qualify.
-		{"type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))", []string{"doc/on-a"}},
+		{"type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))", []string{"doc/on-a"}},
 		{"type:doc oneof(.project, type:project refd(type:issue .status==open))", []string{"doc/on-a", "doc/on-b"}},
 		{"type:doc oneof(.project, type:project .status==active)", []string{"doc/on-a"}},
 		{"type:doc oneof(.project, type:project .status==gone)", nil},
@@ -140,9 +140,9 @@ func TestMembershipQueries(t *testing.T) {
 		{"type:doc oneof(.project.owner, type:person .team==eng)", []string{"doc/on-a"}},
 		{"type:doc oneof(.project, type:project .id==A-1)", []string{"doc/on-a"}},
 		{"type:doc oneof(.project, type:project oneof(.owner, type:person .status==active))", []string{"doc/on-a"}},
-		{"type:issue oneof(.project, type:project this.status==closed)", []string{"issue/b1"}},
+		{"type:issue as $i oneof(.project, type:project $i.status==closed)", []string{"issue/b1"}},
 		{"type:project refd(type:doc oneof(.project, type:project .status==active))", []string{"project/a"}},
-		{"type:project refd(type:doc oneof(this.owner, type:person .team==eng))", []string{"project/a"}},
+		{"type:project as $p refd(type:doc oneof($p.owner, type:person .team==eng))", []string{"project/a"}},
 
 		// Trait values use their own reference, not others on the line.
 		{"trait:project oneof(.value, type:project .status==active)", []string{"t-a"}},
@@ -153,7 +153,7 @@ func TestMembershipQueries(t *testing.T) {
 		{"type:meeting all(.with, oneof(_, type:person .status==active))", []string{"meeting/m3"}},
 		{"type:meeting none(.with, oneof(_, type:person .team==eng))", []string{"meeting/m2", "meeting/m3"}},
 		{"type:meeting any(.with, !oneof(_, type:person .team==eng))", []string{"meeting/m1", "meeting/m2", "meeting/m4"}},
-		{"type:meeting any(.with, oneof(_, type:person .team==this.team))", []string{"meeting/m1"}},
+		{"type:meeting as $m any(.with, oneof(_, type:person .team==$m.team))", []string{"meeting/m1"}},
 		{"type:meeting any(.with, oneof(_, [person/bob]))", []string{"meeting/m1", "meeting/m2"}},
 		{"type:meeting any(.with, oneof(_, type:person) .team==ops)", []string{"meeting/m1", "meeting/m2"}},
 		{"trait:reviewers all(.value, oneof(_, type:person .status==active))", []string{"t-ada"}},
@@ -207,9 +207,9 @@ func TestMembershipValidationErrors(t *testing.T) {
 		{"type:doc oneof(.project, trait:project)", "requires a type: query"},
 		{"type:doc oneof(.project, section .title==A)", "requires a type: query"},
 		{"type:doc oneof(.missing, type:project)", "missing"},
-		{"type:doc oneof(this, type:project)", "needs a reference to test"},
-		{"type:doc oneof(this.project, type:project)", "only valid in a nested query"},
-		{"type:doc oneof(.project, type:project .status==this.nope)", "nope"},
+		{"type:doc as $d oneof($d, type:project)", "needs a reference to test"},
+		{"type:doc oneof($x.project, type:project)", "is not bound by an enclosing query"},
+		{"type:doc as $d oneof(.project, type:project .status==$d.nope)", "nope"},
 		{"trait:reviewers oneof(.value, type:person)", "any(.value, oneof(_, type:...))"},
 		{"trait:label oneof(.value, type:project)", "reference-valued trait"},
 		{"section oneof(.title, type:project)", "not valid for section queries"},

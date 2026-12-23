@@ -63,8 +63,9 @@ raven_invoke(command="query", args={"query_string":"type:project sort(.title, de
 raven_invoke(command="query", args={"query_string":"trait:todo .value==todo"})
 raven_invoke(command="query", args={"query_string":"type:meeting refs([[project/website]])"})
 raven_invoke(command="query", args={"query_string":"type:task .project.status==active"})
-raven_invoke(command="query", args={"query_string":"type:person refd(type:task .owner==this .status==open)"})
-raven_invoke(command="query", args={"query_string":"type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))"})
+raven_invoke(command="query", args={"query_string":"type:person as $p refd(type:task .owner==$p .status==open)"})
+raven_invoke(command="query", args={"query_string":"type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))"})
+raven_invoke(command="query", args={"query_string":"trait:todo as $t within(section contains(trait:priority at($t)))"})
 raven_invoke(command="query", args={"query_string":"link .ext==pdf within(type:project)"})
 ```
 
@@ -73,9 +74,20 @@ subtree. To test where one specific reference points, use
 `oneof(<reference>, type:...)`: `.project` for a ref field, `.value` for a ref
 trait, or `_` inside `any`/`all`/`none` for a ref array. Body mentions never
 qualify. Missing references never match, and `!oneof(...)` includes them.
-In a top-level reference array filter, compare an element to the root with
-`type:task any(.collaborators, _==this.owner)`. An array in a nested query
-preserves the enclosing binding.
+
+To relate a nested row to an outer one, name the outer row with `as $name`
+right after its root and use `$name` inside: `$name.field` in comparisons,
+`.ref==$name` or `_==$name` for identity, or `$name` as the target of `in`,
+`within`, `refs`, `refd` (object/section bindings), `has`, `contains`
+(section/trait), or `at` (trait). Example:
+`type:task as $t any(.collaborators, _==$t.owner)`. A `$name` that no
+enclosing query binds is a validation error.
+
+Two query warnings change how to read a result. `QUERY_TARGET_UNRESOLVED`
+means a literal target in `in`/`within`/`refs`/`refd` resolved to nothing, so
+an empty result says nothing about the vault; fix the target.
+`QUERY_BINDING_UNUSED` means a declared `$name` is never used, which usually
+means a missing correlation.
 
 For text search inside typed queries, use `content("term")`.
 

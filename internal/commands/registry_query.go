@@ -55,11 +55,14 @@ Common predicates:
 - has(section...|trait:...) — Directly contains section or trait matching subquery
 - contains(section...|trait:...) — Recursively contains section or trait matching subquery
 - .field.hop — Named ref path on the current subject (type:task .project.status==active)
-- this / this.field — The enclosing query subject. In a top-level ref[]
-  predicate, this names the root object, as in type:task any(.collaborators,
-  _==this.owner). Nested queries keep their own binding inside arrays.
-- refd(...) — Require an incoming reference, even with this. Section sources
-  include their entire subtree. Example: type:person refd(type:task .owner==this)
+- as $name — Name a query's row right after its root, then use $name,
+  $name.field, or $name as a target anywhere inside: type:task as $t
+  any(.collaborators, _==$t.owner). in/within/refs/refd take object or
+  section bindings, has/contains take section or trait bindings, and at takes
+  a trait binding.
+- refd(...) — Require an incoming reference, even with a binding. Section
+  sources include their entire subtree. Example: type:person as $p
+  refd(type:task .owner==$p)
   Quote dotted literals (.ext==".pdf"). Use .due>.created to compare fields.
 - refs([[target]]) — References target (refs([[people/freya]]))
 - refs(type:...) — References items matching subquery (refs(type:project .status==active))
@@ -79,7 +82,7 @@ Common predicates:
 - oneof(.ref, type:...) — One reference points at an object matching the query.
   The left side is a scalar ref path, a ref trait's .value, or _ inside
   any()/all()/none(). Example: type:doc oneof(.project, type:project
-  refd(type:issue .project==this .status==open)). Missing references never
+  as $p refd(type:issue .project==$p .status==open)). Missing references never
   match; !oneof(...) includes them, so add exists(.project) when needed.
 - content("text") — Full-text search within content (content("meeting notes"))
 

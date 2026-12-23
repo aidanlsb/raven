@@ -38,32 +38,54 @@ func (e *Executor) getResolver() (*resolver.Resolver, error) {
 }
 
 // resolveTarget resolves a reference to an object ID.
-// Returns the resolved ID or an error if ambiguous.
+// Returns the resolved ID or an error if ambiguous. A target that does not
+// resolve is returned unchanged and matches nothing as an ID.
 func (e *Executor) resolveTarget(target string) (string, error) {
+	id, _, err := e.resolveTargetFound(target)
+	return id, err
+}
+
+// resolveTargetFound is resolveTarget plus whether the target resolved to an
+// indexed object or section.
+func (e *Executor) resolveTargetFound(target string) (string, bool, error) {
 	if id, ok, err := e.tryResolveExactID(target); err != nil {
-		return "", err
+		return "", false, err
 	} else if ok {
-		return id, nil
+		return id, true, nil
 	}
 
 	res, err := e.getResolver()
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 
 	result := res.Resolve(target)
 	if result.Ambiguous {
-		return "", newExecutionError(
+		return "", false, newExecutionError(
 			fmt.Sprintf("ambiguous reference '%s' - matches: %s", target, strings.Join(result.Matches, ", ")),
 			"Use a full object ID/path to disambiguate",
 			nil,
 		)
 	}
 	if result.TargetID == "" {
-		// Not found - return the original target (will match nothing)
-		return target, nil
+		return target, false, nil
 	}
-	return result.TargetID, nil
+	return result.TargetID, true, nil
+}
+
+// resolvePredicateTarget resolves a literal target written as a predicate
+// argument, such as within([[x]]), and records a warning when it does not
+// resolve. matchesRaw reports whether the predicate still matches stored raw
+// reference text for an unresolved target.
+func (e *Executor) resolvePredicateTarget(predName, target string, matchesRaw bool) (string, error) {
+	id, found, err := e.resolveTargetFound(target)
+	if err != nil {
+		return "", err
+	}
+	if !found {
+		e.warnings.add(unresolvedTargetWarning(predName, target, matchesRaw))
+	}
+	return id, nil
 }
 
 func (e *Executor) tryResolveExactID(target string) (string, bool, error) {

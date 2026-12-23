@@ -13,9 +13,8 @@ type subjectFrame struct {
 	alias    string
 	root     QueryType
 	typeName string
-	// element marks a ref[] element pushed for a top-level quantifier so
-	// that this names the root object. It is not a query subject.
-	element bool
+	// binding is the name given to this subject with `as $name`, or "".
+	binding string
 }
 
 type Executor struct {
@@ -29,6 +28,7 @@ type Executor struct {
 	ambiguousFieldRefQueryHook func()
 	aliasSeq                   int
 	queryStack                 []subjectFrame
+	warnings                   *warningCollector
 }
 
 // NewExecutor creates a new query executor.
@@ -61,6 +61,7 @@ func (e *Executor) withExecutionNow() *Executor {
 	scoped.fieldRefAmbiguityCache = make(map[fieldRefAmbiguityKey]fieldRefAmbiguityResult)
 	scoped.aliasSeq = 0
 	scoped.queryStack = nil
+	scoped.warnings = &warningCollector{}
 	return &scoped
 }
 
@@ -86,9 +87,18 @@ func (e *Executor) currentSubject() (subjectFrame, bool) {
 	return e.queryStack[len(e.queryStack)-1], true
 }
 
-func (e *Executor) thisSubject() (subjectFrame, error) {
-	if len(e.queryStack) < 2 {
-		return subjectFrame{}, fmt.Errorf("this is only valid in a nested query")
+// bindingSubject returns the innermost enclosing query subject bound to name.
+// The validator rejects unbound names; this check keeps the executor safe when
+// it runs on an unvalidated query.
+func (e *Executor) bindingSubject(name string) (subjectFrame, error) {
+	for i := len(e.queryStack) - 1; i >= 0; i-- {
+		if e.queryStack[i].binding == name {
+			return e.queryStack[i], nil
+		}
 	}
-	return e.queryStack[len(e.queryStack)-2], nil
+	return subjectFrame{}, newExecutionError(
+		fmt.Sprintf("$%s is not bound by an enclosing query", name),
+		fmt.Sprintf("Bind it with 'as $%s' directly after an enclosing query root", name),
+		nil,
+	)
 }

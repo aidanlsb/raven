@@ -2,6 +2,7 @@ package query
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -21,33 +22,82 @@ func (p *Parser) parseFieldPathFromIdent() (FieldPath, error) {
 	return FieldPath{Fields: fields}, nil
 }
 
-func (p *Parser) parseThisPath() (FieldPath, error) {
-	if !isThisKeyword(p.curr) {
-		return FieldPath{}, fmt.Errorf("expected 'this'")
+// bindingNamePattern is the syntax of a binding name, without the `$`.
+var bindingNamePattern = regexp.MustCompile(`^[a-z_][a-z0-9_]*$`)
+
+// splitBindingToken splits a binding token value (`p` or `p.status`) into the
+// binding name and the field path that follows it.
+func splitBindingToken(raw string) (string, []string, error) {
+	name, rest, hasFields := strings.Cut(raw, ".")
+	if !bindingNamePattern.MatchString(name) {
+		return "", nil, fmt.Errorf("invalid binding name '$%s': use lowercase letters, digits, and underscores, starting with a letter or underscore", name)
 	}
-	raw := p.curr.Value
-	p.advance()
-	path := FieldPath{This: true}
-	if strings.Contains(raw, ".") {
-		_, rest, ok := strings.Cut(raw, ".")
-		if !ok || rest == "" {
-			return FieldPath{}, fmt.Errorf("expected field name after 'this.'")
-		}
-		fields, err := splitDottedIdent(rest)
-		if err != nil {
-			return FieldPath{}, err
-		}
-		path.Fields = fields
+	if !hasFields {
+		return name, nil, nil
 	}
-	return path, nil
+	if rest == "" {
+		return "", nil, fmt.Errorf("expected field name after '$%s.'", name)
+	}
+	fields, err := splitDottedIdent(rest)
+	if err != nil {
+		return "", nil, err
+	}
+	return name, fields, nil
 }
 
-func (p *Parser) parseFieldOrThisPath() (FieldPath, error) {
-	if isThisKeyword(p.curr) {
-		return p.parseThisPath()
+// parseVarPath parses `$name` or `$name.field.path`. The current token must be
+// a binding token.
+func (p *Parser) parseVarPath() (FieldPath, error) {
+	if p.curr.Type != TokenVar {
+		return FieldPath{}, fmt.Errorf("expected a binding such as $p")
+	}
+	name, fields, err := splitBindingToken(p.curr.Value)
+	if err != nil {
+		return FieldPath{}, err
+	}
+	p.advance()
+	return FieldPath{Var: name, Fields: fields}, nil
+}
+
+// parseBindingTarget parses a bare binding used as a predicate target, such
+// as within($p). Field paths are not targets.
+func (p *Parser) parseBindingTarget(kind string) (string, error) {
+	path, err := p.parseVarPath()
+	if err != nil {
+		return "", err
+	}
+	if !path.IsIdentity() {
+		return "", fmt.Errorf("%s() target must be a bare binding such as $%s, not the field path %s", kind, path.Var, path.String())
+	}
+	return path.Var, nil
+}
+
+// parseBindingDecl parses an optional `as $name` directly after a query root.
+func (p *Parser) parseBindingDecl() (string, error) {
+	if p.curr.Type != TokenIdent || !strings.EqualFold(p.curr.Value, "as") || p.peek.Type == TokenLParen {
+		return "", nil
+	}
+	p.advance()
+	if p.curr.Type != TokenVar {
+		return "", fmt.Errorf("expected a binding name such as $p after 'as'")
+	}
+	name, fields, err := splitBindingToken(p.curr.Value)
+	if err != nil {
+		return "", err
+	}
+	if len(fields) > 0 {
+		return "", fmt.Errorf("'as' binds a name such as $%s, not a field path", name)
+	}
+	p.advance()
+	return name, nil
+}
+
+func (p *Parser) parseFieldOrVarPath() (FieldPath, error) {
+	if p.curr.Type == TokenVar {
+		return p.parseVarPath()
 	}
 	if p.curr.Type != TokenDot {
-		return FieldPath{}, fmt.Errorf("expected .field or this")
+		return FieldPath{}, fmt.Errorf("expected .field or a binding such as $p")
 	}
 	p.advance()
 	return p.parseFieldPathFromIdent()
@@ -76,8 +126,8 @@ func (p *Parser) parseFieldPredicate(negated bool) (Predicate, error) {
 	return p.parseFieldPredicateAfterPath(negated, path)
 }
 
-func (p *Parser) parseThisPredicate(negated bool) (Predicate, error) {
-	path, err := p.parseThisPath()
+func (p *Parser) parseVarPredicate(negated bool) (Predicate, error) {
+	path, err := p.parseVarPath()
 	if err != nil {
 		return nil, err
 	}
@@ -120,8 +170,8 @@ func (p *Parser) parseCompareRHS() (CompareRHS, error) {
 	switch {
 	case p.curr.Type == TokenStar:
 		return CompareRHS{}, fmt.Errorf(".field==* is no longer supported; use exists(.field) or !exists(.field) instead")
-	case isThisKeyword(p.curr):
-		path, err := p.parseThisPath()
+	case p.curr.Type == TokenVar:
+		path, err := p.parseVarPath()
 		if err != nil {
 			return CompareRHS{}, err
 		}
@@ -146,7 +196,7 @@ func (p *Parser) parseCompareRHS() (CompareRHS, error) {
 		p.advance()
 		return literalRHS(value, false), nil
 	default:
-		return CompareRHS{}, fmt.Errorf("expected field value, path, this, or quoted string; for field presence use exists(.field)")
+		return CompareRHS{}, fmt.Errorf("expected field value, path, binding, or quoted string; for field presence use exists(.field)")
 	}
 }
 
@@ -234,7 +284,7 @@ func (p *Parser) parseOneofPredicate(negated, inElement bool) (Predicate, error)
 		element = true
 		p.advance()
 	} else {
-		parsed, err := p.parseFieldOrThisPath()
+		parsed, err := p.parseFieldOrVarPath()
 		if err != nil {
 			if inElement {
 				return nil, fmt.Errorf("expected .field or _ as first argument to oneof()")
@@ -322,10 +372,10 @@ func (p *Parser) parseStringFuncPredicate(negated bool, funcType StringFuncType)
 		FuncType:      funcType,
 	}
 
-	// Parse first argument: .field, .field.hop, this.field, or _
+	// Parse first argument: .field, .field.hop, $p.field, or _
 	switch {
-	case isThisKeyword(p.curr) || p.curr.Type == TokenDot:
-		path, err := p.parseFieldOrThisPath()
+	case p.curr.Type == TokenVar || p.curr.Type == TokenDot:
+		path, err := p.parseFieldOrVarPath()
 		if err != nil {
 			return nil, err
 		}
@@ -397,7 +447,7 @@ func (p *Parser) parseArrayQuantifierPredicate(negated bool, quantifier ArrayQua
 		Quantifier:    quantifier,
 	}
 
-	path, err := p.parseFieldOrThisPath()
+	path, err := p.parseFieldOrVarPath()
 	if err != nil {
 		return nil, fmt.Errorf("expected .field as first argument to %s()", quantifier)
 	}
@@ -522,8 +572,8 @@ func (p *Parser) parseElementUnaryPredicate() (Predicate, error) {
 		return p.parseFieldPredicate(negated)
 	}
 
-	if isThisKeyword(p.curr) {
-		return p.parseThisPredicate(negated)
+	if p.curr.Type == TokenVar {
+		return p.parseVarPredicate(negated)
 	}
 
 	if p.curr.Type == TokenIdent {
@@ -535,7 +585,7 @@ func (p *Parser) parseElementUnaryPredicate() (Predicate, error) {
 		}
 	}
 
-	return nil, fmt.Errorf("expected element predicate: _ == value, .field==value, this, oneof(_, ...), or a function like includes(_, \"str\")")
+	return nil, fmt.Errorf("expected element predicate: _ == value, .field==value, $binding.field==value, oneof(_, ...), or a function like includes(_, \"str\")")
 }
 
 func (p *Parser) parseElementUnderscoreEquality(negated bool) (Predicate, error) {

@@ -6,7 +6,7 @@ import (
 	"github.com/aidanlsb/raven/internal/schema"
 )
 
-// buildPathFieldPredicateSQL compiles .hop.leaf, this.field, and field-to-field
+// buildPathFieldPredicateSQL compiles .hop.leaf, $p.field, and field-to-field
 // comparisons. Simple `.field==literal` stays on the existing field builders.
 func (e *Executor) buildPathFieldPredicateSQL(p *FieldPredicate, alias, typeName string) (string, []interface{}, error) {
 	start, err := e.pathStartFrame(p.path(), alias, typeName)
@@ -26,7 +26,7 @@ func (e *Executor) buildPathFieldPredicateSQL(p *FieldPredicate, alias, typeName
 	}
 
 	if rhs.Path == nil {
-		if p.path().IsThisIdentity() && (start.root == QueryTypeObject || start.root == QueryTypeSection) {
+		if p.path().IsBindingIdentity() && (start.root == QueryTypeObject || start.root == QueryTypeSection) {
 			target, err := e.resolveTarget(p.Value)
 			if err != nil {
 				return "", nil, err
@@ -48,7 +48,7 @@ func (e *Executor) buildPathFieldPredicateSQL(p *FieldPredicate, alias, typeName
 	}
 
 	// Both sides resolve independently from the current subject, even
-	// when the left-hand side starts with this.
+	// when the left-hand side starts with a binding.
 	current, err := e.pathStartFrame(FieldPath{}, alias, typeName)
 	if err != nil {
 		return "", nil, err
@@ -97,8 +97,8 @@ func (e *Executor) buildPathArrayQuantifierPredicateSQL(p *ArrayQuantifierPredic
 }
 
 func (e *Executor) pathStartFrame(path FieldPath, alias, typeName string) (subjectFrame, error) {
-	if path.This {
-		return e.thisSubject()
+	if path.Var != "" {
+		return e.bindingSubject(path.Var)
 	}
 	if frame, ok := e.currentSubject(); ok {
 		if alias != "" {
@@ -114,7 +114,7 @@ func (e *Executor) pathStartFrame(path FieldPath, alias, typeName string) (subje
 }
 
 // applyOnPath walks named ref hops, then calls leaf on the landed subject.
-// The last path component is the leaf field. Bare `this` is identity (leaf "").
+// The last path component is the leaf field. A bare binding is identity (leaf "").
 func (e *Executor) applyOnPath(start subjectFrame, path FieldPath, leaf func(subjectFrame, string) (string, []interface{}, error)) (string, []interface{}, error) {
 	if path.IsIdentity() {
 		return leaf(start, "")
@@ -479,7 +479,7 @@ func elementPredNeedsObject(pred Predicate) bool {
 	switch p := pred.(type) {
 	case *ElementEqualityPredicate:
 		rhs := p.rhs()
-		return rhs.Path != nil && !rhs.Path.This
+		return rhs.Path != nil && rhs.Path.Var == ""
 	case *FieldPredicate:
 		return !p.path().IsIdentity() || p.rhs().Path != nil
 	case *StringFuncPredicate:

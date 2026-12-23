@@ -130,22 +130,22 @@ func (e *Executor) buildTraitValueFieldPredicateSQL(p *FieldPredicate, alias str
 	return e.buildCompareCondition(p.Value, p.CompareOp, p.Negated(), fmt.Sprintf("%s.value", alias))
 }
 
-// buildAtPredicateSQL builds SQL for at(trait:...) predicates.
-// Matches traits at the same file:line location as matching traits.
+// buildAtPredicateSQL builds SQL for at(trait:...) and at($binding)
+// predicates. Matches traits at the same file:line location as the matching
+// or bound trait. A trait is never co-located with itself.
 func (e *Executor) buildAtPredicateSQL(p *AtPredicate, alias string) (string, []interface{}, error) {
-	if p.Target != "" {
-		// Direct reference to specific trait location
-		// Need to look up the trait's file:line
-		cond := fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM traits ref_t
-			WHERE ref_t.id = ?
-			  AND %s.file_path = ref_t.file_path
-			  AND %s.line_number = ref_t.line_number
-		)`, alias, alias)
-		if p.Negated() {
-			cond = "NOT " + cond
+	if p.TargetVar != "" {
+		bound, err := e.bindingSubject(p.TargetVar)
+		if err != nil {
+			return "", nil, err
 		}
-		return cond, []interface{}{p.Target}, nil
+		if bound.root != QueryTypeTrait {
+			return "", nil, fmt.Errorf("at($%s) requires a trait binding", p.TargetVar)
+		}
+		cond := fmt.Sprintf(`(%[1]s.file_path = %[2]s.file_path
+		  AND %[1]s.line_number = %[2]s.line_number
+		  AND %[1]s.id != %[2]s.id)`, alias, bound.alias)
+		return wrapNot(cond, p.Negated()), nil, nil
 	}
 
 	co := e.nextAlias("co")

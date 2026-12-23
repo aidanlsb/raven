@@ -39,6 +39,8 @@ type ExecuteResult struct {
 	Traits    []model.Trait
 	Sections  []model.Section
 	Links     []model.Link
+	// Warnings are non-fatal validation and execution diagnostics.
+	Warnings []commandexec.Warning
 }
 
 type ExecuteQueryRequest = ExecuteRequest
@@ -159,6 +161,7 @@ func Run(rt *vaultruntime.Runtime, req ExecuteRequest) (*RunResult, error) {
 		return nil, executeError(resolvedQuery, err)
 	}
 
+	warnings = append(warnings, result.Warnings...)
 	runResult := &RunResult{
 		Query:     result,
 		IsSaved:   isSaved,
@@ -192,7 +195,8 @@ func ExecuteQuery(rt *vaultruntime.Runtime, req ExecuteRequest) (*ExecuteResult,
 	if err != nil {
 		return nil, err
 	}
-	if err := query.NewValidator(rt.Schema).Validate(parsed); err != nil {
+	validator := query.NewValidator(rt.Schema)
+	if err := validator.Validate(parsed); err != nil {
 		return nil, err
 	}
 	executor := query.NewExecutor(rt.DB.DB())
@@ -211,7 +215,20 @@ func ExecuteQuery(rt *vaultruntime.Runtime, req ExecuteRequest) (*ExecuteResult,
 		Offset: req.Offset, Limit: req.Limit, IDs: runResult.IDs,
 		Objects: runResult.Objects, Traits: runResult.Traits,
 		Sections: runResult.Sections, Links: runResult.Links,
+		Warnings: queryWarnings(validator.Warnings(), runResult.Warnings),
 	}, nil
+}
+
+// queryWarnings converts query-layer diagnostics into envelope warnings,
+// validation warnings first.
+func queryWarnings(groups ...[]query.Warning) []commandexec.Warning {
+	var out []commandexec.Warning
+	for _, group := range groups {
+		for _, w := range group {
+			out = append(out, commandexec.Warning{Code: w.Code, Message: w.Message, Ref: w.Ref})
+		}
+	}
+	return out
 }
 
 func queryKindString(queryType query.QueryType) string {

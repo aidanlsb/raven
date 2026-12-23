@@ -171,12 +171,15 @@ func buildRefStringFuncMatchSQL(p *StringFuncPredicate, refAlias string) (string
 }
 
 // refd always requires an incoming edge, even when the source filter
-// compares fields to this. The source scope mirrors forward refs().
+// compares fields to a binding. The source scope mirrors forward refs().
 func (e *Executor) buildRefdPredicateSQL(p *RefdPredicate, alias string) (string, []interface{}, error) {
+	if p.TargetVar != "" {
+		return e.buildRefdBindingSQL(p, alias)
+	}
 	if p.Target == "" {
 		return e.buildRefdSubquerySQL(p, alias)
 	}
-	sourceID, err := e.resolveTarget(p.Target)
+	sourceID, err := e.resolvePredicateTarget("refd", p.Target, false)
 	if err != nil {
 		return "", nil, err
 	}
@@ -190,6 +193,27 @@ func (e *Executor) buildRefdPredicateSQL(p *RefdPredicate, alias string) (string
 	}
 	cond := fmt.Sprintf("EXISTS (SELECT 1 FROM refs %s WHERE %s AND %s)", r, source, refResolvedIDPreferredMatchSQL(r, alias+".id"))
 	return wrapNot(cond, p.Negated()), args, nil
+}
+
+// buildRefdBindingSQL compiles refd($binding): the bound object (whole file)
+// or section (complete subtree) references the result.
+func (e *Executor) buildRefdBindingSQL(p *RefdPredicate, alias string) (string, []interface{}, error) {
+	bound, err := e.bindingSubject(p.TargetVar)
+	if err != nil {
+		return "", nil, err
+	}
+	r := e.nextAlias("r")
+	var source string
+	switch bound.root {
+	case QueryTypeObject:
+		source = fileSourceCondition(r, bound.alias+".id")
+	case QueryTypeSection:
+		source = sectionSourceCondition(r, bound.alias)
+	default:
+		return "", nil, fmt.Errorf("refd($%s) requires an object or section binding", p.TargetVar)
+	}
+	cond := fmt.Sprintf("EXISTS (SELECT 1 FROM refs %s WHERE %s AND %s)", r, source, refResolvedIDPreferredMatchSQL(r, alias+".id"))
+	return wrapNot(cond, p.Negated()), nil, nil
 }
 
 func (e *Executor) buildRefdSubquerySQL(p *RefdPredicate, targetAlias string) (string, []interface{}, error) {

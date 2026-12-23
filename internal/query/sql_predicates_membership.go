@@ -88,15 +88,11 @@ func (e *Executor) membershipJoin(sub *Query, idExpr string) (join, where string
 	return fmt.Sprintf("JOIN objects %s ON %s.id = %s", member, member, idExpr), where, args, nil
 }
 
-// membershipWhere compiles the inner query. Its this is the enclosing query
-// subject, never an array element pushed for a top-level quantifier.
+// membershipWhere compiles the inner query. Bindings from enclosing queries
+// stay in scope inside it.
 func (e *Executor) membershipWhere(sub *Query, member string) (string, []interface{}, error) {
 	if sub == nil || sub.Type != QueryTypeObject {
 		return "", nil, fmt.Errorf("oneof() membership requires a type: query")
-	}
-	if n := len(e.queryStack); n >= 2 && e.queryStack[n-1].element {
-		restore := e.pushQuerySubject(e.queryStack[n-2])
-		defer restore()
 	}
 	return e.buildObjectWhereForAlias(sub, member)
 }

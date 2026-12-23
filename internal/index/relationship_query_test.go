@@ -131,10 +131,10 @@ owner: person/ada
 	if got := run("type:task .project.company.tier==1"); len(got) != 1 || got[0] != "task/one" {
 		t.Fatalf("two-hop = %v", got)
 	}
-	if got := run("type:person refd(type:task .owner==this .status==open)"); len(got) != 1 || got[0] != "person/ada" {
+	if got := run("type:person as $p refd(type:task .owner==$p .status==open)"); len(got) != 1 || got[0] != "person/ada" {
 		t.Fatalf("reverse = %v", got)
 	}
-	if got := run("type:company refd(type:project .company==this refd(type:task .project==this))"); len(got) != 1 || got[0] != "company/acme" {
+	if got := run("type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))"); len(got) != 1 || got[0] != "company/acme" {
 		t.Fatalf("reversePath = %v", got)
 	}
 	if got := run("type:task refs(type:project refs(type:company .tier==1))"); len(got) != 1 || got[0] != "task/one" {
@@ -143,8 +143,8 @@ owner: person/ada
 	if got := run("type:person refd(trait:related)"); len(got) != 1 || got[0] != "person/bob" {
 		t.Fatalf("bare trait refd = %v", got)
 	}
-	if got := run("type:person refd(trait:related .value==this)"); len(got) != 1 || got[0] != "person/bob" {
-		t.Fatalf("trait value this = %v", got)
+	if got := run("type:person as $p refd(trait:related .value==$p)"); len(got) != 1 || got[0] != "person/bob" {
+		t.Fatalf("trait value binding = %v", got)
 	}
 	if got := run("type:task .project==[[project/web]]"); len(got) != 1 || got[0] != "task/one" {
 		t.Fatalf("id compare = %v", got)

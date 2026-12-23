@@ -107,19 +107,33 @@ Type queries support field predicates plus:
 
 Named refs are paths on the current subject: `type:task .project.status==active`,
 multi-hop `.project.company.tier==1`. Inside `any`/`all`/`none` the subject is
-the element (`any(.collaborators, .team==infra)`); `_` is the element
-(`_==this`). In a top-level reference array, `this` is the root object
-(`type:task any(.collaborators, _==this.owner)`). In a nested query it
-names the immediately enclosing subject, including inside arrays.
+the element (`any(.collaborators, .team==infra)`); `_` is the element.
 
-`refd` requires an incoming reference even with `this`. Section sources
+Named bindings relate nested rows to outer ones. Put `as $name` immediately
+after a root (`type:task as $t`, `trait:todo as $t`, `section as $s`,
+`link as $l`), then use it anywhere inside that query:
+
+- Field paths: `type:task as $t any(.collaborators, _==$t.owner)`.
+- Identity: `type:person as $p refd(type:task .owner==$p)`; only `==`/`!=`,
+  and only object or section bindings.
+- Targets: `in`/`within`/`refs`/`refd` take object or section bindings
+  (`type:project as $p contains(trait:todo within($p))`); `has`/`contains`
+  take section or trait bindings; `at` takes a trait binding
+  (`trait:todo as $t within(section contains(trait:priority at($t)))`).
+
+Names match `[a-z_][a-z0-9_]*`, one per root, and cannot shadow an enclosing
+binding. Unused bindings warn with
+`QUERY_BINDING_UNUSED`. A literal target in `in`/`within`/`refs`/`refd` that
+resolves to nothing warns with `QUERY_TARGET_UNRESOLVED`; `refs` still
+matches raw reference text, the others match nothing.
+
+`refd` requires an incoming reference even with a binding. Section sources
 include nested headings. To test where one specific reference points, use
 `oneof(<reference>, type:...)`, for example
-`type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`.
+`type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))`.
 The left side is a scalar ref path, a ref trait's `.value`, or `_` inside
 `any`/`all`/`none`. Missing and unresolved references never match, and
-`!oneof(...)` includes them; add `exists(.field)` to exclude them. The inner
-query binds `this` to the enclosing query subject. A `ref[]` field on the left
+`!oneof(...)` includes them; add `exists(.field)` to exclude them. A `ref[]` field on the left
 is rejected; quantify with `any(.with, oneof(_, type:...))` instead.
 `.due>.created` compares fields. Quote dotted literals (`.ext==".pdf"`).
 

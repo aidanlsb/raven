@@ -61,7 +61,7 @@ subject to schema field types; the per-root sections on this page give details.
 | `contains(...)`: recursive downward | yes | yes | no | no |
 | `in(...)`: direct upward scope | no | yes | yes | no |
 | `within(...)`: recursive upward scope | no | yes | yes | yes |
-| `at(trait:...)`: co-located trait | no | no | yes | no |
+| `at(trait:...)` / `at($t)`: co-located trait | no | no | yes | no |
 | `refs(...)`: outgoing reference | yes | yes | yes | no |
 | `links(...)`: outgoing external/file/URL link | yes | yes | yes | no |
 | `refd(...)`: incoming reference | yes | yes | no | no |
@@ -84,6 +84,7 @@ Reading the scope rows:
 - **Upward** predicates (`in`, `within`) look from an inner item to the scope around it, so they live on the contained roots `trait:` and `section`.
 - `has`/`in` match the **direct** relationship only; `contains`/`within` match **recursively** through the section tree.
 - Link edges support only `within(...)`: `within(type:...)` matches the source file object, while `within(section ...)` matches sections whose subtree contains the link line.
+- Each structural predicate also accepts a named binding as its target, such as `within($p)` or `at($t)`. See [Named bindings](#named-bindings) for which binding kinds each accepts.
 
 Outgoing predicate scope is also root-dependent:
 
@@ -197,7 +198,7 @@ link within(section .title==Resources)
 |---------|--------|---------|
 | Field access | `.` prefix | `.status==active`, `.value<today` |
 | Named ref path | `.field.hop` | `type:task .project.status==active` |
-| Enclosing subject | `this` / `this.field` | `type:person refd(type:task .owner==this)` |
+| Named binding | `as $name`, then `$name` / `$name.field` | `type:person as $p refd(type:task .owner==$p)` |
 | Equality / inequality | `==`, `!=` | `.status!=done` |
 | Comparison | `<`, `>`, `<=`, `>=` | `.priority>5` |
 | Presence | `exists(.field)` | `exists(.email)`, `!exists(.email)` |
@@ -216,17 +217,18 @@ Notes:
 - `.` is always a property of the current subject. Unquoted `.created` on the
   right-hand side is a path, not the literal string `".created"`. Quote dotted
   literals: `.ext==".pdf"`.
-- `this` names the enclosing query subject. In a top-level reference array
-  predicate it names the object being queried.
+- `as $name` right after a query root names that query's row. `$name` and
+  `$name.field` refer to it from anywhere inside the query. See
+  [Named bindings](#named-bindings).
 - `sort()` is a field of the query root only; multi-hop paths are rejected.
 
-## Graph paths and `this`
+## Graph paths
 
 Raven stores three relationship kinds. The document tree (`has` / `contains` /
 `in` / `within` / `at`) and external Markdown file/URL links (`links()` and
 the `link` root) are unchanged. The vault graph — frontmatter `ref`/`ref[]`,
 trait `ref`/`ref[]`, and body `[[wikilinks]]` — is queried with paths and
-`this`, plus untyped `refs()` / `refd()` for “any edge.”
+named bindings, plus untyped `refs()` / `refd()` for “any edge.”
 
 A query still has one root and returns that kind of thing. Nesting never
 changes the result type.
@@ -248,29 +250,94 @@ is a ref. `_` is still the element itself:
 
 ```text
 type:task any(.collaborators, .team==infra)
-type:person refd(type:task any(.collaborators, _==this))
+type:person as $p refd(type:task any(.collaborators, _==$p))
 ```
 
-Inside a nested query, `this` means the immediately enclosing subject.
-Inside a reference array predicate on the outermost query, `this` means the
-root object. A nested query keeps its existing binding inside array predicates.
-In the first example below, `this` is the meeting. In the second, it is the person.
+## Named bindings
+
+A subquery normally filters on its own rows only. To relate a nested row to
+an outer one, name the outer row with `as $name` directly after its root, and
+use `$name` inside:
 
 ```text
-type:meeting exists(.company) any(.with, exists(.company) .company!=this.company)
-type:person refd(type:meeting any(.with, _==this))
+type:person as $p refd(type:task .owner==$p .status==open)
+type:meeting as $m exists(.company) any(.with, exists(.company) .company!=$m.company)
+type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))
 ```
 
-The first query finds meetings with an attendee from a different company.
-The presence checks exclude missing affiliations. A person mentioned only
-in the meeting body cannot satisfy the attendee condition. Outside a
-subquery or reference array predicate, `this` has no enclosing subject.
+The first query finds people who own an open task. Without `$p`, `refd`
+would accept any open task that mentions the person, including tasks owned by
+someone else. The second finds meetings with an attendee from a different
+company. The third binds both levels, so each `refd` checks the field that
+points at its own parent.
+
+Rules:
+
+- `as $name` comes immediately after the root: `type:project as $p`,
+  `trait:todo as $t`, `section as $s`, `link as $l`. One binding per root.
+  Elsewhere `as $name` is a parse error.
+- Names match `[a-z_][a-z0-9_]*`. The `$` sigil is required both where the
+  name is declared and where it is used.
+- A binding is visible inside the query that declares it, at any depth. It is
+  not visible to sibling or outer queries. Reusing a name that an enclosing
+  query already bound is an error.
+- An unbound `$name` is a validation error. A binding that is declared but
+  never used produces a `QUERY_BINDING_UNUSED` warning.
+
+A binding can be used in three ways.
+
+**Field paths.** `$name.field` reads a field of the bound row, on either side
+of a comparison or as the first argument of a string function or
+`oneof(...)`. Field rules follow the bound root: object fields for
+`type:`, section fields for `section`, `.value` for `trait:`, and link
+fields such as `.file_path` for `link`.
+
+```text
+type:issue as $i oneof(.project, type:project $i.status==closed)
+link as $l within(type:project refd(section .file_path!=$l.file_path))
+```
+
+**Identity comparisons.** `.ref==$p`, `_==$p`, and `$p==[[target]]` compare
+a reference with the bound row itself. Only `==` and `!=` are allowed, and the
+binding must name an object or section; traits and links are not reference
+targets.
+
+**Structural targets.** The structural predicates accept a binding wherever
+they accept a target. The binding's root must be a kind the predicate can
+point at:
+
+| Predicate | Binding kinds | Example |
+|-----------|---------------|---------|
+| `in($x)`, `within($x)` | object, section | `type:project as $p contains(trait:todo within($p))` |
+| `refs($x)`, `refd($x)` | object, section | `type:issue as $i refs(type:project refd($i))` |
+| `has($x)`, `contains($x)` | section, trait | `trait:todo as $t within(type:project contains($t))` |
+| `at($x)` | trait | `trait:todo as $t in(section has(trait:priority at($t)))` |
+
+`at($t)` matches other traits on the bound trait's line, never the bound
+trait itself, the same as `at(trait:...)`.
+
+Bindings matter most when a condition passes through more than one level.
+This query returns todos whose own line carries a priority in the same
+section, rather than todos in any section that happens to have a prioritized
+line somewhere:
+
+```text
+trait:todo as $t within(section contains(trait:priority at($t)))
+```
+
+### Unresolved targets
+
+A literal target in `in`, `within`, `refs`, or `refd` that does not resolve to
+an object or section produces a `QUERY_TARGET_UNRESOLVED` warning. `in`,
+`within`, and `refd` then match nothing. `refs` still matches references
+whose raw text equals the target, so unresolved wikilinks remain findable.
+Check the warning before reading an empty result as "none exist."
 
 ### Incoming references and query membership
 
 Use `refd(...)` when the matching source must reference the result directly.
 Every branch of the source filter has that requirement, even when it uses
-`this`.
+a binding.
 
 Use `oneof(<reference>, type:...)` to ask whether one specific reference
 points at an object matching a query. The first argument selects the
@@ -278,34 +345,24 @@ reference: a scalar `ref` path, a reference trait's `.value`, or `_` for the
 current element of a reference array. The query names the objects that count.
 
 ```text
-type:person refd(type:task .owner==this .status==open)
-type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))
-type:company refd(type:project .company==this refd(type:task .project==this))
+type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))
 ```
 
-The second query finds documents assigned to a project with at least one open
+This query finds documents assigned to a project with at least one open
 issue. Only the document's `.project` field qualifies it; a body mention of a
-project does not. Inside `refd`, `this` is the project, so `.project==this`
-rules out issues assigned elsewhere that happen to mention it. Each document
-is returned once, however many issues qualify.
+project does not. `.project==$p` rules out issues assigned elsewhere that
+happen to mention the project. Each document is returned once, however many
+issues qualify.
 
 Membership compares resolved canonical identities. Missing, unresolved, and
 ambiguous references never match, and an empty query matches nothing.
 `!oneof(...)` negates the whole test, so it also matches subjects whose
 reference is missing. Add `exists(.project)` to require a populated field.
 
-The inner query binds `this` to the enclosing query subject, including inside
-`any()`/`all()`/`none()`. Sort and pagination apply to the outer results.
-
-**Migrating from v0.2.0.** Earlier versions skipped the direct reference
-check when a `refd` subquery used `this`, so
-`type:doc refd(type:issue .project==this.project .status==open)` matched on the
-comparison alone. Rewrite that intent as the `oneof` query above, and chain
-`refd` with `.field==this` for multi-hop reverse paths. Review saved queries
-before bulk updates.
+Sort and pagination apply to the outer results.
 
 A comparison right-hand side can be a literal, a path on the current subject,
-or `this` / `this.field`:
+or a binding (`$p` / `$p.field`):
 
 ```text
 type:task .project==[[project/foo]]
@@ -578,7 +635,8 @@ targets. Reference traits need no declared target; the query names the type.
 can be a wikilink, a type query, a trait query, or a section query.
 Both `refd(section .title==Tasks)` and `refd([[project/web#tasks]])`
 include references under nested headings. A trait source includes the
-whole line. Add `.value==this` to match the specific reference-valued trait.
+whole line. To match only the reference trait's own value, bind the root:
+`type:person as $p refd(trait:related .value==$p)`.
 
 ```text
 type:project refd([[person/freya]])
@@ -751,7 +809,8 @@ rvn query 'trait:todo .value==todo' --apply 'update todo done' --confirm
 | Query membership | `oneof(.project, type:project .status==active)`, `any(.with, oneof(_, type:person ...))` |
 | Incoming refs | `refd([[target]])`, `refd(type:...)`, `refd(trait:...)`, `refd(section ...)` |
 | Named-edge path | `.project.status==active`, `.project.company.tier==1` |
-| Enclosing subject | `refd(type:task .owner==this)`, `this.lead` |
+| Named binding | `type:person as $p refd(type:task .owner==$p)`, `$p.lead` |
+| Binding target | `within($p)`, `refs($p)`, `refd($p)`, `contains($t)`, `at($t)` |
 | Outgoing file/URL links | `links(.ext==pdf)` (on `type:`, `section`, `trait:`) |
 
 ## Related docs
