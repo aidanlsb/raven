@@ -14,6 +14,10 @@ Use this page to diagnose empty, broad, ambiguous, or rejected queries.
 - Resolve the target first: `rvn resolve <reference> --json`.
 - Use the returned canonical object ID in `[[...]]`; canonical targets avoid
   ambiguity and are the preferred authoring form.
+- Equality on a `ref` field, such as `.project==[[dup]]`, errors with
+  `QUERY_INVALID` when the stored reference is ambiguous. Query membership
+  with `oneof(.project, type:...)` silently skips that row and emits no
+  warning. Use `rvn check` to find ambiguous references.
 
 ## Unexpectedly broad results
 
@@ -35,6 +39,8 @@ Use this page to diagnose empty, broad, ambiguous, or rejected queries.
 - `oneof(.field, type:...)` rejects `ref[]` fields, non-reference fields, and a
   query whose type differs from the field's declared target. Quantify arrays
   with `any(.field, oneof(_, type:...))`. `!oneof` includes missing references.
+- `all(.field, ...)` is false when any `ref[]` element is missing or
+  unresolved, including `all(.with, oneof(_, type:person))`.
 - Unquoted `.created` on the right-hand side is a path, not the string
   `".created"`. Quote dotted literals: `.ext==".pdf"`.
 

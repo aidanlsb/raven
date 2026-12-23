@@ -221,6 +221,10 @@ the referencing source. Section sources include nested headings. A filter
 using `this` still requires a direct reference. To test where one specific
 reference points, use `oneof(.field, type:...)`, as in
 `type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`.
+Query membership silently skips an ambiguous stored reference and emits no
+warning. Equality on the same field errors with `QUERY_INVALID` when that
+stored reference is ambiguous. `all(.field, ...)` is false when any `ref[]`
+element is missing or unresolved.
 
 `refs()` accepts nested queries, wiki-links, or bare target shorthand. Prefer
 canonical IDs in direct targets, especially in saved queries; bare shorthand is

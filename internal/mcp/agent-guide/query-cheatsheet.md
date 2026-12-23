@@ -22,6 +22,8 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `trait:project oneof(.value, type:project .status==active)` (the trait's own value)
   - `type:meeting any(.with, oneof(_, type:person .team==engineering))` (reference arrays)
   - `!oneof(...)` includes missing references; add `exists(.project)` to exclude them
+  - Ambiguous stored references never match and produce no warning. Equality on the same field, such as `.project==[[dup]]`, errors with `QUERY_INVALID`.
+  - `all(.with, oneof(_, type:person))` is false if any attendee is missing or unresolved
 - String matching: `includes(.field, "text")`, `startswith(...)`, `endswith(...)`, `matches(...)`. On `ref` / `ref[]`, these search resolved target ID and stored raw target, not frontmatter JSON.
 - Text search: `content("phrase")`
 - Result sort (top-level only, repeatable): `sort(.field)`, `sort(.field, desc)`. Strings are case-insensitive; missing values sort last. Example: `type:issue .status==open sort(.priority, desc) sort(.title)`
@@ -36,6 +38,7 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `type:person refd(type:task any(.collaborators, _==this))`
   - `type:task any(.collaborators, _==this.owner)`
 - References:
+  - `refd(...)` always requires an incoming edge, even with `this`. Rewrite `type:doc refd(type:issue .project==this.project .status==open)` as `type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`. Chain `refd(... .field==this)` for multi-hop reverse paths.
   - `refs([[target]])` (objects/traits that reference target; any edge)
   - `refs(type:project .status==active)`
   - `links(.ext==pdf)` (type/section/trait has a matching non-Raven outgoing link)

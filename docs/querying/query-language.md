@@ -291,6 +291,9 @@ is returned once, however many issues qualify.
 
 Membership compares resolved canonical identities. Missing, unresolved, and
 ambiguous references never match, and an empty query matches nothing.
+Query membership silently skips an ambiguous stored reference and emits no
+warning. Equality on the same field, such as `.project==[[dup]]`, errors with
+`QUERY_INVALID` when that stored reference is ambiguous.
 `!oneof(...)` negates the whole test, so it also matches subjects whose
 reference is missing. Add `exists(.project)` to require a populated field.
 
@@ -417,6 +420,7 @@ type:meeting all(.with, oneof(_, [person/freya, person/thor]))
 
 Inside a quantifier, `oneof(_, ...)` tests the current element. Quantifiers
 keep their usual semantics: `all()` and `none()` are true for an empty array.
+`all()` is false when any `ref[]` element is missing or unresolved.
 
 ### Structural predicates
 

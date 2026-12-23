@@ -68,11 +68,22 @@ raven_invoke(command="query", args={"query_string":"type:doc oneof(.project, typ
 raven_invoke(command="query", args={"query_string":"link .ext==pdf within(type:project)"})
 ```
 
-Use `refd` for incoming references. Section sources include their full
-subtree. To test where one specific reference points, use
-`oneof(<reference>, type:...)`: `.project` for a ref field, `.value` for a ref
-trait, or `_` inside `any`/`all`/`none` for a ref array. Body mentions never
-qualify. Missing references never match, and `!oneof(...)` includes them.
+Use `refd` for incoming references. `refd(...)` always requires an incoming
+edge, including when the source filter uses `this`. A query such as
+`type:doc refd(type:issue .project==this.project .status==open)` no longer
+matches on the shared field alone. Rewrite that intent as
+`type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`.
+For multi-hop reverse paths, chain `refd(... .field==this)`, for example
+`type:company refd(type:project .company==this refd(type:task .project==this))`.
+Section sources include their full subtree. To test where one specific
+reference points, use `oneof(<reference>, type:...)`: `.project` for a ref
+field, `.value` for a ref trait, or `_` inside `any`/`all`/`none` for a ref
+array. Body mentions never qualify. Missing references never match, and
+`!oneof(...)` includes them. Query membership silently skips an ambiguous
+stored reference and emits no warning. Equality on the same field, such as
+`.project==[[dup]]`, errors with `QUERY_INVALID` when that stored reference
+is ambiguous. `all(.field, ...)` is false when any `ref[]` element is missing
+or unresolved, including `all(.with, oneof(_, type:person))`.
 In a top-level reference array filter, compare an element to the root with
 `type:task any(.collaborators, _==this.owner)`. An array in a nested query
 preserves the enclosing binding.

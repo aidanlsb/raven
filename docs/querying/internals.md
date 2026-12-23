@@ -101,10 +101,11 @@ correlated `EXISTS` (`sql_predicates_membership.go`): the left operand selects
 refs rows in the caller's scope (a named field via `fieldRefCondition`, or the
 trait occurrence's line and raw value), each row joins `objects` on its
 resolved `target_id`, and the inner query filters that object. Unresolved and
-ambiguous rows have no `target_id`, so they never match. The inner query is
-compiled after the left operand and binds `this` to the enclosing query
-subject. A ref[] element frame pushed for a top-level quantifier is marked
-`element` and skipped for that binding.
+ambiguous rows have no `target_id`, so they never match. Membership does not
+raise `QUERY_INVALID` for an ambiguous stored reference; equality on the same
+field does. The inner query is compiled after the left operand and binds
+`this` to the enclosing query subject. A ref[] element frame pushed for a
+top-level quantifier is marked `element` and skipped for that binding.
 
 ## Reference semantics
 

@@ -89,6 +89,8 @@ type:project none(.tags, _ == "deprecated")
 ```
 
 Element predicates support `_ == value`, `_ != value`, comparisons, string functions, boolean composition, and wikilink values for `ref[]` fields.
+`all()` and `none()` are true for an empty array. `all()` is false when any
+`ref[]` element is missing or unresolved.
 
 ## Type-query predicates
 
@@ -118,8 +120,12 @@ include nested headings. To test where one specific reference points, use
 `type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`.
 The left side is a scalar ref path, a ref trait's `.value`, or `_` inside
 `any`/`all`/`none`. Missing and unresolved references never match, and
-`!oneof(...)` includes them; add `exists(.field)` to exclude them. The inner
-query binds `this` to the enclosing query subject. A `ref[]` field on the left
+`!oneof(...)` includes them; add `exists(.field)` to exclude them. Query
+membership silently skips an ambiguous stored reference and emits no warning.
+Equality on the same field, such as `.project==[[dup]]`, errors with
+`QUERY_INVALID` when that stored reference is ambiguous. `all(.field, ...)`
+is false when any `ref[]` element is missing or unresolved. The inner query
+binds `this` to the enclosing query subject. A `ref[]` field on the left
 is rejected; quantify with `any(.with, oneof(_, type:...))` instead.
 `.due>.created` compares fields. Quote dotted literals (`.ext==".pdf"`).
 

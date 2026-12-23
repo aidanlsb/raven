@@ -81,6 +81,9 @@ Common predicates:
   any()/all()/none(). Example: type:doc oneof(.project, type:project
   refd(type:issue .project==this .status==open)). Missing references never
   match; !oneof(...) includes them, so add exists(.project) when needed.
+  Ambiguous stored references are skipped with no warning. Equality on the
+  same field errors with QUERY_INVALID. all() is false when any ref[] element
+  is missing or unresolved.
 - content("text") — Full-text search within content (content("meeting notes"))
 
 Link rows are outgoing Markdown links/images to non-Raven targets. They expose

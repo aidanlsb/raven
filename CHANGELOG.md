@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `any()`/`all()`/`none()`. The literal list form is unchanged.
 - Compare reference array elements with their containing object using
   `type:task any(.collaborators, _==this.owner)`.
+- Documented that RQL `oneof(<reference>, type:...)` skips ambiguous stored
+  references without a warning, while equality on the same field errors with
+  `QUERY_INVALID`. Documented that `all()` is false when any `ref[]` element
+  is missing or unresolved. Added the `refd` incoming-edge migration to the
+  MCP query guides. Bumped shipped skill `raven-query` to 7.
 
 ### Fixed
 - `rvn schema remove type` now rewrites each object as a `page`, moves it to
