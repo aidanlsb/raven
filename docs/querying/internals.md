@@ -57,8 +57,8 @@ The validator owns schema-aware checks. It rejects unknown object types, traits,
 The executor owns index-aware behavior. It resolves query-time references with the resolver, snapshots `today`/`now` for one execution, prepares SQL, and scans rows. Execution errors should be reserved for problems that require index state, such as ambiguous reference resolution. `Executor.Run` is the single execution entry point.
 
 `internal/querysvc` owns command-flow semantics around saved queries,
-pagination, `--ids`, `--count-only`, `--apply`, refresh, and query-specific
-errors. `internal/commandimpl` owns only transport adaptation and JSON payload
+pagination, `--ids`, `--count-only`, `--project`, `--apply`, refresh, and
+query-specific errors. `internal/commandimpl` owns only transport adaptation and JSON payload
 shaping. Keep RQL language semantics in `internal/query`; keep invocation
 orchestration in `internal/querysvc`.
 
@@ -91,9 +91,63 @@ identify the indexed reference on that line.
 
 Allocate a distinct SQL alias with `Executor.nextAlias` for each nested
 subject. Reusing an alias can silently turn a parent comparison into a
-self-comparison. `refd` always joins the reference index. Nested queries
-introduce their own binding, while a reference array inherits the existing
-binding or uses the outermost query object when there is no enclosing query.
+self-comparison. `refd` always joins the reference index.
+
+## Named bindings
+
+`as $name` after a root sets `Query.Binding`. Uses appear in the AST as
+`FieldPath.Var` (field paths and identity comparisons) and as `TargetVar` on
+`in`, `within`, `has`, `contains`, `refs`, `refd`, and `at`.
+
+- The validator keeps a `bindingScope` chain on `validateCtx`. Entering a
+  query that declares a binding pushes a scope; lookups walk outward and mark
+  the binding used. The validator rejects unbound names, rebinding a name an
+  enclosing query already binds, and binding kinds a predicate cannot target
+  (`validateBindingTarget`). Bindings never used produce
+  `QUERY_BINDING_UNUSED` warnings from `Validator.Warnings()`.
+- The executor pushes a `subjectFrame` carrying the binding name for every
+  query subject it compiles. `bindingSubject(name)` finds the frame by name,
+  and binding targets compile to identity conditions against that frame's
+  alias, for example `inner.id = bound.id` for `contains($t)`, or the bound
+  trait's file and line for `at($t)`.
+- Literal targets in `in`, `within`, `refs`, and `refd` go through
+  `resolvePredicateTarget`, which records `QUERY_TARGET_UNRESOLVED` on the
+  run's `warningCollector` when the target is not an object or section.
+
+## Projections
+
+Projections are an execution option, not RQL syntax. `query.Projection` is a
+name, a parsed projection query, and a select field. `querysvc` parses the
+projection queries from `ExecuteRequest.Projections`, and
+`Validator.ValidateWithProjections` validates each one nested under the
+primary query's context, so the primary binding is in scope. It requires each
+projection to use the primary binding (it resets and checks the binding's
+`used` flag around each projection), rejects `sort()`, and checks `select`
+against the projection root's fields.
+
+`Executor.Run` with `RunRequest.Projections` first runs the page as usual, so
+totals, order, and pagination are unchanged. `runProjections` then runs one
+statement per projection per batch of up to 500 primary keys:
+
+```sql
+SELECT p.id, <selected field of c>
+FROM <primary table> p
+JOIN <projection table> c ON <projection WHERE, with p pushed as the bound frame>
+WHERE p.id IN (<page keys>)
+ORDER BY <projection root's file/line order>, c.rowid
+```
+
+`buildEntityWhereClauseAs` compiles the projection query against a fresh
+alias, so a root can appear twice in one statement. Primary rows are keyed by
+`id` (link rows by `links.id`, carried on `model.Link.RowID` and never
+serialized). `RunResult.Projected` is aligned with the returned rows. Null
+selected values are dropped; object fields decode from JSON, so numbers,
+booleans, and arrays keep their types.
+
+The page query and the projection statements are separate reads. The index
+connection pool and the resolver use the shared `*sql.DB`, so execution does
+not hold a read transaction across them. A reindex from another process
+between those statements could change trait positional IDs.
 
 `oneof(<reference>, type:...)` parses to `MembershipPredicate`; the literal
 list form still expands to equality predicates. The executor compiles one

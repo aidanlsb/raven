@@ -36,4 +36,9 @@ type Link struct {
 
 	// NormalizedKey is the canonical target identity used for matching.
 	NormalizedKey string `json:"normalized_key"`
+
+	// RowID is the index row identity of a link read by a query. It is stable
+	// only within one index snapshot and is never serialized. Zero for links
+	// that were not read from the index.
+	RowID int64 `json:"-"`
 }

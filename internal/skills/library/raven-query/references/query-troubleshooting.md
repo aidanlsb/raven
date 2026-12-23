@@ -49,6 +49,21 @@ Use this page to diagnose empty, broad, ambiguous, or rejected queries.
 - Unquoted `.created` on the right-hand side is a path, not the string
   `".created"`. Quote dotted literals: `.ext==".pdf"`.
 
+## Projection errors
+
+- `projection '<name>': the primary query must declare a binding`: add
+  `as $name` after the primary root.
+- `projection '<name>': query must use $x`: the projection query ignores the
+  primary row, so every row would get the same values. Relate it with
+  `at($x)`, `within($x)`, `.field==$x`, or similar.
+- `select must be a bare field name`: `select` cannot follow paths. Move the
+  traversal into the projection query and select a field of its root.
+- `trait projections can only select value`: trait roots expose only `value`.
+- An empty `projected.<name>` array means no related row had a value. It is
+  not an error.
+- `--project cannot be used with --ids, --count-only, or --apply`: run the
+  query in row mode.
+
 ## Shell parsing issues
 
 - Wrap query strings in single quotes.

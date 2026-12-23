@@ -56,17 +56,7 @@ func (v *Validator) hasSchema() bool { return v.schema != nil }
 // rules run only when the validator has a schema. Non-fatal diagnostics from
 // the most recent call are available from Warnings.
 func (v *Validator) Validate(q *Query) error {
-	v.declared = nil
-	v.warnings = nil
-	if err := v.validateQueryCtx(q, nil); err != nil {
-		return err
-	}
-	for _, binding := range v.declared {
-		if !binding.used {
-			v.warnings = append(v.warnings, unusedBindingWarning(binding.name))
-		}
-	}
-	return nil
+	return v.ValidateWithProjections(q, nil)
 }
 
 // Warnings returns the non-fatal diagnostics from the most recent Validate

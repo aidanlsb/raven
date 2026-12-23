@@ -3,6 +3,7 @@
 package cli_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/aidanlsb/raven/internal/testutil"
@@ -176,4 +177,104 @@ collaborators: [person/ada, person/bob]
 	unresolved.MustSucceed(t)
 	unresolved.AssertResultCount(t, "items", 0)
 	unresolved.AssertHasWarning(t, "QUERY_TARGET_UNRESOLVED")
+}
+
+func TestIntegration_QueryProjections(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(`version: 1
+types:
+  project:
+    default_path: project/
+    name_field: name
+    fields:
+      name:
+        type: string
+        required: true
+      status:
+        type: string
+  issue:
+    default_path: issue/
+    name_field: title
+    fields:
+      title:
+        type: string
+        required: true
+      status:
+        type: string
+      project:
+        type: ref
+        target: project
+traits:
+  todo:
+    type: string
+  due:
+    type: date
+  priority:
+    type: string
+`).
+		WithFile("project/web.md", "---\ntype: project\nname: Website\nstatus: active\n---\n# Tasks\n- @todo(todo) Ship @due(2026-06-12) @priority(high)\n- @todo(todo) Polish\n").
+		WithFile("project/app.md", "---\ntype: project\nname: App\nstatus: paused\n---\n- @priority(low)\n- @todo(todo) Ship @priority(other)\n").
+		WithFile("issue/a.md", "---\ntype: issue\ntitle: Broken nav\nstatus: open\nproject: project/web\n---\n").
+		WithFile("issue/b.md", "---\ntype: issue\ntitle: Slow load\nstatus: open\nproject: project/web\n---\n").
+		WithFile("issue/c.md", "---\ntype: issue\ntitle: Old bug\nstatus: closed\nproject: project/web\n---\n").
+		Build()
+	v.RunCLI("reindex").MustSucceed(t)
+
+	projected := func(t *testing.T, result *testutil.CLIResult) map[string]map[string][]interface{} {
+		t.Helper()
+		out := map[string]map[string][]interface{}{}
+		for _, raw := range result.DataList("items") {
+			item := raw.(map[string]interface{})
+			key, _ := item["id"].(string)
+			if item["trait_type"] != nil {
+				key = fmt.Sprintf("%v:%v", item["file_path"], item["line"])
+			}
+			values := map[string][]interface{}{}
+			for name, list := range item["projected"].(map[string]interface{}) {
+				values[name] = list.([]interface{})
+			}
+			out[key] = values
+		}
+		return out
+	}
+
+	todos := v.RunCLI("query", "trait:todo as $t .value==todo", "--project",
+		`{"due": {"query": "trait:due at($t)", "select": "value"}, "priority": {"query": "trait:priority at($t)", "select": "value"}}`)
+	todos.MustSucceed(t)
+	todos.AssertResultCount(t, "items", 3)
+	got := projected(t, todos)
+	if due := got["project/web.md:7"]["due"]; len(due) != 1 || due[0] != "2026-06-12" {
+		t.Fatalf("due for web todo = %v", due)
+	}
+	if prio := got["project/web.md:8"]["priority"]; len(prio) != 0 {
+		t.Fatalf("priority for Polish = %v, want []", prio)
+	}
+	if prio := got["project/app.md:7"]["priority"]; len(prio) != 1 || prio[0] != "other" {
+		t.Fatalf("priority for app todo = %v, want [other] (not the adjacent low)", prio)
+	}
+
+	projects := v.RunCLI("query", "type:project as $p", "--project",
+		`{"open_issues": {"query": "type:issue .project==$p .status==open", "select": "title"}}`)
+	projects.MustSucceed(t)
+	byProject := projected(t, projects)
+	if issues := byProject["project/web"]["open_issues"]; len(issues) != 2 || issues[0] != "Broken nav" || issues[1] != "Slow load" {
+		t.Fatalf("open issues for web = %v", issues)
+	}
+	if issues := byProject["project/app"]["open_issues"]; len(issues) != 0 {
+		t.Fatalf("open issues for app = %v, want []", issues)
+	}
+
+	plain := v.RunCLI("query", "type:project as $p")
+	plain.MustSucceed(t)
+	for _, raw := range plain.DataList("items") {
+		if _, ok := raw.(map[string]interface{})["projected"]; ok {
+			t.Fatal("projected must be absent without --project")
+		}
+	}
+
+	v.RunCLI("query", "trait:todo as $t", "--project", `{"due": {"query": "trait:due", "select": "value"}}`).
+		MustFailWithMessage(t, "projection 'due': query must use $t")
+	v.RunCLI("query", "trait:todo as $t", "--count-only", "--project", `{"due": {"query": "trait:due at($t)", "select": "value"}}`).
+		MustFail(t, "INVALID_INPUT")
 }

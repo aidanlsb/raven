@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (excessive CPU in ReverseProxy trailer handling).
 
 ### Added
+- `rvn query --project` (MCP: `project`) attaches values from related rows to
+  each result. Bind the primary root and map each name to an RQL query that
+  uses the binding plus a bare field to select:
+  `rvn query 'trait:todo as $t' --project '{"due": {"query": "trait:due at($t)", "select": "value"}}'`.
+  Each item gets `projected.<name>` as an array. Projections work on every
+  root, leave totals and pagination unchanged, appear as table columns in
+  human output, and append tab-separated columns in `--pipe` output.
 - RQL named bindings work on every root (`type:`, `trait:`, `section`,
   `link`) and reach any depth. `in`, `within`, `refs`, and `refd` accept an
   object or section binding as their target, `has` and `contains` accept a

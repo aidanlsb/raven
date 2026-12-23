@@ -132,6 +132,10 @@ Examples:
 		if err != nil {
 			return err
 		}
+		projections, err := parseProjectFlag(cmd)
+		if err != nil {
+			return err
+		}
 
 		// Saved-query resolution lives in querysvc so the CLI never reimplements
 		// it. Runtime behavior comes only from flags on this invocation.
@@ -185,6 +189,9 @@ Examples:
 			if runOpts.Pipe != nil && *runOpts.Pipe {
 				return handleErrorMsg(ErrInvalidInput, "--browse cannot be used with --pipe", "Use --no-pipe or remove --browse")
 			}
+			if projections != nil {
+				return handleErrorMsg(ErrInvalidInput, "--browse cannot be used with --project", "Run the query without --browse to see projected values")
+			}
 		}
 
 		// Use rawQuery for display (runOpts.ResolvedQuery would fail if inputs
@@ -201,6 +208,7 @@ Examples:
 				"apply":        runOpts.Apply,
 				"confirm":      runOpts.Confirm,
 				"inputs":       inputs,
+				"project":      projections,
 			}))
 		}
 
@@ -212,6 +220,7 @@ Examples:
 			"count-only":   runOpts.CountOnly,
 			"browse":       browse,
 			"inputs":       inputs,
+			"project":      projections,
 		}))
 	},
 }
@@ -348,6 +357,23 @@ func parseInputsFlag(cmd *cobra.Command) (map[string]interface{}, error) {
 	return decoded, nil
 }
 
+// parseProjectFlag parses the --project JSON flag into the object the canonical
+// query handler expects. It returns nil when the flag is unset.
+func parseProjectFlag(cmd *cobra.Command) (map[string]interface{}, error) {
+	raw, _ := cmd.Flags().GetString("project")
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	var decoded map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &decoded); err != nil {
+		return nil, handleErrorMsg(ErrInvalidInput,
+			fmt.Sprintf("invalid --project JSON: %s", err.Error()),
+			`Pass an object such as {"due": {"query": "trait:due at($t)", "select": "value"}}`)
+	}
+	return decoded, nil
+}
+
 // savedQueryOptionsFromFlags builds invocation-scoped query options from only
 // the flags the user explicitly set on cmd.
 func savedQueryOptionsFromFlags(cmd *cobra.Command) *querysvc.RunOptionOverrides {
@@ -419,6 +445,7 @@ func init() {
 	queryCmd.Flags().Bool("browse", false, "Interactively browse query results in Raven's picker and open the selected result")
 	queryCmd.Flags().Bool("no-links", false, "Disable clickable hyperlinks in terminal output")
 	queryCmd.Flags().String("inputs", "", "Saved query inputs as JSON object")
+	queryCmd.Flags().String("project", "", "Per-row projections as a JSON object mapping each name to {query, select}")
 
 	querySavedCmd.AddCommand(querySavedListCmd)
 	querySavedCmd.AddCommand(querySavedGetCmd)

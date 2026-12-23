@@ -20,6 +20,8 @@ type PipeableItem struct {
 	ID       string // The unique identifier (used by downstream commands)
 	Content  string // Human-readable description
 	Location string // Short location hint (e.g., "daily/2026-01-25:42")
+	// Extra holds trailing columns after Location, such as projected values.
+	Extra []string
 }
 
 // pipeFormatOverride stores explicit --pipe/--no-pipe flag values.
@@ -68,7 +70,11 @@ func WritePipeableList(w io.Writer, items []PipeableItem) {
 func formatPipeableItemLine(item PipeableItem) string {
 	content := sanitizePipeField(item.Content)
 	location := sanitizePipeField(item.Location)
-	return fmt.Sprintf("%d\t%s\t%s\t%s", item.Num, item.ID, content, location)
+	line := fmt.Sprintf("%d\t%s\t%s\t%s", item.Num, item.ID, content, location)
+	for _, extra := range item.Extra {
+		line += "\t" + sanitizePipeField(extra)
+	}
+	return line
 }
 
 func sanitizePipeField(value string) string {

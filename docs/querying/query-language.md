@@ -29,6 +29,7 @@ Retrieval commands overlap. When several could work, this table picks the sharpe
 | Resolve an alias, date, or other reference input | `rvn resolve <reference>` | Use the returned canonical ID when authoring references; `rvn read <reference>` also resolves, but returns full content |
 | Load every object id/type/name/path for a picker | `rvn objects` | `rvn query 'type:<t>'` when you already know the type; `objects` is index-backed and omits bodies |
 | Everything on a date | `rvn date <date>` / `rvn daily <date>` | `rvn query 'type:date .date==<date>'` for the daily-note object; `rvn query 'trait:due .value==<date>'` for items due that date |
+| Values from related rows on each result (a todo's due date, a project's open issues) | `rvn query '<root> as $x ...' --project '{...}'` | Running a second query per row; see [Projections](#projections) |
 
 ### Choose query type
 
@@ -372,6 +373,73 @@ type:task .due>.created
 Existing ID comparison (`.project==[[project/foo]]`) is unchanged. Quote a
 dotted literal when you mean a string rather than a path.
 
+## Projections
+
+A query returns one kind of row. Projections attach values from related rows
+to each result row without changing which rows come back. Pass `--project`
+(MCP: the `project` argument) with an object that maps each output name to an
+RQL query and a field to select:
+
+```bash
+rvn query 'trait:todo as $t .value==todo' --json --project '{
+  "due":      {"query": "trait:due at($t)",      "select": "value"},
+  "priority": {"query": "trait:priority at($t)", "select": "value"}
+}'
+```
+
+Each item gets a `projected` map:
+
+```json
+{ "id": "...", "content": "Ship the release", "projected": { "due": ["2026-06-12"], "priority": [] } }
+```
+
+How a projection works:
+
+- The primary query binds its root (`as $t`), and every projection query must
+  use that binding. The projection query runs as if nested under the primary
+  root, so it is an ordinary RQL query and can use any predicate, nesting, or
+  binding target. A projection that ignores the binding is rejected, because
+  every row would get the same values.
+- `select` names one field of the projection query's root: `value` for
+  traits, a schema field for objects (`status`, `title`), a built-in section
+  field (`title`, `level`), or a link field (`raw_target`, `is_image`). It is
+  a bare name, not a path.
+- Every projected entry is an array. No match gives `[]`; matches are listed
+  in file and line order. A match with no value for the selected field adds
+  nothing. Object fields keep their JSON types: numbers, booleans, and arrays
+  are returned as such.
+- Totals, order, and `--limit`/`--offset` pagination are the same with or
+  without projections. Projections are evaluated only for the returned page.
+- Without `--project`, items have no `projected` key.
+
+Put traversal in the projection query rather than in `select`. To show each
+open issue's project status, bind the projection root and compare the field
+with it:
+
+```bash
+rvn query 'type:issue as $i .status==open' --json --project \
+  '{"project_status": {"query": "type:project as $q $i.project==$q", "select": "status"}}'
+```
+
+More shapes:
+
+```text
+type:project as $p    {"open_issues": {"query": "type:issue .project==$p .status==open", "select": "title"}}
+type:project as $p    {"todos": {"query": "trait:todo within($p)", "select": "value"}}
+trait:todo as $t      {"project_status": {"query": "type:project contains($t)", "select": "status"}}
+type:person as $p     {"meetings": {"query": "type:meeting any(.with, _==$p)", "select": "date"}}
+link as $l            {"sections": {"query": "section .file_path==$l.file_path", "select": "title"}}
+```
+
+Errors name the projection (`projection 'due': ...`) and are reported before
+the query runs, even when it would return no rows. `--project` cannot be
+combined with `--ids`, `--count-only`, `--apply`, or `--browse`. In human
+output each projection is a column before the location column; `--pipe`
+output appends one tab-separated column per projection, in name order, after
+the standard columns. Projections are invocation options: saved queries do not
+store them, so pass `--project` when running a saved query whose RQL declares
+the binding.
+
 ## Sorting results
 
 `sort(.field)` orders the top-level result set. Direction defaults to `asc`;
@@ -483,12 +551,14 @@ keep their usual semantics: `all()` and `none()` are true for an empty array.
 | `has(section...)` | Object has matching section directly in the file |
 | `contains(trait:...)` | Object recursively contains matching trait in its section tree |
 | `contains(section...)` | Object recursively contains matching section in its section tree |
+| `has($x)`, `contains($x)` | Object holds the section or trait bound to `$x` (directly or recursively) |
 | `refs(...)` | Object references a target or query match |
 | `links(...)` | Object has an outgoing non-Raven link matching link fields |
 | `refd(...)` | Object is referenced by a source or query match (`type:<t>` and `section` roots; not `trait:` or `link`) |
 | `content("term")` | Full-text term in object content |
 
-`refs` accepts direct targets or nested object/section queries.
+`refs` and `refd` accept direct targets, nested queries, or an object or
+section binding (`refs($p)`, `refd($p)`).
 
 Direct `refs([[target]])`, field-ref equality, and `refd()` share one match
 rule: a resolved refs row matches on its canonical `target_id` only.
@@ -605,6 +675,8 @@ type:brief .date==today
 | `in(...)` | Trait is directly on matching object or section scope |
 | `within(...)` | Trait is anywhere within matching object or section scope |
 | `at(trait:...)` | Co-located with matching trait (same file and line) |
+| `at($t)` | Co-located with the trait bound to `$t`, excluding `$t` itself |
+| `in($x)`, `within($x)` | Trait is in the object or section bound to `$x` (directly or recursively) |
 | `refs(...)` | Trait's line references target or query match |
 | `links(...)` | Trait's line contains a matching outgoing non-Raven link |
 | `content("term")` | Trait's line contains term |
@@ -618,6 +690,7 @@ Examples:
 trait:due in(type:meeting)
 trait:todo within(type:project .status==active)
 trait:due at(trait:todo)
+trait:todo as $t within(section contains(trait:priority at($t)))
 trait:due refs([[person/freya]])
 trait:todo content("refactor")
 trait:tags any(.value, _ == "raven")
@@ -679,6 +752,7 @@ Key flags:
 - `--json`: structured JSON output (recommended for agents and scripts)
 - `--ids`: output one ID per row; link queries project `source_id` once per matching edge
 - `--count-only`: return only the total match count (no items or IDs)
+- `--project`: attach values from related rows to each result (see [Projections](#projections))
 - `--limit` / `--offset`: page through results (see [Counting and pagination](#counting-and-pagination); unlimited by default)
 - `--pipe`: output tab-separated rows for pipe workflows, including `rvn pick`
 - `--refresh`: force a refresh before the query, even when `auto_reindex` is false
@@ -777,7 +851,7 @@ rvn query open-projects --limit 100 --json
 rvn query open-projects --apply 'set status=done' --confirm --json
 ```
 
-Flags such as `--refresh`, `--no-refresh`, `--ids`, `--limit`, `--offset`, `--count-only`, `--apply`, `--confirm`, `--pipe`, `--no-pipe`, and `--browse` are runtime policy and are never stored by `query saved set`.
+Flags such as `--refresh`, `--no-refresh`, `--ids`, `--limit`, `--offset`, `--count-only`, `--project`, `--apply`, `--confirm`, `--pipe`, `--no-pipe`, and `--browse` are runtime policy and are never stored by `query saved set`.
 
 ### Bulk operations by query type
 
@@ -811,6 +885,7 @@ rvn query 'trait:todo .value==todo' --apply 'update todo done' --confirm
 | Named-edge path | `.project.status==active`, `.project.company.tier==1` |
 | Named binding | `type:person as $p refd(type:task .owner==$p)`, `$p.lead` |
 | Binding target | `within($p)`, `refs($p)`, `refd($p)`, `contains($t)`, `at($t)` |
+| Projection | `--project '{"due": {"query": "trait:due at($t)", "select": "value"}}'` |
 | Outgoing file/URL links | `links(.ext==pdf)` (on `type:`, `section`, `trait:`) |
 
 ## Related docs
