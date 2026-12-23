@@ -31,7 +31,7 @@ func TestIntegration_JSONStartupErrorsUseEnvelope(t *testing.T) {
 	run := func(t *testing.T, args ...string) response {
 		t.Helper()
 
-		cmd := exec.Command(binary, args...)
+		cmd := testutil.CLICommand(t, binary, args...)
 		output, err := cmd.CombinedOutput()
 		var exitErr *exec.ExitError
 		if !errors.As(err, &exitErr) {
@@ -137,7 +137,7 @@ main = "` + defaultPath + `"
 			t.Helper()
 			args := append([]string{"--config", configFile}, flags...)
 			args = append(args, "--json", "vault", "list", "--path-only")
-			output, err := exec.Command(binary, args...).CombinedOutput()
+			output, err := testutil.CLICommand(t, binary, args...).CombinedOutput()
 			if err != nil {
 				t.Fatalf("vault list --path-only failed: %v\n%s", err, output)
 			}

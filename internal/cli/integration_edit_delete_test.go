@@ -5,7 +5,6 @@ package cli_test
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -272,7 +271,7 @@ printf '# Edited Template\n' > "$1"
 	}
 
 	binary := testutil.BuildCLI(t)
-	cmd := exec.Command(binary, "--config", configPath, "--vault-path", v.Path, "--json", "template", "write", "meeting.md", "--edit")
+	cmd := testutil.CLICommand(t, binary, "--config", configPath, "--vault-path", v.Path, "--json", "template", "write", "meeting.md", "--edit")
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("template write --edit failed: %v\n%s", err, output)

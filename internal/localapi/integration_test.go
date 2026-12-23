@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os/exec"
 	"strings"
 	"syscall"
 	"testing"
@@ -26,11 +25,11 @@ func TestIntegration_APIServerAgainstTempVault(t *testing.T) {
 		Build()
 
 	binary := testutil.BuildCLI(t)
-	reindex := exec.Command(binary, "--vault-path", vault.Path, "--json", "reindex", "--full")
+	reindex := testutil.CLICommand(t, binary, "--vault-path", vault.Path, "--json", "reindex", "--full")
 	if out, err := reindex.CombinedOutput(); err != nil {
 		t.Fatalf("reindex: %v\n%s", err, out)
 	}
-	cmd := exec.Command(binary, "--vault-path", vault.Path, "--json", "api", "--port", "0", "--token", "integration-token")
+	cmd := testutil.CLICommand(t, binary, "--vault-path", vault.Path, "--json", "api", "--port", "0", "--token", "integration-token")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
