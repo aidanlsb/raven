@@ -148,6 +148,11 @@ func (p *Parser) parseQuery() (*Query, error) {
 			queryType = QueryTypeLink
 		}
 		query := Query{Type: queryType}
+		binding, err := p.parseBindingDecl()
+		if err != nil {
+			return nil, err
+		}
+		query.Binding = binding
 		pred, err := p.parsePredicate()
 		if err != nil {
 			return nil, err
@@ -180,6 +185,12 @@ func (p *Parser) parseQuery() (*Query, error) {
 		return nil, fmt.Errorf("invalid query type: %s (expected 'type', 'trait', 'section', or 'link')", queryKind)
 	}
 	query.TypeName = typeName
+
+	binding, err := p.parseBindingDecl()
+	if err != nil {
+		return nil, err
+	}
+	query.Binding = binding
 
 	// Parse predicates
 	pred, err := p.parsePredicate()
@@ -380,12 +391,16 @@ func (p *Parser) parseAtomicPredicate(negated bool) (Predicate, error) {
 		return p.parseFieldPredicate(negated)
 	}
 
-	if isThisKeyword(p.curr) {
-		return p.parseThisPredicate(negated)
+	if p.curr.Type == TokenVar {
+		return p.parseVarPredicate(negated)
 	}
 
 	if p.curr.Type == TokenIdent {
 		keyword := strings.ToLower(p.curr.Value)
+
+		if keyword == "as" && p.peek.Type == TokenVar {
+			return nil, fmt.Errorf("'as $name' must come immediately after the query root, for example type:project as $p .status==active")
+		}
 
 		if p.peek.Type == TokenLParen {
 			if keyword == "notnull" {
@@ -421,16 +436,16 @@ func (p *Parser) parseAtomicPredicate(negated bool) (Predicate, error) {
 }
 
 func (p *Parser) parseExistsPredicate(negated bool) (Predicate, error) {
-	// exists(.field), exists(.field.hop), exists(this.field)
+	// exists(.field), exists(.field.hop), exists($p.field)
 	if err := p.expect(TokenLParen); err != nil {
 		return nil, err
 	}
-	path, err := p.parseFieldOrThisPath()
+	path, err := p.parseFieldOrVarPath()
 	if err != nil {
 		return nil, fmt.Errorf("expected .field as argument to exists()")
 	}
 	if path.IsIdentity() {
-		return nil, fmt.Errorf("exists() requires a field path, not bare this")
+		return nil, fmt.Errorf("exists() requires a field path, not a bare binding")
 	}
 	if err := p.expect(TokenRParen); err != nil {
 		return nil, err
@@ -465,38 +480,41 @@ func (p *Parser) parseContentFuncPredicate(negated bool) (Predicate, error) {
 }
 
 func (p *Parser) parseHasFuncPredicate(negated bool) (Predicate, error) {
-	// has(section ...) or has(trait:...)
-	subq, err := p.parseAnyQueryArg("section or trait")
+	// has(section ...), has(trait:...), or has($binding)
+	subq, targetVar, err := p.parseQueryOrBindingArg("has", "section or trait")
 	if err != nil {
 		return nil, err
 	}
-	if subq.Type != QueryTypeSection && subq.Type != QueryTypeTrait {
+	if subq != nil && subq.Type != QueryTypeSection && subq.Type != QueryTypeTrait {
 		return nil, fmt.Errorf("has() expects a section or trait query")
 	}
 	return &HasPredicate{
 		basePredicate: basePredicate{negated: negated},
+		TargetVar:     targetVar,
 		SubQuery:      subq,
 	}, nil
 }
 
 func (p *Parser) parseContainsFuncPredicate(negated bool) (Predicate, error) {
-	// contains(section ...) or contains(trait:...)
-	subq, err := p.parseAnyQueryArg("section or trait")
+	// contains(section ...), contains(trait:...), or contains($binding)
+	subq, targetVar, err := p.parseQueryOrBindingArg("contains", "section or trait")
 	if err != nil {
 		return nil, err
 	}
-	if subq.Type != QueryTypeSection && subq.Type != QueryTypeTrait {
+	if subq != nil && subq.Type != QueryTypeSection && subq.Type != QueryTypeTrait {
 		return nil, fmt.Errorf("contains() expects a section or trait query")
 	}
 	return &ContainsPredicate{
 		basePredicate: basePredicate{negated: negated},
+		TargetVar:     targetVar,
 		SubQuery:      subq,
 	}, nil
 }
 
 type navFuncArgument struct {
-	target   string
-	subQuery *Query
+	target    string
+	targetVar string
+	subQuery  *Query
 }
 
 func (p *Parser) parseNavFuncArgument(kind string) (navFuncArgument, error) {
@@ -514,6 +532,17 @@ func (p *Parser) parseNavFuncArgument(kind string) (navFuncArgument, error) {
 			return navFuncArgument{}, err
 		}
 		return navFuncArgument{target: target}, nil
+	}
+
+	if p.curr.Type == TokenVar {
+		name, err := p.parseBindingTarget(kind)
+		if err != nil {
+			return navFuncArgument{}, err
+		}
+		if err := p.expect(TokenRParen); err != nil {
+			return navFuncArgument{}, err
+		}
+		return navFuncArgument{targetVar: name}, nil
 	}
 
 	if p.curr.Type == TokenIdent {
@@ -544,24 +573,24 @@ func (p *Parser) parseNavFuncArgument(kind string) (navFuncArgument, error) {
 	return navFuncArgument{subQuery: subq}, nil
 }
 
-func buildScopeNavPredicate(negated bool, kind, target string, subQuery *Query) (Predicate, error) {
+func buildScopeNavPredicate(negated bool, kind string, arg navFuncArgument) (Predicate, error) {
 	base := basePredicate{negated: negated}
 	switch kind {
 	case "in":
-		return &InPredicate{basePredicate: base, Target: target, SubQuery: subQuery}, nil
+		return &InPredicate{basePredicate: base, Target: arg.target, TargetVar: arg.targetVar, SubQuery: arg.subQuery}, nil
 	case "within":
-		return &WithinPredicate{basePredicate: base, Target: target, SubQuery: subQuery}, nil
+		return &WithinPredicate{basePredicate: base, Target: arg.target, TargetVar: arg.targetVar, SubQuery: arg.subQuery}, nil
 	default:
 		return nil, fmt.Errorf("unknown scope navigation predicate: %s()", kind)
 	}
 }
 
-func (p *Parser) parseNavFuncPredicate(negated bool, kind string, buildFn func(bool, string, string, *Query) (Predicate, error)) (Predicate, error) {
+func (p *Parser) parseNavFuncPredicate(negated bool, kind string, buildFn func(bool, string, navFuncArgument) (Predicate, error)) (Predicate, error) {
 	arg, err := p.parseNavFuncArgument(kind)
 	if err != nil {
 		return nil, err
 	}
-	return buildFn(negated, kind, arg.target, arg.subQuery)
+	return buildFn(negated, kind, arg)
 }
 
 func (p *Parser) parseScopeNavFuncPredicate(negated bool, kind string) (Predicate, error) {
@@ -584,6 +613,16 @@ func (p *Parser) parseRefsFuncPredicate(negated bool) (Predicate, error) {
 			return nil, err
 		}
 		return &RefsPredicate{basePredicate: basePredicate{negated: negated}, Target: target}, nil
+	}
+	if p.curr.Type == TokenVar {
+		name, err := p.parseBindingTarget("refs")
+		if err != nil {
+			return nil, err
+		}
+		if err := p.expect(TokenRParen); err != nil {
+			return nil, err
+		}
+		return &RefsPredicate{basePredicate: basePredicate{negated: negated}, TargetVar: name}, nil
 	}
 	if p.curr.Type == TokenUnderscore {
 		return nil, unsupportedSelfReferenceError()
@@ -657,6 +696,16 @@ func (p *Parser) parseRefdFuncPredicate(negated bool) (Predicate, error) {
 		}
 		return &RefdPredicate{basePredicate: basePredicate{negated: negated}, Target: target}, nil
 	}
+	if p.curr.Type == TokenVar {
+		name, err := p.parseBindingTarget("refd")
+		if err != nil {
+			return nil, err
+		}
+		if err := p.expect(TokenRParen); err != nil {
+			return nil, err
+		}
+		return &RefdPredicate{basePredicate: basePredicate{negated: negated}, TargetVar: name}, nil
+	}
 	if p.curr.Type == TokenUnderscore {
 		return nil, unsupportedSelfReferenceError()
 	}
@@ -683,61 +732,50 @@ func (p *Parser) parseRefdFuncPredicate(negated bool) (Predicate, error) {
 }
 
 func (p *Parser) parseAtFuncPredicate(negated bool) (Predicate, error) {
-	// at(trait:...)
-	subq, err := p.parseQueryArg(QueryTypeTrait, "trait")
+	// at(trait:...) or at($binding)
+	subq, targetVar, err := p.parseQueryOrBindingArg("at", "trait")
 	if err != nil {
 		return nil, err
 	}
-	return &AtPredicate{basePredicate: basePredicate{negated: negated}, SubQuery: subq}, nil
+	if subq != nil && subq.Type != QueryTypeTrait {
+		return nil, fmt.Errorf("expected trait query in argument")
+	}
+	return &AtPredicate{basePredicate: basePredicate{negated: negated}, TargetVar: targetVar, SubQuery: subq}, nil
 }
 
-func (p *Parser) parseQueryArg(expected QueryType, expectedKind string) (*Query, error) {
+// parseQueryOrBindingArg parses a parenthesized nested query or bare binding
+// argument. Exactly one of the returned query and binding name is set.
+func (p *Parser) parseQueryOrBindingArg(kind, expectedKind string) (*Query, string, error) {
 	if err := p.expect(TokenLParen); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if p.curr.Type == TokenLBrace {
-		return nil, fmt.Errorf("brace subqueries are no longer supported; drop braces and write %s:... directly", expectedKind)
+		return nil, "", fmt.Errorf("brace subqueries are no longer supported; drop braces and write %s directly", expectedKind)
 	}
 	if p.curr.Type == TokenUnderscore {
-		return nil, unsupportedSelfReferenceError()
+		return nil, "", unsupportedSelfReferenceError()
+	}
+	if p.curr.Type == TokenVar {
+		name, err := p.parseBindingTarget(kind)
+		if err != nil {
+			return nil, "", err
+		}
+		if err := p.expect(TokenRParen); err != nil {
+			return nil, "", err
+		}
+		return nil, name, nil
 	}
 	if p.curr.Type != TokenIdent {
-		return nil, fmt.Errorf("expected %s query in argument", expectedKind)
+		return nil, "", fmt.Errorf("expected %s query or binding in argument", expectedKind)
 	}
 	subq, err := p.parseNestedQuery()
 	if err != nil {
-		return nil, err
-	}
-	if subq.Type != expected {
-		return nil, fmt.Errorf("expected %s query in argument", expectedKind)
+		return nil, "", err
 	}
 	if err := p.expect(TokenRParen); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return subq, nil
-}
-
-func (p *Parser) parseAnyQueryArg(expectedKind string) (*Query, error) {
-	if err := p.expect(TokenLParen); err != nil {
-		return nil, err
-	}
-	if p.curr.Type == TokenLBrace {
-		return nil, fmt.Errorf("brace subqueries are no longer supported; drop braces and write %s directly", expectedKind)
-	}
-	if p.curr.Type == TokenUnderscore {
-		return nil, unsupportedSelfReferenceError()
-	}
-	if p.curr.Type != TokenIdent {
-		return nil, fmt.Errorf("expected %s query in argument", expectedKind)
-	}
-	subq, err := p.parseNestedQuery()
-	if err != nil {
-		return nil, err
-	}
-	if err := p.expect(TokenRParen); err != nil {
-		return nil, err
-	}
-	return subq, nil
+	return subq, "", nil
 }
 
 func (p *Parser) parseNestedQuery() (*Query, error) {
@@ -760,7 +798,7 @@ func (p *Parser) parseSortClause() (SortField, error) {
 	if err != nil {
 		return SortField{}, fmt.Errorf("expected .field as first argument to sort()")
 	}
-	if path.hasHops() || path.This {
+	if path.hasHops() {
 		return SortField{}, fmt.Errorf("sort() only supports a field of the query root, not a path (%s)", path.String())
 	}
 	field := path.first()

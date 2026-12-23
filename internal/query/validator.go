@@ -38,6 +38,10 @@ func (e *ValidationError) Error() string {
 // loaded, while still surfacing rich schema diagnostics when one is available.
 type Validator struct {
 	schema *schema.Schema
+	// declared records every binding seen by the current Validate call, in
+	// declaration order, so unused bindings can be reported.
+	declared []*bindingScope
+	warnings []Warning
 }
 
 // NewValidator creates a new query validator. A nil schema is permitted; in
@@ -49,9 +53,31 @@ func NewValidator(sch *schema.Schema) *Validator {
 func (v *Validator) hasSchema() bool { return v.schema != nil }
 
 // Validate checks a parsed query. Structural rules always run; schema-dependent
-// rules run only when the validator has a schema.
+// rules run only when the validator has a schema. Non-fatal diagnostics from
+// the most recent call are available from Warnings.
 func (v *Validator) Validate(q *Query) error {
-	return v.validateQueryCtx(q, nil)
+	v.declared = nil
+	v.warnings = nil
+	if err := v.validateQueryCtx(q, nil); err != nil {
+		return err
+	}
+	for _, binding := range v.declared {
+		if !binding.used {
+			v.warnings = append(v.warnings, unusedBindingWarning(binding.name))
+		}
+	}
+	return nil
+}
+
+// Warnings returns the non-fatal diagnostics from the most recent Validate
+// call, such as bindings that nothing references.
+func (v *Validator) Warnings() []Warning {
+	if len(v.warnings) == 0 {
+		return nil
+	}
+	out := make([]Warning, len(v.warnings))
+	copy(out, v.warnings)
+	return out
 }
 
 func (v *Validator) validateOrderBy(q *Query, typeDef *schema.TypeDefinition) error {

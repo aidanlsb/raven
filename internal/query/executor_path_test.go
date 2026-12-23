@@ -143,22 +143,22 @@ func TestRelationshipPathQueries(t *testing.T) {
 		},
 		{
 			name:  "reverse named edge",
-			query: "type:person refd(type:task .owner==this .status==open)",
+			query: "type:person as $p refd(type:task .owner==$p .status==open)",
 			want:  []string{"person/ada"},
 		},
 		{
 			name:  "oneof through a reverse reference",
-			query: "type:person oneof(.lead, type:person refd(type:task .owner==this))",
+			query: "type:person oneof(.lead, type:person as $l refd(type:task .owner==$l))",
 			want:  []string{"person/bob"},
 		},
 		{
 			name:  "multi-hop reverse flatten",
-			query: "type:company refd(type:project .company==this refd(type:task .project==this))",
+			query: "type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))",
 			want:  []string{"company/acme", "company/beta"},
 		},
 		{
-			name:  "array element equals this",
-			query: "type:person refd(type:task any(.collaborators, _==this))",
+			name:  "array element equals binding",
+			query: "type:person as $p refd(type:task any(.collaborators, _==$p))",
 			want:  []string{"person/ada", "person/bob"},
 		},
 		{
@@ -197,13 +197,13 @@ func TestRelationshipPathQueries(t *testing.T) {
 			want:  []string{"person/bob"},
 		},
 		{
-			name:  "bare trait ref value equals this",
-			query: "type:person refd(trait:related .value==this)",
+			name:  "bare trait ref value equals binding",
+			query: "type:person as $p refd(trait:related .value==$p)",
 			want:  []string{"person/bob"},
 		},
 		{
 			name:  "absence of reverse edge",
-			query: "type:person !refd(type:task .owner==this)",
+			query: "type:person as $p !refd(type:task .owner==$p)",
 			want:  []string{},
 		},
 	}

@@ -338,7 +338,7 @@ func (e *Executor) collectRefFieldAmbiguityKeys(q *Query, keys map[fieldRefAmbig
 func (e *Executor) collectRefFieldAmbiguityPredicate(queryType QueryType, typeName string, pred Predicate, keys map[fieldRefAmbiguityKey]struct{}) error {
 	switch p := pred.(type) {
 	case *FieldPredicate:
-		if p.rhs().Path != nil || p.path().This || p.path().hasHops() {
+		if p.rhs().Path != nil || p.path().Var != "" || p.path().hasHops() {
 			return nil
 		}
 		if queryType != QueryTypeObject || !e.isRefField(typeName, p.Field) {
@@ -611,13 +611,6 @@ func (e *Executor) buildRefArrayQuantifierPredicateSQL(p *ArrayQuantifierPredica
 	elemType := e.fieldTargetType(typeName, p.Field)
 	elemAlias := e.nextAlias("elem")
 	needsObject := elementPredNeedsObject(p.ElementPred)
-
-	// Mirror arrayElementCtx. Keep the outer subject of an existing
-	// subquery intact for reverse named-edge queries.
-	if len(e.queryStack) == 1 {
-		restore := e.pushQuerySubject(subjectFrame{alias: elemAlias, root: QueryTypeObject, typeName: elemType, element: true})
-		defer restore()
-	}
 
 	elemCond, elemArgs, err := e.buildRefArrayElementPredicateSQL(p.ElementPred, typeName, p.Field, refAlias, elemAlias, elemType)
 	if err != nil {

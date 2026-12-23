@@ -284,6 +284,13 @@ MCP resolution rules above.
   Each warning carries a structured `create_invoke` (`{command, args}`) — pass it directly
   to `raven_invoke` — alongside the equivalent `create_command` string. Create the missing
   targets with `check create-missing` or the suggested `create_invoke` when appropriate.
+- `QUERY_TARGET_UNRESOLVED` on a query means a literal target in `in`, `within`,
+  `refs`, or `refd` (named in `ref`) resolves to no object or section. `in`,
+  `within`, and `refd` then match nothing; `refs` matches raw reference text
+  only. Do not report an empty result as "none exist"; fix the target first.
+- `QUERY_BINDING_UNUSED` on a query means a declared `as $name` binding (named
+  in `ref`) is never used. The query still ran, but the correlation it was meant
+  to express is probably missing.
 
 ## Related topics
 

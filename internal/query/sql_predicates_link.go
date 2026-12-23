@@ -137,7 +137,7 @@ func (e *Executor) buildLinkWithinPredicateSQL(p *WithinPredicate, alias string)
 	if e.withinTargetIsFileObject(p) {
 		return e.buildLinkObjectScopeSQL(p, alias)
 	}
-	targetCond, args, err := e.scopeMatcherCondition(p.Target, p.SubQuery, "anc")
+	targetCond, args, err := e.scopeMatcherCondition(withinScopeTarget(p), "anc")
 	if err != nil {
 		return "", nil, err
 	}
@@ -163,7 +163,7 @@ func (e *Executor) buildLinkWithinPredicateSQL(p *WithinPredicate, alias string)
 // walking section ancestors. Every link row stores file_path, and objects are
 // 1:1 with files.
 func (e *Executor) buildLinkObjectScopeSQL(p *WithinPredicate, alias string) (string, []interface{}, error) {
-	targetCond, args, err := e.scopeMatcherCondition(p.Target, p.SubQuery, "anc")
+	targetCond, args, err := e.scopeMatcherCondition(withinScopeTarget(p), "anc")
 	if err != nil {
 		return "", nil, err
 	}

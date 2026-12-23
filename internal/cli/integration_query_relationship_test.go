@@ -115,11 +115,11 @@ collaborators: [person/ada, person/bob]
 	twoHop.MustSucceed(t)
 	twoHop.AssertResultCount(t, "items", 1)
 
-	reverse := v.RunCLI("query", "type:person refd(type:task .owner==this .status==open)")
+	reverse := v.RunCLI("query", "type:person as $p refd(type:task .owner==$p .status==open)")
 	reverse.MustSucceed(t)
 	reverse.AssertResultCount(t, "items", 1)
 
-	reversePath := v.RunCLI("query", "type:company refd(type:project .company==this refd(type:task .project==this))")
+	reversePath := v.RunCLI("query", "type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))")
 	reversePath.MustSucceed(t)
 	reversePath.AssertResultCount(t, "items", 1)
 
@@ -135,13 +135,13 @@ collaborators: [person/ada, person/bob]
 		q     string
 		count int
 	}{
-		{"type:company refd(type:task .project.company==this)", 0},
-		{"type:person refd(trait:related .value==this)", 1},
+		{"type:company as $c refd(type:task .project.company==$c)", 0},
+		{"type:person as $p refd(trait:related .value==$p)", 1},
 		{"type:task has(section has(section))", 1},
 		{"type:person refd([[task/one#work]])", 1},
 		{"type:person refd(section .title==Work)", 1},
-		{"type:task any(.collaborators, .team!=this.owner.team)", 1},
-		{"type:task any(.collaborators, _==this.owner)", 1},
+		{"type:task as $t any(.collaborators, .team!=$t.owner.team)", 1},
+		{"type:task as $t any(.collaborators, _==$t.owner)", 1},
 	} {
 		t.Run(tc.q, func(t *testing.T) {
 			result := v.RunCLI("query", tc.q)
@@ -159,8 +159,21 @@ collaborators: [person/ada, person/bob]
 		t.Fatal("expected invalid path to fail")
 	}
 
-	topThis := v.RunCLI("query", "type:task .owner==this")
-	if topThis.OK {
-		t.Fatal("expected top-level this to fail")
+	unbound := v.RunCLI("query", "type:task .owner==$p")
+	if unbound.OK {
+		t.Fatal("expected unbound binding to fail")
 	}
+
+	correlated := v.RunCLI("query", "type:task as $t refs(type:project refd($t))")
+	correlated.MustSucceed(t)
+	correlated.AssertResultCount(t, "items", 1)
+
+	unused := v.RunCLI("query", "type:task as $t")
+	unused.MustSucceed(t)
+	unused.AssertHasWarning(t, "QUERY_BINDING_UNUSED")
+
+	unresolved := v.RunCLI("query", "section within([[nope/missing]])")
+	unresolved.MustSucceed(t)
+	unresolved.AssertResultCount(t, "items", 0)
+	unresolved.AssertHasWarning(t, "QUERY_TARGET_UNRESOLVED")
 }

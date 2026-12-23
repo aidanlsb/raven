@@ -9,13 +9,51 @@ import (
 
 const recursivePredicateMaxDepth = 100
 
-// buildHasPredicateSQL builds SQL for has(section...) or has(trait:...) predicates.
+// containedTarget returns the kind of a has()/contains() argument and a
+// builder for its match condition on an inner row alias. The argument is
+// either a section/trait subquery or a binding of a section or trait.
+func (e *Executor) containedTarget(predName, targetVar string, sub *Query) (QueryType, func(string) (string, []interface{}, error), error) {
+	if targetVar != "" {
+		bound, err := e.bindingSubject(targetVar)
+		if err != nil {
+			return 0, nil, err
+		}
+		if bound.root != QueryTypeTrait && bound.root != QueryTypeSection {
+			return 0, nil, fmt.Errorf("%s($%s) requires a section or trait binding", predName, targetVar)
+		}
+		return bound.root, func(inner string) (string, []interface{}, error) {
+			return fmt.Sprintf("%s.id = %s.id", inner, bound.alias), nil, nil
+		}, nil
+	}
+	if sub == nil {
+		return 0, nil, fmt.Errorf("%s() expects a section or trait query", predName)
+	}
+	switch sub.Type {
+	case QueryTypeTrait:
+		return QueryTypeTrait, func(inner string) (string, []interface{}, error) {
+			return e.traitSubqueryCondition(sub, inner)
+		}, nil
+	case QueryTypeSection:
+		return QueryTypeSection, func(inner string) (string, []interface{}, error) {
+			return e.sectionSubqueryCondition(sub, inner)
+		}, nil
+	default:
+		return 0, nil, fmt.Errorf("%s() expects a section or trait query", predName)
+	}
+}
+
+// buildHasPredicateSQL builds SQL for has(section...), has(trait:...), and
+// has($binding) predicates.
 func (e *Executor) buildHasPredicateSQL(p *HasPredicate, alias string) (string, []interface{}, error) {
 	scopeID := fmt.Sprintf("%s.id", alias)
-	switch p.SubQuery.Type {
+	kind, condFor, err := e.containedTarget("has", p.TargetVar, p.SubQuery)
+	if err != nil {
+		return "", nil, err
+	}
+	switch kind {
 	case QueryTypeTrait:
 		trait := e.nextAlias("t")
-		cond, args, err := e.traitSubqueryCondition(p.SubQuery, trait)
+		cond, args, err := condFor(trait)
 		if err != nil {
 			return "", nil, err
 		}
@@ -27,9 +65,9 @@ func (e *Executor) buildHasPredicateSQL(p *HasPredicate, alias string) (string, 
 			sql = "NOT " + sql
 		}
 		return sql, args, nil
-	case QueryTypeSection:
+	default:
 		child := e.nextAlias("child_s")
-		cond, args, err := e.sectionSubqueryCondition(p.SubQuery, child)
+		cond, args, err := condFor(child)
 		if err != nil {
 			return "", nil, err
 		}
@@ -41,18 +79,21 @@ func (e *Executor) buildHasPredicateSQL(p *HasPredicate, alias string) (string, 
 			sql = "NOT " + sql
 		}
 		return sql, args, nil
-	default:
-		return "", nil, fmt.Errorf("has() expects a section or trait query")
 	}
 }
 
-// buildContainsPredicateSQL builds SQL for recursive contains(section...) or contains(trait:...) predicates.
+// buildContainsPredicateSQL builds SQL for recursive contains(section...),
+// contains(trait:...), and contains($binding) predicates.
 func (e *Executor) buildContainsPredicateSQL(p *ContainsPredicate, alias string) (string, []interface{}, error) {
 	scopeID := fmt.Sprintf("%s.id", alias)
-	switch p.SubQuery.Type {
+	kind, condFor, err := e.containedTarget("contains", p.TargetVar, p.SubQuery)
+	if err != nil {
+		return "", nil, err
+	}
+	switch kind {
 	case QueryTypeTrait:
 		trait := e.nextAlias("t")
-		cond, args, err := e.traitSubqueryCondition(p.SubQuery, trait)
+		cond, args, err := condFor(trait)
 		if err != nil {
 			return "", nil, err
 		}
@@ -73,9 +114,9 @@ func (e *Executor) buildContainsPredicateSQL(p *ContainsPredicate, alias string)
 			sql = "NOT " + sql
 		}
 		return sql, args, nil
-	case QueryTypeSection:
+	default:
 		desc := e.nextAlias("desc_s")
-		cond, args, err := e.sectionSubqueryCondition(p.SubQuery, desc)
+		cond, args, err := condFor(desc)
 		if err != nil {
 			return "", nil, err
 		}
@@ -98,8 +139,6 @@ func (e *Executor) buildContainsPredicateSQL(p *ContainsPredicate, alias string)
 			sql = "NOT " + sql
 		}
 		return sql, args, nil
-	default:
-		return "", nil, fmt.Errorf("contains() expects a section or trait query")
 	}
 }
 
@@ -108,7 +147,7 @@ func (e *Executor) buildInPredicateSQL(p *InPredicate, alias string, root QueryT
 	if parentExpr == "" {
 		return "", nil, fmt.Errorf("in() is not valid for this query")
 	}
-	return e.buildScopeMatchPredicate(p.Target, p.SubQuery, parentExpr, p.Negated())
+	return e.buildScopeMatchPredicate(scopeTarget{pred: "in", target: p.Target, targetVar: p.TargetVar, subQuery: p.SubQuery}, parentExpr, p.Negated())
 }
 
 func (e *Executor) buildWithinPredicateSQL(p *WithinPredicate, alias string, root QueryType) (string, []interface{}, error) {
@@ -121,7 +160,7 @@ func (e *Executor) buildWithinPredicateSQL(p *WithinPredicate, alias string, roo
 		return "", nil, fmt.Errorf("within() is not valid for this query")
 	}
 
-	targetCond, targetArgs, err := e.scopeMatcherCondition(p.Target, p.SubQuery, "anc")
+	targetCond, targetArgs, err := e.scopeMatcherCondition(withinScopeTarget(p), "anc")
 	if err != nil {
 		return "", nil, err
 	}
@@ -157,6 +196,10 @@ func (e *Executor) withinTargetIsFileObject(p *WithinPredicate) bool {
 	if p.SubQuery != nil {
 		return p.SubQuery.Type == QueryTypeObject
 	}
+	if p.TargetVar != "" {
+		bound, err := e.bindingSubject(p.TargetVar)
+		return err == nil && bound.root == QueryTypeObject
+	}
 	if p.Target == "" {
 		return false
 	}
@@ -178,7 +221,7 @@ func (e *Executor) buildWithinFileObjectSQL(p *WithinPredicate, alias string, ro
 	if fileObjectExpr == "" {
 		return "", nil, fmt.Errorf("within() is not valid for this query")
 	}
-	targetCond, args, err := e.scopeMatcherCondition(p.Target, p.SubQuery, "anc")
+	targetCond, args, err := e.scopeMatcherCondition(withinScopeTarget(p), "anc")
 	if err != nil {
 		return "", nil, err
 	}
@@ -204,8 +247,21 @@ func fileObjectExpr(alias string, root QueryType) string {
 	}
 }
 
-func (e *Executor) buildScopeMatchPredicate(target string, subQuery *Query, candidateExpr string, negated bool) (string, []interface{}, error) {
-	targetCond, args, err := e.scopeMatcherCondition(target, subQuery, "candidate")
+// scopeTarget is the argument of an in()/within() predicate: exactly one of
+// a literal target, a binding, or a scope subquery.
+type scopeTarget struct {
+	pred      string
+	target    string
+	targetVar string
+	subQuery  *Query
+}
+
+func withinScopeTarget(p *WithinPredicate) scopeTarget {
+	return scopeTarget{pred: "within", target: p.Target, targetVar: p.TargetVar, subQuery: p.SubQuery}
+}
+
+func (e *Executor) buildScopeMatchPredicate(st scopeTarget, candidateExpr string, negated bool) (string, []interface{}, error) {
+	targetCond, args, err := e.scopeMatcherCondition(st, "candidate")
 	if err != nil {
 		return "", nil, err
 	}
@@ -220,14 +276,25 @@ func (e *Executor) buildScopeMatchPredicate(target string, subQuery *Query, cand
 	return cond, args, nil
 }
 
-func (e *Executor) scopeMatcherCondition(target string, subQuery *Query, alias string) (string, []interface{}, error) {
-	if target != "" {
-		resolvedTarget, err := e.resolveTarget(target)
+func (e *Executor) scopeMatcherCondition(st scopeTarget, alias string) (string, []interface{}, error) {
+	if st.target != "" {
+		resolvedTarget, err := e.resolvePredicateTarget(st.pred, st.target, false)
 		if err != nil {
 			return "", nil, err
 		}
 		return fmt.Sprintf("%s.id = ?", alias), []interface{}{resolvedTarget}, nil
 	}
+	if st.targetVar != "" {
+		bound, err := e.bindingSubject(st.targetVar)
+		if err != nil {
+			return "", nil, err
+		}
+		if bound.root != QueryTypeObject && bound.root != QueryTypeSection {
+			return "", nil, fmt.Errorf("%s($%s) requires an object or section binding", st.pred, st.targetVar)
+		}
+		return fmt.Sprintf("%s.id = %s.id", alias, bound.alias), nil, nil
+	}
+	subQuery := st.subQuery
 	if subQuery == nil {
 		return "", nil, fmt.Errorf("scope predicate requires a target or subquery")
 	}
@@ -258,7 +325,7 @@ func (e *Executor) scopeMatcherCondition(target string, subQuery *Query, alias s
 }
 
 func (e *Executor) buildObjectWhereForAlias(q *Query, alias string) (string, []interface{}, error) {
-	restore := e.pushQuerySubject(subjectFrame{alias: alias, root: QueryTypeObject, typeName: q.TypeName})
+	restore := e.pushQuerySubject(subjectFrame{alias: alias, root: QueryTypeObject, typeName: q.TypeName, binding: q.Binding})
 	defer restore()
 	conditions := []string{fmt.Sprintf("%s.type = ?", alias)}
 	args := []interface{}{q.TypeName}
@@ -277,7 +344,7 @@ func (e *Executor) sectionSubqueryCondition(q *Query, alias string) (string, []i
 	if q.Type != QueryTypeSection {
 		return "", nil, fmt.Errorf("expected section subquery")
 	}
-	restore := e.pushQuerySubject(subjectFrame{alias: alias, root: QueryTypeSection})
+	restore := e.pushQuerySubject(subjectFrame{alias: alias, root: QueryTypeSection, binding: q.Binding})
 	defer restore()
 	if q.Predicate == nil {
 		return "1=1", nil, nil
@@ -289,7 +356,7 @@ func (e *Executor) traitSubqueryCondition(q *Query, alias string) (string, []int
 	if q.Type != QueryTypeTrait {
 		return "", nil, fmt.Errorf("expected trait subquery")
 	}
-	restore := e.pushQuerySubject(subjectFrame{alias: alias, root: QueryTypeTrait, typeName: q.TypeName})
+	restore := e.pushQuerySubject(subjectFrame{alias: alias, root: QueryTypeTrait, typeName: q.TypeName, binding: q.Binding})
 	defer restore()
 	conditions := []string{fmt.Sprintf("%s.trait_type = ?", alias)}
 	args := []interface{}{q.TypeName}
@@ -330,7 +397,7 @@ func scopeParentExpr(alias string, root QueryType) string {
 	}
 }
 
-// buildRefsPredicateSQL builds SQL for refs([[target]]) or refs(type:...)
+// buildRefsPredicateSQL builds SQL for refs([[target]]), refs($binding), or refs(type:...)
 // predicates. Object roots include references from the whole file, trait roots
 // include references from the trait's source line, and section roots include
 // references from the section's complete subtree.
@@ -345,7 +412,7 @@ func (e *Executor) buildRefsPredicateSQL(p *RefsPredicate, alias string, root Qu
 	var args []interface{}
 
 	if p.Target != "" {
-		resolvedTarget, err := e.resolveTarget(p.Target)
+		resolvedTarget, err := e.resolvePredicateTarget("refs", p.Target, true)
 		if err != nil {
 			return "", nil, err
 		}
@@ -355,6 +422,18 @@ func (e *Executor) buildRefsPredicateSQL(p *RefsPredicate, alias string, root Qu
 			WHERE %s AND %s
 		)`, rAlias, sourceCond, targetCond)
 		args = append(args, targetArgs...)
+	} else if p.TargetVar != "" {
+		bound, err := e.bindingSubject(p.TargetVar)
+		if err != nil {
+			return "", nil, err
+		}
+		if bound.root != QueryTypeObject && bound.root != QueryTypeSection {
+			return "", nil, fmt.Errorf("refs($%s) requires an object or section binding", p.TargetVar)
+		}
+		cond = fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM refs %s
+			WHERE %s AND %s
+		)`, rAlias, sourceCond, refResolvedIDPreferredMatchSQL(rAlias, bound.alias+".id"))
 	} else if p.SubQuery != nil {
 		var targetTable string
 		var targetAlias string

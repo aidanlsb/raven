@@ -143,7 +143,7 @@ func (e *Executor) buildEntityWhereClause(q *Query, spec entitySQLSpec) (string,
 		if q.Type == QueryTypeObject || q.Type == QueryTypeTrait {
 			typeName = q.TypeName
 		}
-		restore := e.pushQuerySubject(subjectFrame{alias: spec.alias, root: q.Type, typeName: q.TypeName})
+		restore := e.pushQuerySubject(subjectFrame{alias: spec.alias, root: q.Type, typeName: q.TypeName, binding: q.Binding})
 		defer restore()
 		cond, predArgs, err := e.buildPredicateSQL(q.Type, q.Predicate, spec.alias, typeName)
 		if err != nil {

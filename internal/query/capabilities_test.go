@@ -41,7 +41,7 @@ func representativePredicate(kind predKind) Predicate {
 	case predKindContent:
 		return &ContentPredicate{SearchTerm: "term"}
 	case predKindAt:
-		return &AtPredicate{Target: "x"}
+		return &AtPredicate{TargetVar: "x"}
 	case predKindMembership:
 		return &MembershipPredicate{Path: fieldPathFromName("x"), SubQuery: &Query{Type: QueryTypeObject, TypeName: "note"}}
 	default:

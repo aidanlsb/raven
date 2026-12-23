@@ -196,9 +196,9 @@ rvn query 'type:meeting refs(type:project .status==active)'
 rvn query 'type:task .project.status==active'
 rvn query 'type:task .project.company.tier==1'
 
-# Named-edge reverse uses this (immediately enclosing subject)
-rvn query 'type:person refd(type:task .owner==this .status==open)'
-rvn query 'type:company refd(type:project .company==this refd(type:task .project==this))'
+# Named-edge reverse: bind the outer row with `as $name`, then compare to it
+rvn query 'type:person as $p refd(type:task .owner==$p .status==open)'
+rvn query 'type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))'
 
 # A reference field points at an object matching a query
 rvn query 'type:doc oneof(.project, type:project .status==active)'
@@ -217,16 +217,18 @@ rvn query 'trait:todo refs([[person/freya]])'
 | `refd(...)` | Item is referenced by a source or query match (`type:<t>` and `section` roots only; not `trait:` or `link`) |
 
 `refd(...)` accepts `[[target]]`, `type:...`, `trait:...`, or `section ...` as
-the referencing source. Section sources include nested headings. A filter
-using `this` still requires a direct reference. To test where one specific
-reference points, use `oneof(.field, type:...)`, as in
-`type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`.
+the referencing source, or a binding such as `refd($p)`. Section sources
+include nested headings. A filter that compares with a binding still requires
+a direct reference. To test where one specific reference points, use
+`oneof(.field, type:...)`, as in
+`type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))`.
 
 `refs()` accepts nested queries, wiki-links, or bare target shorthand. Prefer
 canonical IDs in direct targets, especially in saved queries; bare shorthand is
 resolution sugar and can become ambiguous as the vault grows. Direct
 `refs([[target]])` matches a resolved reference on its canonical target id;
-unresolved references still match on the stored raw target. See
+unresolved references still match on the stored raw target. A direct target
+that resolves to nothing raises a `QUERY_TARGET_UNRESOLVED` warning. See
 the [query language reference](../querying/query-language.md) for full syntax.
 
 ## Reference maintenance

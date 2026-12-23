@@ -18,7 +18,7 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `any(.field, _ == value)` (explicit)
 - List membership: `oneof(.field, [a, b, c])` (this is set membership, NOT the scope predicate `in(...)`)
 - Query membership: `oneof(.project, type:project .status==active)` (where one reference points)
-  - `type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`
+  - `type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))`
   - `trait:project oneof(.value, type:project .status==active)` (the trait's own value)
   - `type:meeting any(.with, oneof(_, type:person .team==engineering))` (reference arrays)
   - `!oneof(...)` includes missing references; add `exists(.project)` to exclude them
@@ -30,11 +30,14 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `type:task .project.company.tier==1`
   - `type:task any(.collaborators, .team==infra)`
   - `type:task .due>.created` (RHS path, not the literal `".created"`)
-- `this` names the enclosing query subject or the root object in a top-level reference array.
-  - `type:person refd(type:task .owner==this .status==open)`
-  - `type:company refd(type:project .company==this refd(type:task .project==this))` (multi-hop reverse)
-  - `type:person refd(type:task any(.collaborators, _==this))`
-  - `type:task any(.collaborators, _==this.owner)`
+- Named bindings: `as $name` right after a root names its row; use `$name` anywhere inside. No `this` keyword.
+  - `type:person as $p refd(type:task .owner==$p .status==open)`
+  - `type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))` (multi-hop reverse)
+  - `type:person as $p refd(type:task any(.collaborators, _==$p))`
+  - `type:task as $t any(.collaborators, _==$t.owner)`
+  - Binding targets: `within($p)`, `in($s)`, `refs($p)`, `refd($p)` take object/section bindings; `has($t)`, `contains($t)` take section/trait bindings; `at($t)` takes a trait binding
+  - `trait:todo as $t within(section contains(trait:priority at($t)))` (correlated across levels)
+  - Unused bindings warn with `QUERY_BINDING_UNUSED`; unresolved literal targets warn with `QUERY_TARGET_UNRESOLVED`
 - References:
   - `refs([[target]])` (objects/traits that reference target; any edge)
   - `refs(type:project .status==active)`

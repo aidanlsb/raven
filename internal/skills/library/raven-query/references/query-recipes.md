@@ -18,8 +18,9 @@ Lead with the forgiving scope forms `contains(...)`/`within(...)`; traits attach
 ```bash
 rvn query 'type:meeting refs([[project/website]])' --json
 rvn query 'type:task .project.status==active' --json
-rvn query 'type:person refd(type:task .owner==this .status==open)' --json
-rvn query 'type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))' --json
+rvn query 'type:person as $p refd(type:task .owner==$p .status==open)' --json
+rvn query 'type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))' --json
+rvn query 'trait:todo as $t within(section contains(trait:priority at($t)))' --json
 rvn query 'type:meeting any(.with, oneof(_, type:person .team==engineering))' --json
 rvn query 'section within(type:project .status==active)' --json
 rvn query 'type:project contains(trait:todo .value==todo)' --json

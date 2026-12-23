@@ -22,6 +22,9 @@ type RunResult struct {
 	Traits   []model.Trait
 	Sections []model.Section
 	Links    []model.Link
+	// Warnings are non-fatal execution diagnostics, such as literal
+	// predicate targets that do not resolve.
+	Warnings []Warning
 }
 
 // Run executes a parsed query in the requested mode against any root
@@ -38,6 +41,16 @@ type RunResult struct {
 //     skipped past every remaining row.
 func (e *Executor) Run(q *Query, req RunRequest) (*RunResult, error) {
 	scoped := e.withExecutionNow()
+	result, err := scoped.run(q, req)
+	if err != nil {
+		return nil, err
+	}
+	result.Warnings = scoped.warnings.list()
+	return result, nil
+}
+
+func (e *Executor) run(q *Query, req RunRequest) (*RunResult, error) {
+	scoped := e
 	result := &RunResult{}
 
 	if req.CountOnly {

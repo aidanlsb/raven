@@ -38,6 +38,7 @@ const (
 	TokenEqEq                 // ==
 	TokenBangEq               // !=
 	TokenComma                // ,
+	TokenVar                  // $name or $name.field.path (Value excludes the $)
 	TokenError                // error token
 )
 
@@ -95,6 +96,8 @@ func (t TokenType) String() string {
 		return "'!='"
 	case TokenComma:
 		return "','"
+	case TokenVar:
+		return "binding"
 	case TokenError:
 		return "error"
 	default:
@@ -215,6 +218,8 @@ func (l *Lexer) NextToken() Token {
 		}
 		// Otherwise it's an identifier
 		return l.scanIdent()
+	case '$':
+		return l.scanVar()
 	case '_':
 		// Check if it's a standalone _ or part of an identifier
 		// Standalone _ is followed by nothing, whitespace, '.', ':', or EOF
@@ -246,6 +251,22 @@ func (l *Lexer) scanIdent() Token {
 	}
 	value := l.input[start:l.pos]
 	return Token{Type: TokenIdent, Value: value, Pos: start}
+}
+
+// scanVar scans a binding reference: `$name` or `$name.field.path`. The token
+// value excludes the `$`. Name syntax is checked by the parser so it can
+// report a precise error.
+func (l *Lexer) scanVar() Token {
+	start := l.pos
+	l.pos++ // consume '$'
+	nameStart := l.pos
+	for l.pos < len(l.input) && isIdentChar(l.input[l.pos]) {
+		l.pos++
+	}
+	if l.pos == nameStart {
+		return Token{Type: TokenError, Value: "$ must be followed by a binding name", Pos: start}
+	}
+	return Token{Type: TokenVar, Value: l.input[nameStart:l.pos], Pos: start}
 }
 
 func (l *Lexer) scanReference() Token {

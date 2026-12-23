@@ -7,19 +7,38 @@ import (
 	"github.com/aidanlsb/raven/internal/schema"
 )
 
-// validateCtx is the subject of the query currently being validated, plus the
-// immediately enclosing query (for `this`) and optional array-element context.
+// validateCtx is the subject of the query currently being validated, the
+// bindings in scope, and optional array-element context.
 type validateCtx struct {
 	root       QueryType
 	typeName   string
 	typeDef    *schema.TypeDefinition
-	outer      *validateCtx
+	scope      *bindingScope
 	inArray    bool
 	elemType   schema.FieldType
 	elemTarget string
 	// subject is the query being validated when this context describes an
-	// array element. Nested queries inside the element bind this to it.
+	// array element.
 	subject *validateCtx
+}
+
+// bindingScope is one `as $name` binding and the bindings that enclose it.
+// Scopes are lexical: a binding is visible in every query nested under its
+// root and nowhere else.
+type bindingScope struct {
+	name   string
+	ctx    *validateCtx
+	parent *bindingScope
+	used   bool
+}
+
+func (s *bindingScope) lookup(name string) *bindingScope {
+	for cur := s; cur != nil; cur = cur.parent {
+		if cur.name == name {
+			return cur
+		}
+	}
+	return nil
 }
 
 func (c *validateCtx) clone() *validateCtx {
@@ -31,7 +50,20 @@ func (c *validateCtx) clone() *validateCtx {
 }
 
 func (v *Validator) contextForQuery(q *Query, outer *validateCtx) (*validateCtx, error) {
-	ctx := &validateCtx{root: q.Type, typeName: q.TypeName, outer: outer}
+	ctx := &validateCtx{root: q.Type, typeName: q.TypeName}
+	if outer != nil {
+		ctx.scope = outer.scope
+	}
+	if q.Binding != "" {
+		if ctx.scope.lookup(q.Binding) != nil {
+			return nil, &ValidationError{
+				Message:    fmt.Sprintf("$%s is already bound by an enclosing query", q.Binding),
+				Suggestion: "Use a different name for the inner binding",
+			}
+		}
+		ctx.scope = &bindingScope{name: q.Binding, ctx: ctx, parent: ctx.scope}
+		v.declared = append(v.declared, ctx.scope)
+	}
 	if q.Type == QueryTypeObject && strings.EqualFold(q.TypeName, "section") {
 		return nil, &ValidationError{
 			Message:    "type:section is not a valid query root",
@@ -127,14 +159,20 @@ func (v *Validator) validateLegalObjectPredicateCtx(ctx *validateCtx, pred Predi
 	case *ArrayQuantifierPredicate:
 		return v.validateArrayQuantifierPredicateCtx(ctx, p)
 	case *HasPredicate:
-		return v.validateQueryCtx(p.SubQuery, ctx)
+		return v.validateContainedArg(ctx, "has", p.TargetVar, p.SubQuery)
 	case *ContainsPredicate:
-		return v.validateQueryCtx(p.SubQuery, ctx)
+		return v.validateContainedArg(ctx, "contains", p.TargetVar, p.SubQuery)
 	case *RefsPredicate:
+		if p.TargetVar != "" {
+			return v.validateBindingTarget(ctx, "refs", p.TargetVar, referenceableKinds)
+		}
 		return v.validateRefsSubquery(p.SubQuery, ctx)
 	case *LinksPredicate:
 		return validateLinkPredicate(p.LinkPredicate)
 	case *RefdPredicate:
+		if p.TargetVar != "" {
+			return v.validateBindingTarget(ctx, "refd", p.TargetVar, referenceableKinds)
+		}
 		return v.validateRefdSubquery(p.SubQuery, ctx)
 	case *ContentPredicate:
 		return validateContentTerm(p)
@@ -149,14 +187,14 @@ func (v *Validator) validateLegalTraitPredicateCtx(ctx *validateCtx, pred Predic
 	case *FieldPredicate:
 		return v.validateTraitFieldPredicateCtx(ctx, p)
 	case *StringFuncPredicate:
-		if err := v.validatePathUsesThis(ctx, p.path()); err != nil {
+		if err := v.validatePathBinding(ctx, p.path()); err != nil {
 			return err
 		}
-		if p.IsElementRef || p.Field != "value" || p.path().hasHops() || p.path().This {
+		if p.IsElementRef || p.Field != "value" || p.path().hasHops() || p.path().IsBound() {
 			fieldLabel := "." + p.Field
 			if p.IsElementRef {
 				fieldLabel = "_"
-			} else if p.path().This || p.path().hasHops() {
+			} else if p.path().IsBound() || p.path().hasHops() {
 				fieldLabel = p.path().String()
 			}
 			return &ValidationError{
@@ -170,16 +208,22 @@ func (v *Validator) validateLegalTraitPredicateCtx(ctx *validateCtx, pred Predic
 	case *MembershipPredicate:
 		return v.validateMembershipPredicateCtx(ctx, p)
 	case *InPredicate:
-		return v.validateScopeSubquery(QueryTypeTrait, "in", p.SubQuery, ctx)
+		return v.validateScopeArg(ctx, QueryTypeTrait, "in", p.TargetVar, p.SubQuery)
 	case *WithinPredicate:
-		return v.validateScopeSubquery(QueryTypeTrait, "within", p.SubQuery, ctx)
+		return v.validateScopeArg(ctx, QueryTypeTrait, "within", p.TargetVar, p.SubQuery)
 	case *RefsPredicate:
+		if p.TargetVar != "" {
+			return v.validateBindingTarget(ctx, "refs", p.TargetVar, referenceableKinds)
+		}
 		return v.validateRefsSubquery(p.SubQuery, ctx)
 	case *LinksPredicate:
 		return validateLinkPredicate(p.LinkPredicate)
 	case *ContentPredicate:
 		return validateContentTerm(p)
 	case *AtPredicate:
+		if p.TargetVar != "" {
+			return v.validateBindingTarget(ctx, "at", p.TargetVar, []QueryType{QueryTypeTrait})
+		}
 		if p.SubQuery != nil {
 			if p.SubQuery.Type != QueryTypeTrait {
 				return &ValidationError{
@@ -212,7 +256,7 @@ func (v *Validator) validateLegalSectionPredicateCtx(ctx *validateCtx, pred Pred
 			return validateNumericFieldPredicate("section", p)
 		}
 	case *StringFuncPredicate:
-		if err := v.validatePathUsesThis(ctx, p.path()); err != nil {
+		if err := v.validatePathBinding(ctx, p.path()); err != nil {
 			return err
 		}
 		if p.IsElementRef {
@@ -221,7 +265,7 @@ func (v *Validator) validateLegalSectionPredicateCtx(ctx *validateCtx, pred Pred
 				Suggestion: `Use includes(.title, "..."), startswith(.slug, "..."), or matches(.file_path, "...")`,
 			}
 		}
-		if p.path().hasHops() || p.path().This {
+		if p.path().hasHops() || p.path().IsBound() {
 			return &ValidationError{
 				Message:    fmt.Sprintf("section queries do not support field paths (%s)", p.path().String()),
 				Suggestion: "Use a built-in section field such as .title or .slug",
@@ -241,18 +285,24 @@ func (v *Validator) validateLegalSectionPredicateCtx(ctx *validateCtx, pred Pred
 		}
 		return validateRegexPattern(p)
 	case *InPredicate:
-		return v.validateScopeSubquery(QueryTypeSection, "in", p.SubQuery, ctx)
+		return v.validateScopeArg(ctx, QueryTypeSection, "in", p.TargetVar, p.SubQuery)
 	case *WithinPredicate:
-		return v.validateScopeSubquery(QueryTypeSection, "within", p.SubQuery, ctx)
+		return v.validateScopeArg(ctx, QueryTypeSection, "within", p.TargetVar, p.SubQuery)
 	case *HasPredicate:
-		return v.validateQueryCtx(p.SubQuery, ctx)
+		return v.validateContainedArg(ctx, "has", p.TargetVar, p.SubQuery)
 	case *ContainsPredicate:
-		return v.validateQueryCtx(p.SubQuery, ctx)
+		return v.validateContainedArg(ctx, "contains", p.TargetVar, p.SubQuery)
 	case *RefsPredicate:
+		if p.TargetVar != "" {
+			return v.validateBindingTarget(ctx, "refs", p.TargetVar, referenceableKinds)
+		}
 		return v.validateRefsSubquery(p.SubQuery, ctx)
 	case *LinksPredicate:
 		return validateLinkPredicate(p.LinkPredicate)
 	case *RefdPredicate:
+		if p.TargetVar != "" {
+			return v.validateBindingTarget(ctx, "refd", p.TargetVar, referenceableKinds)
+		}
 		return v.validateRefdSubquery(p.SubQuery, ctx)
 	case *ContentPredicate:
 		return validateContentTerm(p)
@@ -271,10 +321,10 @@ func (v *Validator) validateLegalLinkPredicateCtx(ctx *validateCtx, pred Predica
 		}
 		return validateLinkPredicate(p)
 	case *StringFuncPredicate:
-		if err := v.validatePathUsesThis(ctx, p.path()); err != nil {
+		if err := v.validatePathBinding(ctx, p.path()); err != nil {
 			return err
 		}
-		if p.path().hasHops() || p.path().This {
+		if p.path().hasHops() || p.path().IsBound() {
 			return &ValidationError{
 				Message:    fmt.Sprintf("link queries do not support field paths (%s)", p.path().String()),
 				Suggestion: "Use a built-in link field such as .ext or .raw_target",
@@ -282,7 +332,7 @@ func (v *Validator) validateLegalLinkPredicateCtx(ctx *validateCtx, pred Predica
 		}
 		return validateLinkPredicate(p)
 	case *WithinPredicate:
-		return v.validateScopeSubquery(QueryTypeLink, "within", p.SubQuery, ctx)
+		return v.validateScopeArg(ctx, QueryTypeLink, "within", p.TargetVar, p.SubQuery)
 	}
 	return nil
 }
@@ -291,9 +341,8 @@ func (v *Validator) validateNonObjectPathRHS(ctx *validateCtx, rhs CompareRHS, r
 	if rhs.Path == nil {
 		return nil
 	}
-	if rhs.Path.This {
-		_, err := v.resolvePath(ctx, *rhs.Path)
-		return err
+	if rhs.Path.IsBound() {
+		return v.validateCompareRHSCtx(ctx, rhs, CompareEq, false)
 	}
 	return &ValidationError{
 		Message:    fmt.Sprintf("unquoted %s on the right-hand side is a path, not a literal", rhs.Path.String()),
@@ -302,10 +351,10 @@ func (v *Validator) validateNonObjectPathRHS(ctx *validateCtx, rhs CompareRHS, r
 }
 
 func (v *Validator) validateSimpleRootFieldPath(ctx *validateCtx, path FieldPath, rootName string) error {
-	if err := v.validatePathUsesThis(ctx, path); err != nil {
+	if err := v.validatePathBinding(ctx, path); err != nil {
 		return err
 	}
-	if path.This || path.hasHops() {
+	if path.IsBound() || path.hasHops() {
 		return &ValidationError{
 			Message:    fmt.Sprintf("%s queries do not support field paths (%s)", rootName, path.String()),
 			Suggestion: fmt.Sprintf("Use a built-in %s field", rootName),
@@ -316,15 +365,8 @@ func (v *Validator) validateSimpleRootFieldPath(ctx *validateCtx, path FieldPath
 
 func (v *Validator) validateTraitFieldPredicateCtx(ctx *validateCtx, p *FieldPredicate) error {
 	path := p.path()
-	if err := v.validatePathUsesThis(ctx, path); err != nil {
-		return err
-	}
-	if path.This {
-		_, err := v.resolvePath(ctx, path)
-		if err != nil {
-			return err
-		}
-		return v.validateCompareRHSCtx(ctx, p.rhs(), p.CompareOp, p.IsExists)
+	if path.IsBound() {
+		return v.validateFieldPredicateCtx(ctx, p)
 	}
 	if path.hasHops() || path.first() != "value" {
 		return &ValidationError{
@@ -339,8 +381,13 @@ func (v *Validator) validateFieldPredicateCtx(ctx *validateCtx, p *FieldPredicat
 	if _, err := v.resolvePath(ctx, p.path()); err != nil {
 		return err
 	}
-	if p.path().IsThisIdentity() && p.CompareOp != CompareEq && p.CompareOp != CompareNeq {
-		return &ValidationError{Message: "subject identity supports only == and !="}
+	if p.path().IsBindingIdentity() {
+		if err := v.validateBindingIdentity(ctx, p.path().Var); err != nil {
+			return err
+		}
+		if p.CompareOp != CompareEq && p.CompareOp != CompareNeq {
+			return &ValidationError{Message: "binding identity supports only == and !="}
+		}
 	}
 	return v.validateCompareRHSCtx(ctx, p.rhs(), p.CompareOp, p.IsExists)
 }
@@ -357,7 +404,7 @@ func (v *Validator) validateObjectStringFuncPredicateCtx(ctx *validateCtx, p *St
 		return err
 	}
 	if resolved != nil && resolved.identity {
-		return &ValidationError{Message: "string functions require a field path, such as this.name"}
+		return &ValidationError{Message: "string functions require a field path, such as $p.name"}
 	}
 	if resolved != nil && resolved.leafDef != nil {
 		if resolved.leafDef.Type.IsArray() {
@@ -402,7 +449,7 @@ func (v *Validator) validateArrayQuantifierPredicateCtx(ctx *validateCtx, p *Arr
 }
 
 func (v *Validator) validateTraitArrayQuantifierPredicateCtx(ctx *validateCtx, p *ArrayQuantifierPredicate) error {
-	if p.path().hasHops() || p.path().This || p.Field != "value" {
+	if p.path().hasHops() || p.path().IsBound() || p.Field != "value" {
 		return &ValidationError{
 			Message:    fmt.Sprintf("array predicates on trait queries only support .value, got %s", p.path().String()),
 			Suggestion: "Use any(.value, ...), all(.value, ...), or none(.value, ...) for array-valued traits",
@@ -430,11 +477,6 @@ func (v *Validator) validateTraitArrayQuantifierPredicateCtx(ctx *validateCtx, p
 
 func arrayElementCtx(parent *validateCtx, elemType schema.FieldType, elemTarget string) *validateCtx {
 	child := parent.clone()
-	// Nested queries already bind this (e.g. _==this in refd).
-	// A top-level ref array has only its containing query to bind.
-	if elemType.IsRef() && child.outer == nil && parent.root == QueryTypeObject {
-		child.outer = parent
-	}
 	child.inArray = true
 	child.subject = parent
 	child.elemType = elemType
@@ -510,7 +552,7 @@ func (v *Validator) validateArrayElementPredicateCtx(ctx *validateCtx, pred Pred
 	default:
 		return &ValidationError{
 			Message:    fmt.Sprintf("unsupported array element predicate type %T", pred),
-			Suggestion: `Use _==value, _==this, .field==value, oneof(_, type:...), or string functions like includes(_, "...")`,
+			Suggestion: `Use _==value, _==$p, .field==value, oneof(_, type:...), or string functions like includes(_, "...")`,
 		}
 	}
 }
@@ -519,25 +561,148 @@ func (v *Validator) validateCompareRHSCtx(ctx *validateCtx, rhs CompareRHS, op C
 	if exists || rhs.Path == nil {
 		return nil
 	}
-	_, err := v.resolvePath(ctx, *rhs.Path)
-	_ = op
-	return err
-}
-
-func (v *Validator) validatePathUsesThis(ctx *validateCtx, path FieldPath) error {
-	if !path.This {
-		return nil
+	if _, err := v.resolvePath(ctx, *rhs.Path); err != nil {
+		return err
 	}
-	if ctx == nil || ctx.outer == nil {
-		return topLevelThisError(path)
+	if rhs.Path.IsBindingIdentity() {
+		if err := v.validateBindingIdentity(ctx, rhs.Path.Var); err != nil {
+			return err
+		}
+		if op != CompareEq && op != CompareNeq {
+			return &ValidationError{Message: "binding identity supports only == and !="}
+		}
 	}
 	return nil
 }
 
-func topLevelThisError(path FieldPath) error {
+// referenceableKinds are the binding kinds that can be referenced, and so
+// compared by identity or used as refs()/refd() targets.
+var referenceableKinds = []QueryType{QueryTypeObject, QueryTypeSection}
+
+// lookupBinding returns the query context bound to name and marks the
+// binding used.
+func (v *Validator) lookupBinding(ctx *validateCtx, name string) (*validateCtx, error) {
+	var scope *bindingScope
+	if ctx != nil {
+		scope = ctx.scope.lookup(name)
+	}
+	if scope == nil {
+		return nil, &ValidationError{
+			Message:    fmt.Sprintf("$%s is not bound by an enclosing query", name),
+			Suggestion: fmt.Sprintf("Bind it with 'as $%s' directly after an enclosing query root, for example type:person as $%s refd(type:task .owner==$%s)", name, name, name),
+		}
+	}
+	scope.used = true
+	return scope.ctx, nil
+}
+
+// validatePathBinding checks that a binding-rooted path names a binding in
+// scope. Paths on the current subject need no check.
+func (v *Validator) validatePathBinding(ctx *validateCtx, path FieldPath) error {
+	if !path.IsBound() {
+		return nil
+	}
+	_, err := v.lookupBinding(ctx, path.Var)
+	return err
+}
+
+// validateBindingIdentity checks that a bare binding compared by identity is
+// a referenceable kind.
+func (v *Validator) validateBindingIdentity(ctx *validateCtx, name string) error {
+	bound, err := v.lookupBinding(ctx, name)
+	if err != nil {
+		return err
+	}
+	if !kindIn(bound.root, referenceableKinds) {
+		return &ValidationError{
+			Message:    fmt.Sprintf("$%s is a %s binding and cannot be compared by identity", name, bindingKindName(bound.root)),
+			Suggestion: fmt.Sprintf("Compare one of its fields instead, for example $%s.value", name),
+		}
+	}
+	return nil
+}
+
+// validateBindingTarget checks a bare binding used as a predicate target.
+func (v *Validator) validateBindingTarget(ctx *validateCtx, predName, name string, allowed []QueryType) error {
+	bound, err := v.lookupBinding(ctx, name)
+	if err != nil {
+		return err
+	}
+	if kindIn(bound.root, allowed) {
+		return nil
+	}
+	names := make([]string, len(allowed))
+	for i, k := range allowed {
+		names[i] = bindingKindName(k)
+	}
 	return &ValidationError{
-		Message:    fmt.Sprintf("%s is only valid in a nested query", path.String()),
-		Suggestion: "Use this inside refs(...), refd(...), or another nested query to refer to the immediately enclosing subject, for example type:person refd(type:task .owner==this)",
+		Message:    fmt.Sprintf("%s($%s) requires %s binding, but $%s is a %s", predName, name, joinKindNames(names), name, bindingKindName(bound.root)),
+		Suggestion: bindingTargetSuggestion(predName),
+	}
+}
+
+// validateScopeArg checks an in()/within() argument: a binding or subquery.
+// Literal targets need no validation.
+func (v *Validator) validateScopeArg(ctx *validateCtx, root QueryType, kind, targetVar string, sub *Query) error {
+	if targetVar != "" {
+		return v.validateBindingTarget(ctx, kind, targetVar, referenceableKinds)
+	}
+	return v.validateScopeSubquery(root, kind, sub, ctx)
+}
+
+// validateContainedArg checks a has()/contains() argument.
+func (v *Validator) validateContainedArg(ctx *validateCtx, kind, targetVar string, sub *Query) error {
+	if targetVar != "" {
+		return v.validateBindingTarget(ctx, kind, targetVar, []QueryType{QueryTypeSection, QueryTypeTrait})
+	}
+	return v.validateQueryCtx(sub, ctx)
+}
+
+func kindIn(kind QueryType, kinds []QueryType) bool {
+	for _, k := range kinds {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
+
+func bindingKindName(kind QueryType) string {
+	switch kind {
+	case QueryTypeObject:
+		return "object"
+	case QueryTypeTrait:
+		return "trait"
+	case QueryTypeSection:
+		return "section"
+	case QueryTypeLink:
+		return "link"
+	default:
+		return "unknown"
+	}
+}
+
+func joinKindNames(names []string) string {
+	article := "a"
+	if len(names) > 0 && strings.HasPrefix(names[0], "o") {
+		article = "an"
+	}
+	if len(names) == 1 {
+		return article + " " + names[0]
+	}
+	return article + " " + strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}
+
+func bindingTargetSuggestion(predName string) string {
+	switch predName {
+	case "in", "within":
+		return "Only objects and sections contain other rows"
+	case "has", "contains":
+		return "Only sections and traits are contained in other rows"
+	case "at":
+		return "at() relates traits on the same line"
+	default:
+		return "Only objects and sections can be referenced"
 	}
 }
 
@@ -549,20 +714,20 @@ type resolvedPath struct {
 }
 
 func (v *Validator) resolvePath(ctx *validateCtx, path FieldPath) (*resolvedPath, error) {
-	if err := v.validatePathUsesThis(ctx, path); err != nil {
-		return nil, err
-	}
-
 	start := ctx
-	if path.This {
-		start = ctx.outer
+	if path.IsBound() {
+		bound, err := v.lookupBinding(ctx, path.Var)
+		if err != nil {
+			return nil, err
+		}
+		start = bound
 	}
 
 	if path.IsIdentity() {
 		return &resolvedPath{identity: true, leafTypeName: start.typeName}, nil
 	}
 
-	if ctx.inArray && !path.This {
+	if ctx.inArray && !path.IsBound() {
 		return v.resolvePathOnType(ctx.elemTarget, path.Fields, path)
 	}
 
@@ -578,7 +743,7 @@ func (v *Validator) resolvePath(ctx *validateCtx, path FieldPath) (*resolvedPath
 		}
 		return nil, &ValidationError{
 			Message:    fmt.Sprintf("trait queries do not support field path %s", path.String()),
-			Suggestion: "Use .value for the trait value, or this.field to read the enclosing subject",
+			Suggestion: "Use .value for the trait value, or $name.field to read a bound subject",
 		}
 	case QueryTypeSection, QueryTypeLink:
 		if path.hasHops() {
@@ -629,7 +794,7 @@ func (v *Validator) resolvePathOnTypeDef(typeName string, typeDef *schema.TypeDe
 	for i, field := range fields {
 		fieldDef, err := v.fieldDefinitionForType(currentType, currentDef, field)
 		if err != nil {
-			if i == 0 && !display.This {
+			if i == 0 && !display.IsBound() {
 				return nil, err
 			}
 			return nil, &ValidationError{
@@ -674,7 +839,7 @@ func (v *Validator) resolvePathOnTypeDef(typeName string, typeDef *schema.TypeDe
 
 // validateMembershipPredicateCtx checks oneof(<reference>, type:...). The
 // left operand must name one reference. The query supplies the matching
-// objects and binds this to the enclosing query subject.
+// objects; enclosing bindings stay in scope inside it.
 func (v *Validator) validateMembershipPredicateCtx(ctx *validateCtx, p *MembershipPredicate) error {
 	sub := p.SubQuery
 	if sub == nil || sub.Type != QueryTypeObject {
@@ -743,10 +908,14 @@ func (v *Validator) membershipOperandTarget(ctx *validateCtx, p *MembershipPredi
 	}
 
 	start := ctx
-	if path.This {
-		start = ctx.outer
+	if path.IsBound() {
+		bound, err := v.lookupBinding(ctx, path.Var)
+		if err != nil {
+			return "", err
+		}
+		start = bound
 	}
-	onElement := ctx.inArray && !path.This
+	onElement := ctx.inArray && !path.IsBound()
 	if !onElement && start.root == QueryTypeTrait {
 		traitDef := v.schema.Traits[start.typeName]
 		switch {

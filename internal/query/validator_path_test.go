@@ -60,21 +60,21 @@ func TestValidator_FieldPaths(t *testing.T) {
 		{query: "type:task exists(.project.name)"},
 		{query: "type:task oneof(.project.status, [active, backlog])"},
 		{query: "type:task any(.collaborators, .team==infra)"},
-		{query: "type:person refd(type:task .owner==this .status==open)"},
-		{query: "type:person refd(type:task this.lead==ada)"},
-		{query: "type:company refd(type:project .company==this refd(type:task .project==this))"},
-		{query: "type:person refd(type:task any(.collaborators, _==this))"},
+		{query: "type:person as $p refd(type:task .owner==$p .status==open)"},
+		{query: "type:person as $p refd(type:task $p.lead==ada)"},
+		{query: "type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))"},
+		{query: "type:person as $p refd(type:task any(.collaborators, _==$p))"},
 		{query: "type:task .due>.created"},
-		{query: "type:task any(.collaborators, .lead==this.owner)"},
-		{query: "type:task any(.collaborators, .lead==this.unknown)", wantErr: "has no field"},
-		{query: "section refd(type:task .status==this.unknown)", wantErr: "section has no field"},
+		{query: "type:task as $t any(.collaborators, .lead==$t.owner)"},
+		{query: "type:task as $t any(.collaborators, .lead==$t.unknown)", wantErr: "has no field"},
+		{query: "section as $s refd(type:task .status==$s.unknown)", wantErr: "section has no field"},
 		{
-			query:   "type:task .owner==this",
-			wantErr: "only valid in a nested query",
+			query:   "type:task .owner==$p",
+			wantErr: "is not bound by an enclosing query",
 		},
 		{
-			query:   "type:task this.status==open",
-			wantErr: "only valid in a nested query",
+			query:   "type:task $t.status==open",
+			wantErr: "is not bound by an enclosing query",
 		},
 		{
 			query:       "type:task .status.active==yes",
@@ -122,9 +122,9 @@ func TestValidator_FieldPaths(t *testing.T) {
 	}
 }
 
-func TestValidator_TopLevelThisWithoutSchema(t *testing.T) {
+func TestValidator_UnboundBindingWithoutSchema(t *testing.T) {
 	t.Parallel()
-	q, err := Parse("type:task .owner==this")
+	q, err := Parse("type:task .owner==$p")
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestValidator_TopLevelThisWithoutSchema(t *testing.T) {
 	if !errors.As(err, &ve) {
 		t.Fatalf("error = %T %v", err, err)
 	}
-	if !strings.Contains(ve.Message, "only valid in a nested query") {
+	if !strings.Contains(ve.Message, "$p is not bound by an enclosing query") {
 		t.Fatalf("message = %q", ve.Message)
 	}
 }

@@ -8,11 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Breaking
+- RQL replaces the `this` keyword with named bindings. Name a query's row with
+  `as $name` immediately after its root and use `$name` or `$name.field`
+  inside: `type:person refd(type:task .owner==this)` becomes
+  `type:person as $p refd(type:task .owner==$p)`. `this` is now an ordinary
+  word, so a leftover `within(this)` is an unresolved literal target.
 - RQL `refd(...)` always requires an incoming reference, including when
-  its filter uses `this`. Rewrite shared-field comparisons such as
-  `type:doc refd(type:issue .project==this.project .status==open)` as
-  `type:doc oneof(.project, type:project refd(type:issue .project==this .status==open))`,
-  and chain `refd(... .field==this)` for multi-hop reverse paths.
+  its filter compares with an enclosing row. Rewrite shared-field comparisons
+  such as `type:doc refd(type:issue .project==this.project .status==open)` as
+  `type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))`,
+  and chain `refd(... .field==$p)` for multi-hop reverse paths.
   Section sources now include the whole subtree in both directions.
 
 ### Security
@@ -22,12 +27,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (excessive CPU in ReverseProxy trailer handling).
 
 ### Added
+- RQL named bindings work on every root (`type:`, `trait:`, `section`,
+  `link`) and reach any depth. `in`, `within`, `refs`, and `refd` accept an
+  object or section binding as their target, `has` and `contains` accept a
+  section or trait binding, and `at` accepts a trait binding, as in
+  `trait:todo as $t within(section contains(trait:priority at($t)))`.
+- Query warnings `QUERY_TARGET_UNRESOLVED` (a literal `in`/`within`/`refs`/
+  `refd` target resolves to nothing) and `QUERY_BINDING_UNUSED` (a declared
+  binding is never used).
 - RQL `oneof()` accepts a type query as its second argument to test where a
   reference points: `type:doc oneof(.project, type:project .status==active)`.
   It works on `ref` field paths, a `ref` trait's `.value`, and `_` inside
   `any()`/`all()`/`none()`. The literal list form is unchanged.
 - Compare reference array elements with their containing object using
-  `type:task any(.collaborators, _==this.owner)`.
+  `type:task as $t any(.collaborators, _==$t.owner)`.
 
 ### Fixed
 - `rvn schema remove type` now rewrites each object as a `page`, moves it to
