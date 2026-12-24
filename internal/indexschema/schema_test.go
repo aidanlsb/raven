@@ -54,7 +54,7 @@ func TestSchemaSQL_Indexes(t *testing.T) {
 		"idx_traits_file", "idx_traits_type", "idx_traits_parent",
 		"idx_refs_source", "idx_refs_target", "idx_refs_file",
 		"idx_refs_source_field", "idx_refs_field_target", "idx_refs_field_raw",
-		"idx_refs_status",
+		"idx_refs_status", "idx_refs_unresolved_raw",
 		"idx_links_source", "idx_links_file", "idx_links_normalized_key",
 		"idx_traits_file_line", "idx_refs_file_line", "idx_traits_type_value",
 		"idx_date_index_date", "idx_date_index_file",

@@ -42,20 +42,20 @@ func TestEdgeSourceCondition(t *testing.T) {
 		wantErr   string
 	}{
 		{
-			name:      "object includes section fragments",
+			name:      "object owns every edge in its file",
 			edgeAlias: "l",
 			rootAlias: "o",
 			root:      QueryTypeObject,
 			predName:  "links",
-			want:      "(l.source_id = o.id OR instr(l.source_id, o.id || '#') = 1)",
+			want:      "l.file_path = o.file_path",
 		},
 		{
-			name:      "refs object uses the same fragment-inclusive condition",
+			name:      "refs object uses the same file condition",
 			edgeAlias: "r",
 			rootAlias: "o",
 			root:      QueryTypeObject,
 			predName:  "refs",
-			want:      "(r.source_id = o.id OR instr(r.source_id, o.id || '#') = 1)",
+			want:      "r.file_path = o.file_path",
 		},
 		{
 			name:      "trait uses source line",
@@ -71,7 +71,7 @@ func TestEdgeSourceCondition(t *testing.T) {
 			rootAlias: "s",
 			root:      QueryTypeSection,
 			predName:  "links",
-			want:      "l.file_path = s.file_path AND l.line_number >= s.line_start AND (s.subtree_line_end IS NULL OR l.line_number <= s.subtree_line_end)",
+			want:      "l.file_path = s.file_path AND l.line_number BETWEEN s.line_start AND COALESCE(s.subtree_line_end, 9223372036854775807)",
 		},
 		{
 			name:      "unsupported root keeps predicate name",
@@ -113,7 +113,7 @@ func TestEdgeSourceConditionObjectRootSharedShape(t *testing.T) {
 	if err != nil {
 		t.Fatalf("links: %v", err)
 	}
-	normalizedLinks := strings.ReplaceAll(linksCond, "l.source_id", "r.source_id")
+	normalizedLinks := strings.ReplaceAll(linksCond, "l.file_path", "r.file_path")
 	if refsCond != normalizedLinks {
 		t.Fatalf("object-root links condition %q does not match refs condition %q", linksCond, refsCond)
 	}

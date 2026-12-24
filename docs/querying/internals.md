@@ -83,9 +83,8 @@ do not fall back to string comparison. Non-temporal values may still use numeric
 or string comparison.
 
 Forward and reverse references share `edgeSourceCondition` with `links(...)`.
-Match object IDs literally, including the fragment separator for section
-sources. SQL LIKE would treat underscores and percent signs as wildcards.
-Section sources cover their subtree line range. Trait sources cover their
+Objects are 1:1 with files and every edge stores its `file_path`, so an object
+source matches on the file. Section sources cover their subtree line range. Trait sources cover their
 line. Comparisons of a reference-valued trait use its own raw value to
 identify the indexed reference on that line.
 
@@ -132,10 +131,14 @@ statement per projection per batch of up to 500 primary keys:
 ```sql
 SELECT p.id, <selected field of c>
 FROM <primary table> p
-JOIN <projection table> c ON <projection WHERE, with p pushed as the bound frame>
+CROSS JOIN <projection table> c ON <projection WHERE, with p pushed as the bound frame>
 WHERE p.id IN (<page keys>)
 ORDER BY <projection root's file/line order>, c.rowid
 ```
+
+`CROSS JOIN` fixes the loop order: SQLite takes each primary row, then looks
+up its candidates. See [SQL performance](#sql-performance) for how predicates
+make that lookup indexed.
 
 `buildEntityWhereClauseAs` compiles the projection query against a fresh
 alias, so a root can appear twice in one statement. Primary rows are keyed by
@@ -162,6 +165,37 @@ records the `as $name` binding of the query that pushed it, and
 so array element frames and nesting depth do not affect which row a binding
 names.
 
+## SQL performance
+
+A relationship predicate runs once per candidate row, so a table scan inside it
+makes the query quadratic in vault size. `query_plan_test.go` fails when a
+predicate scans a table per row. Add new relationship predicates to its list.
+
+Rules the builders follow:
+
+- **Compare bare columns.** SQLite cannot use an index through
+  `COALESCE(col, ...) = ?`, `instr(col, ...)`, or `LOWER(col)`. For example,
+  `directSectionParentCondition` picks the parent column from the parent's kind.
+- **Use the file for object scopes.** `contains`, `within`, `refs`, and `links`
+  on an object compare `file_path`. Only section scopes walk the section tree.
+- **Collect closed subqueries once.** A subquery is closed when it uses no
+  binding from an enclosing query (`compileSubquery` reports this). SQLite
+  evaluates a closed `IN (SELECT ...)` once per statement. `contains` on
+  sections, `refd`, and `links` use this form. `refs(type:...)` does not: a
+  source row has few references, but a type can have most of the table.
+- **Let projections find their candidates.** In a projection, a predicate that
+  relates the candidate to a binding compiles to
+  `candidate.key IN (SELECT ... <bound row>)`, which SQLite can use to drive an
+  index lookup. `drivesCandidate` selects this form. It is off under `!` and
+  `|`, where the predicate does not restrict candidates by itself.
+
+The set forms must never contain `NULL`, because `x NOT IN (..., NULL)` drops
+rows that `NOT EXISTS` keeps. Section walks use `UNION`, which visits each
+section once and terminates even if the index holds a parent cycle.
+
+Literal targets are resolved once per execution. An exact ID takes a fast path;
+any other target builds a resolver over every ID in the vault.
+
 ## Reference semantics
 
 Reference-like syntax can mean either a literal target or a nested query result set:
@@ -181,7 +215,8 @@ For schema `ref` and `ref[]` fields, field comparisons use reference-aware seman
 Wikilink target matching for field-ref equality, body `refs()`, and `refd()`
 uses one identity-first rule in `refResolvedIDPreferredMatchSQL`: match
 `target_id` when the refs row resolved; compare `target_raw` only when
-`target_id` is NULL. Do not OR both columns on resolved rows.
+`target_id` is NULL. Do not OR both columns on resolved rows. When the refs row
+is already known, `refTargetJoinSQL` expresses the same rule as one lookup.
 
 ## Testing guidance
 

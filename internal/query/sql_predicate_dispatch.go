@@ -18,8 +18,10 @@ func (e *Executor) buildPredicateSQL(root QueryType, pred Predicate, alias, type
 
 	switch p := pred.(type) {
 	case *OrPredicate:
+		defer e.withoutDriving()()
 		return e.buildOrPredicateSQL(p, alias, recurse)
 	case *NotPredicate:
+		defer e.withoutDriving()()
 		return e.buildNotPredicateSQL(p, alias, recurse)
 	case *GroupPredicate:
 		return e.buildGroupPredicateSQL(p, alias, recurse)
@@ -141,7 +143,7 @@ func leafPredicateSQLBuilder(root QueryType, pred Predicate) predicateBuilderFun
 		switch root {
 		case QueryTypeObject, QueryTypeSection:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
-				return e.buildHasPredicateSQL(p, alias)
+				return e.buildHasPredicateSQL(p, alias, root)
 			}
 		}
 
@@ -149,7 +151,7 @@ func leafPredicateSQLBuilder(root QueryType, pred Predicate) predicateBuilderFun
 		switch root {
 		case QueryTypeObject, QueryTypeSection:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
-				return e.buildContainsPredicateSQL(p, alias)
+				return e.buildContainsPredicateSQL(p, alias, root)
 			}
 		}
 

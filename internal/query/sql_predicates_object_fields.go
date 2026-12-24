@@ -338,7 +338,7 @@ func (e *Executor) collectRefFieldAmbiguityKeys(q *Query, keys map[fieldRefAmbig
 func (e *Executor) collectRefFieldAmbiguityPredicate(queryType QueryType, typeName string, pred Predicate, keys map[fieldRefAmbiguityKey]struct{}) error {
 	switch p := pred.(type) {
 	case *FieldPredicate:
-		if p.rhs().Path != nil || p.path().Var != "" || p.path().hasHops() {
+		if p.IsExists || p.rhs().Path != nil || p.path().Var != "" || p.path().hasHops() {
 			return nil
 		}
 		if queryType != QueryTypeObject || !e.isRefField(typeName, p.Field) {
@@ -620,7 +620,7 @@ func (e *Executor) buildRefArrayQuantifierPredicateSQL(p *ArrayQuantifierPredica
 	fieldMatch := fieldRefCondition(refAlias, alias)
 	from := fmt.Sprintf("refs %s", refAlias)
 	if needsObject {
-		from = fmt.Sprintf("refs %s JOIN objects %s ON %s", refAlias, elemAlias, refResolvedIDPreferredMatchSQL(refAlias, elemAlias+".id"))
+		from = fmt.Sprintf("refs %s JOIN objects %s ON %s", refAlias, elemAlias, refTargetJoinSQL(refAlias, elemAlias))
 	}
 
 	var cond string

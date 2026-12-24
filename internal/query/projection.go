@@ -193,7 +193,9 @@ func (e *Executor) runProjectionBatch(q *Query, p Projection, keys []any, rowsBy
 	candidate := e.nextAlias("prj_c")
 
 	restore := e.pushQuerySubject(subjectFrame{alias: primary, root: q.Type, typeName: q.TypeName, binding: q.Binding})
+	e.driveAlias = candidate
 	where, args, err := e.buildEntityWhereClauseAs(p.Query, candidateSpec, candidate)
+	e.driveAlias = ""
 	restore()
 	if err != nil {
 		return err
@@ -203,7 +205,9 @@ func (e *Executor) runProjectionBatch(q *Query, p Projection, keys []any, rowsBy
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")
 	// The candidate root's file/line order, then index insertion order, which
 	// follows document order, so candidates on the same line keep a stable order.
-	sqlStr := fmt.Sprintf("SELECT %s.id, %s\nFROM %s %s\nJOIN %s %s ON %s\nWHERE %s.id IN (%s)\nORDER BY %s, %s.rowid",
+	// CROSS JOIN pins the loop order: the primary keys are the small side, and
+	// the predicates are written to find candidates from a primary row.
+	sqlStr := fmt.Sprintf("SELECT %s.id, %s\nFROM %s %s\nCROSS JOIN %s %s ON %s\nWHERE %s.id IN (%s)\nORDER BY %s, %s.rowid",
 		primary, selectExpr,
 		primarySpec.table, primary,
 		candidateSpec.table, candidate, where,

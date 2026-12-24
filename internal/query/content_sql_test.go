@@ -82,8 +82,8 @@ func TestWithinTypeDoesNotUseRecursiveCTE(t *testing.T) {
 	if strings.Contains(strings.ToUpper(cond), "RECURSIVE") {
 		t.Fatalf("within(type:...) still uses a recursive CTE: %s", cond)
 	}
-	if !strings.Contains(cond, "file_object_id") {
-		t.Fatalf("expected direct file_object_id join, got %s", cond)
+	if !strings.Contains(cond, "file_path") {
+		t.Fatalf("expected a direct file join, got %s", cond)
 	}
 
 	sectionPred := &WithinPredicate{SubQuery: &Query{Type: QueryTypeSection}}

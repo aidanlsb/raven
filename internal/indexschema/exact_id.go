@@ -129,13 +129,33 @@ func aliasOrNameFieldCollides(db ResolverQuerier, sch *schema.Schema, raw, norma
 		}
 		part++
 	}
-	for objType, nameField := range typeNameFields {
-		if len(nameValues) == 0 {
-			continue
+	if len(nameValues) == 0 {
+		typeNameFields = nil
+	}
+	// A name field can only equal one of these values if the stored JSON
+	// contains it. Testing the raw text first skips JSON parsing for almost
+	// every row. Values that JSON may escape are left to the full check.
+	mayContain := "1"
+	var containArgs []any
+	if allJSONLiteral(nameValues) {
+		mayContain = strings.TrimSuffix(strings.Repeat("instr(fields, ?) OR ", len(nameValues)), " OR ")
+		for _, v := range nameValues {
+			containArgs = append(containArgs, v)
 		}
+	}
+	if len(typeNameFields) > 0 {
 		if part > 0 {
 			b.WriteString(` OR `)
 		}
+		b.WriteString(`((` + mayContain + `) AND (`)
+		args = append(args, containArgs...)
+	}
+	namePart := 0
+	for objType, nameField := range typeNameFields {
+		if namePart > 0 {
+			b.WriteString(` OR `)
+		}
+		namePart++
 		jsonPath := "$." + nameField
 		b.WriteString(`(type = ? AND json_type(fields, ?) = 'text' AND json_extract(fields, ?) IN (`)
 		args = append(args, objType, jsonPath, jsonPath)
@@ -145,6 +165,9 @@ func aliasOrNameFieldCollides(db ResolverQuerier, sch *schema.Schema, raw, norma
 			args = append(args, v)
 		}
 		part++
+	}
+	if len(typeNameFields) > 0 {
+		b.WriteString(`))`)
 	}
 	if part == 0 {
 		return false, nil
@@ -160,6 +183,23 @@ func aliasOrNameFieldCollides(db ResolverQuerier, sch *schema.Schema, raw, norma
 		return false, nil
 	}
 	return false, err
+}
+
+// allJSONLiteral reports whether every value is spelled the same inside a JSON
+// string as outside it. The index writer uses encoding/json, which leaves all of
+// these characters alone.
+func allJSONLiteral(values []string) bool {
+	for _, v := range values {
+		for i := 0; i < len(v); i++ {
+			switch c := v[i]; {
+			case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+			case c == ' ' || c == '-' || c == '_' || c == '.' || c == '#' || c == '/':
+			default:
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func writePlaceholders(b *strings.Builder, n int) {

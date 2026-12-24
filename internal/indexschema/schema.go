@@ -159,6 +159,17 @@ const schemaTablesSQL = `
 	);
 `
 
+// AdditiveIndexesSQL creates indexes added without a version bump. They only
+// affect speed, so an existing database is compatible without them and gains
+// them the next time it is opened, with no reindex.
+//
+// idx_refs_unresolved_raw covers the fallback half of matching a reference to
+// a target: rows with no target_id are compared by target_raw. Without it,
+// each lookup scans every unresolved reference in the vault.
+const AdditiveIndexesSQL = `
+	CREATE INDEX IF NOT EXISTS idx_refs_unresolved_raw ON refs(target_raw) WHERE target_id IS NULL;
+`
+
 const schemaIndexesSQL = `
 	CREATE INDEX IF NOT EXISTS idx_objects_file ON objects(file_path);
 	CREATE INDEX IF NOT EXISTS idx_objects_type ON objects(type);
@@ -211,4 +222,4 @@ const schemaIndexesSQL = `
 
 // SchemaSQL is the authoritative SQLite schema shared by the index writer and
 // SQL-generating consumers.
-const SchemaSQL = ConnectionPragmasSQL + schemaTablesSQL + ResolverGenerationTriggersSQL + schemaIndexesSQL
+const SchemaSQL = ConnectionPragmasSQL + schemaTablesSQL + ResolverGenerationTriggersSQL + schemaIndexesSQL + AdditiveIndexesSQL

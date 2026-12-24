@@ -1,6 +1,10 @@
 package slugs
 
-import "testing"
+import (
+	"testing"
+
+	goslug "github.com/gosimple/slug"
+)
 
 func TestHeadingSlug(t *testing.T) {
 	t.Parallel()
@@ -78,5 +82,28 @@ func TestPathSlug(t *testing.T) {
 				t.Fatalf("PathSlug(%q) = %q, want %q", tt.in, got, tt.want)
 			}
 		})
+	}
+}
+
+// Every input the fast path accepts must be one goslug returns unchanged.
+func TestIsComponentSlugMatchesGoslug(t *testing.T) {
+	t.Parallel()
+	const alphabet = "aZ0-_. é"
+	runes := []rune(alphabet)
+	var walk func(prefix string, depth int)
+	walk = func(prefix string, depth int) {
+		if isComponentSlug(prefix) && goslug.Make(prefix) != prefix {
+			t.Fatalf("isComponentSlug(%q) is true but goslug.Make gives %q", prefix, goslug.Make(prefix))
+		}
+		if depth == 0 {
+			return
+		}
+		for _, r := range runes {
+			walk(prefix+string(r), depth-1)
+		}
+	}
+	walk("", 5)
+	if !isComponentSlug("weekly-standup-2") || isComponentSlug("") || isComponentSlug("a--b") {
+		t.Fatal("unexpected fast-path classification")
 	}
 }

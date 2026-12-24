@@ -7,8 +7,6 @@ import (
 	"github.com/aidanlsb/raven/internal/indexschema"
 )
 
-const recursivePredicateMaxDepth = 100
-
 // containedTarget returns the kind of a has()/contains() argument and a
 // builder for its match condition on an inner row alias. The argument is
 // either a section/trait subquery or a binding of a section or trait.
@@ -44,207 +42,208 @@ func (e *Executor) containedTarget(predName, targetVar string, sub *Query) (Quer
 
 // buildHasPredicateSQL builds SQL for has(section...), has(trait:...), and
 // has($binding) predicates.
-func (e *Executor) buildHasPredicateSQL(p *HasPredicate, alias string) (string, []interface{}, error) {
-	scopeID := fmt.Sprintf("%s.id", alias)
+func (e *Executor) buildHasPredicateSQL(p *HasPredicate, alias string, root QueryType) (string, []interface{}, error) {
 	kind, condFor, err := e.containedTarget("has", p.TargetVar, p.SubQuery)
 	if err != nil {
 		return "", nil, err
 	}
-	switch kind {
-	case QueryTypeTrait:
-		trait := e.nextAlias("t")
-		cond, args, err := condFor(trait)
-		if err != nil {
-			return "", nil, err
-		}
-		sql := fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM traits %s
-			WHERE %s.parent_object_id = %s AND %s
-		)`, trait, trait, scopeID, cond)
-		if p.Negated() {
-			sql = "NOT " + sql
-		}
-		return sql, args, nil
-	default:
-		child := e.nextAlias("child_s")
-		cond, args, err := condFor(child)
-		if err != nil {
-			return "", nil, err
-		}
-		sql := fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM sections %s
-			WHERE %s AND %s
-		)`, child, directSectionParentCondition(child, scopeID), cond)
-		if p.Negated() {
-			sql = "NOT " + sql
-		}
-		return sql, args, nil
+	table, prefix := "traits", "t"
+	if kind == QueryTypeSection {
+		table, prefix = "sections", "child_s"
 	}
+	child := e.nextAlias(prefix)
+	cond, args, err := condFor(child)
+	if err != nil {
+		return "", nil, err
+	}
+
+	if p.TargetVar != "" && e.drivesCandidate(alias, p.Negated()) {
+		parent := child + ".parent_object_id"
+		if kind == QueryTypeSection {
+			parent = fmt.Sprintf("COALESCE(%[1]s.parent_section_id, %[1]s.file_object_id)", child)
+		}
+		return fmt.Sprintf("%s.id IN (SELECT %s FROM %s %s WHERE %s)", alias, parent, table, child, cond), args, nil
+	}
+
+	parentCond := fmt.Sprintf("%s.parent_object_id = %s.id", child, alias)
+	if kind == QueryTypeSection {
+		parentCond = directSectionParentCondition(child, alias+".id", root)
+	}
+	sql := fmt.Sprintf("EXISTS (SELECT 1 FROM %s %s WHERE %s AND %s)", table, child, parentCond, cond)
+	return wrapNot(sql, p.Negated()), args, nil
 }
 
 // buildContainsPredicateSQL builds SQL for recursive contains(section...),
 // contains(trait:...), and contains($binding) predicates.
-func (e *Executor) buildContainsPredicateSQL(p *ContainsPredicate, alias string) (string, []interface{}, error) {
-	scopeID := fmt.Sprintf("%s.id", alias)
+//
+// An object contains everything in its file, so object roots match on the
+// file and never walk the section tree. Section roots depend on the argument:
+//   - $binding: walk up from the bound row, at most one step per heading level.
+//   - a closed subquery: walk up from all its matches once, giving the set of
+//     sections that contain one.
+//   - a subquery that uses an enclosing row: walk this section's own subtree.
+func (e *Executor) buildContainsPredicateSQL(p *ContainsPredicate, alias string, root QueryType) (string, []interface{}, error) {
 	kind, condFor, err := e.containedTarget("contains", p.TargetVar, p.SubQuery)
 	if err != nil {
 		return "", nil, err
 	}
-	switch kind {
-	case QueryTypeTrait:
-		trait := e.nextAlias("t")
-		cond, args, err := condFor(trait)
-		if err != nil {
-			return "", nil, err
-		}
-		sql := fmt.Sprintf(`EXISTS (
-			WITH RECURSIVE subtree AS (
-				SELECT %s AS id, 0 AS depth
-				UNION ALL
-				SELECT s.id, subtree.depth + 1
-				FROM sections s
-				JOIN subtree ON %s
-				WHERE subtree.depth < ?
-			)
-			SELECT 1 FROM traits %s
-			WHERE %s.parent_object_id IN (SELECT id FROM subtree) AND %s
-		)`, scopeID, directSectionParentCondition("s", "subtree.id"), trait, trait, cond)
-		args = append([]interface{}{recursivePredicateMaxDepth}, args...)
-		if p.Negated() {
-			sql = "NOT " + sql
-		}
-		return sql, args, nil
-	default:
-		desc := e.nextAlias("desc_s")
-		cond, args, err := condFor(desc)
-		if err != nil {
-			return "", nil, err
-		}
-		sql := fmt.Sprintf(`EXISTS (
-			WITH RECURSIVE descendants AS (
-				SELECT child_s.id, 1 AS depth
-				FROM sections child_s
-				WHERE %s
-				UNION ALL
-				SELECT nested_s.id, descendants.depth + 1
-				FROM sections nested_s
-				JOIN descendants ON nested_s.parent_section_id = descendants.id
-				WHERE descendants.depth < ?
-			)
-			SELECT 1 FROM sections %s
-			WHERE %s.id IN (SELECT id FROM descendants) AND %s
-		)`, directSectionParentCondition("child_s", scopeID), desc, desc, cond)
-		args = append([]interface{}{recursivePredicateMaxDepth}, args...)
-		if p.Negated() {
-			sql = "NOT " + sql
-		}
-		return sql, args, nil
+	table, prefix := "traits", "t"
+	if kind == QueryTypeSection {
+		table, prefix = "sections", "desc_s"
 	}
-}
-
-func (e *Executor) buildInPredicateSQL(p *InPredicate, alias string, root QueryType) (string, []interface{}, error) {
-	parentExpr := scopeParentExpr(alias, root)
-	if parentExpr == "" {
-		return "", nil, fmt.Errorf("in() is not valid for this query")
-	}
-	return e.buildScopeMatchPredicate(scopeTarget{pred: "in", target: p.Target, targetVar: p.TargetVar, subQuery: p.SubQuery}, parentExpr, p.Negated())
-}
-
-func (e *Executor) buildWithinPredicateSQL(p *WithinPredicate, alias string, root QueryType) (string, []interface{}, error) {
-	if e.withinTargetIsFileObject(p) {
-		return e.buildWithinFileObjectSQL(p, alias, root)
-	}
-
-	scopeID := currentScopeExpr(alias, root)
-	if scopeID == "" {
-		return "", nil, fmt.Errorf("within() is not valid for this query")
-	}
-
-	targetCond, targetArgs, err := e.scopeMatcherCondition(withinScopeTarget(p), "anc")
+	inner := e.nextAlias(prefix)
+	cond, args, closed, err := e.compileSubquery(func() (string, []interface{}, error) { return condFor(inner) })
 	if err != nil {
 		return "", nil, err
 	}
-	depthCondition := "anc.depth > 0"
-	if root == QueryTypeTrait {
-		// A trait's seed is its attachment scope, not the trait itself, so it
-		// participates in within(). Section seeds remain self-excluding.
-		depthCondition = "anc.depth >= 0"
+
+	var sql string
+	switch {
+	case root == QueryTypeObject && p.TargetVar != "" && e.drivesCandidate(alias, p.Negated()):
+		sql = fmt.Sprintf("%s.file_path IN (SELECT %s.file_path FROM %s %s WHERE %s)", alias, inner, table, inner, cond)
+	case root == QueryTypeObject:
+		sql = fmt.Sprintf("EXISTS (SELECT 1 FROM %[1]s %[2]s WHERE %[2]s.file_path = %[3]s.file_path AND %[4]s)", table, inner, alias, cond)
+	case closed || p.TargetVar != "":
+		// Traits start at their attachment scope. Sections start at their
+		// parent, so a section never contains itself.
+		seed := inner + ".parent_object_id"
+		if kind == QueryTypeSection {
+			seed = inner + ".parent_section_id"
+			cond = seed + " IS NOT NULL AND " + cond
+		}
+		sql = fmt.Sprintf("%s.id IN (%s)", alias, sectionAncestorsSQL(
+			fmt.Sprintf("SELECT %s FROM %s %s WHERE %s", seed, table, inner, cond)))
+	case kind == QueryTypeTrait:
+		sql = fmt.Sprintf("EXISTS (SELECT 1 FROM traits %[1]s WHERE %[1]s.parent_object_id IN (%[2]s) AND %[3]s)",
+			inner, sectionDescendantsSQL("SELECT "+alias+".id"), cond)
+	default:
+		sql = fmt.Sprintf("EXISTS (SELECT 1 FROM sections %[1]s WHERE %[1]s.id IN (%[2]s) AND %[3]s)",
+			inner, sectionDescendantsSQL(childSectionsSQL(alias+".id")), cond)
 	}
-	sql := fmt.Sprintf(`EXISTS (
-		WITH RECURSIVE subtree AS (
-			SELECT %s AS id, 0 AS depth
-			UNION ALL
-			SELECT COALESCE(sec.parent_section_id, sec.file_object_id) AS id, subtree.depth + 1
-			FROM subtree
-			JOIN sections sec ON sec.id = subtree.id
-			WHERE subtree.depth < ? AND COALESCE(sec.parent_section_id, sec.file_object_id) IS NOT NULL
-		)
-		SELECT 1 FROM subtree anc WHERE %s AND %s
-	)`, scopeID, depthCondition, targetCond)
-	args := append([]interface{}{recursivePredicateMaxDepth}, targetArgs...)
-	if p.Negated() {
-		sql = "NOT " + sql
-	}
-	return sql, args, nil
+	return wrapNot(sql, p.Negated()), args, nil
 }
 
-// withinTargetIsFileObject reports whether within() can join the containing
-// file object directly. Objects are file-backed and every section/trait/link
-// row already stores that file identity, so within(type:...) does not need a
-// recursive ancestor walk. within(section ...) still uses the recursive CTE.
-func (e *Executor) withinTargetIsFileObject(p *WithinPredicate) bool {
-	if p.SubQuery != nil {
-		return p.SubQuery.Type == QueryTypeObject
+// sectionAncestorsSQL selects the IDs produced by seed and every section above
+// them. UNION visits each section once however many seeds share it, and makes
+// the walk finite on its own.
+func sectionAncestorsSQL(seed string) string {
+	return fmt.Sprintf(`
+		WITH RECURSIVE up(id) AS (
+			%s
+			UNION
+			SELECT up_s.parent_section_id FROM up JOIN sections up_s ON up_s.id = up.id
+			WHERE up_s.parent_section_id IS NOT NULL
+		)
+		SELECT id FROM up`, seed)
+}
+
+// sectionDescendantsSQL selects the IDs produced by seed and every section
+// below them.
+func sectionDescendantsSQL(seed string) string {
+	return fmt.Sprintf(`
+		WITH RECURSIVE down(id) AS (
+			%s
+			UNION
+			SELECT down_s.id FROM down JOIN sections down_s ON down_s.parent_section_id = down.id
+		)
+		SELECT id FROM down`, seed)
+}
+
+func childSectionsSQL(parentExpr string) string {
+	return "SELECT child_s.id FROM sections child_s WHERE child_s.parent_section_id = " + parentExpr
+}
+
+func (e *Executor) buildInPredicateSQL(p *InPredicate, alias string, root QueryType) (string, []interface{}, error) {
+	st := scopeTarget{pred: "in", target: p.Target, targetVar: p.TargetVar, subQuery: p.SubQuery}
+	switch root {
+	case QueryTypeTrait:
+		cond, args, err := e.scopeMatchSQL(st, alias+".parent_object_id")
+		return wrapNot(cond, p.Negated()), args, err
+	case QueryTypeSection:
+		// A section's parent is another section, or the file object at the top
+		// level. The NULL tests pick the column and keep negation two-valued.
+		parent, guard := alias+".parent_section_id", "IS NOT NULL"
+		if e.scopeTargetIsObject(st) {
+			parent, guard = alias+".file_object_id", "IS NULL"
+		}
+		cond, args, err := e.scopeMatchSQL(st, parent)
+		return wrapNot(fmt.Sprintf("(%s.parent_section_id %s AND %s)", alias, guard, cond), p.Negated()), args, err
+	default:
+		return "", nil, fmt.Errorf("in() is not valid for this query")
 	}
-	if p.TargetVar != "" {
-		bound, err := e.bindingSubject(p.TargetVar)
-		return err == nil && bound.root == QueryTypeObject
+}
+
+func (e *Executor) buildWithinPredicateSQL(p *WithinPredicate, alias string, root QueryType) (string, []interface{}, error) {
+	st := withinScopeTarget(p)
+	if e.scopeTargetIsObject(st) {
+		return e.buildWithinFileSQL(st, alias, p.Negated())
 	}
-	if p.Target == "" {
-		return false
+
+	// A trait's own attachment scope counts as an ancestor. A section is not
+	// within itself, so its walk starts at the parent.
+	var seed string
+	switch root {
+	case QueryTypeTrait:
+		seed = fmt.Sprintf("SELECT %s.parent_object_id", alias)
+	case QueryTypeSection:
+		seed = fmt.Sprintf("SELECT %[1]s.parent_section_id WHERE %[1]s.parent_section_id IS NOT NULL", alias)
+	default:
+		return "", nil, fmt.Errorf("within() is not valid for this query")
 	}
-	resolved, err := e.resolveTarget(p.Target)
-	if err != nil || resolved == "" {
-		return false
+
+	// One known target: enumerate its subtree so indexes find the matches.
+	if st.subQuery == nil && (st.target != "" || e.drivesCandidate(alias, p.Negated())) {
+		target, args, err := e.scopeTargetExpr(st)
+		if err != nil {
+			return "", nil, err
+		}
+		cond := fmt.Sprintf("%s.parent_object_id IN (%s)", alias, sectionDescendantsSQL("SELECT "+target))
+		if root == QueryTypeSection {
+			cond = fmt.Sprintf("%s.id IN (%s)", alias, sectionDescendantsSQL(childSectionsSQL(target)))
+		}
+		return wrapNot(cond, p.Negated()), args, nil
 	}
-	return e.objectIDExists(resolved)
+
+	targetCond, args, err := e.scopeMatchSQL(st, "anc.id")
+	if err != nil {
+		return "", nil, err
+	}
+	cond := fmt.Sprintf("EXISTS (SELECT 1 FROM (%s) anc WHERE %s)", sectionAncestorsSQL(seed), targetCond)
+	return wrapNot(cond, p.Negated()), args, nil
+}
+
+// buildWithinFileSQL matches a trait, section, or link to its containing file
+// object. Objects are 1:1 with files and every row stores its file path, so no
+// ancestor walk is needed.
+func (e *Executor) buildWithinFileSQL(st scopeTarget, alias string, negated bool) (string, []interface{}, error) {
+	if st.targetVar != "" {
+		bound, err := e.bindingSubject(st.targetVar)
+		if err != nil {
+			return "", nil, err
+		}
+		return wrapNot(fmt.Sprintf("%s.file_path = %s.file_path", alias, bound.alias), negated), nil, nil
+	}
+	obj := e.nextAlias("scope_obj")
+	if st.target != "" {
+		target, args, err := e.scopeTargetExpr(st)
+		if err != nil {
+			return "", nil, err
+		}
+		cond := fmt.Sprintf("%[1]s.file_path IN (SELECT %[2]s.file_path FROM objects %[2]s WHERE %[2]s.id = %[3]s)", alias, obj, target)
+		return wrapNot(cond, negated), args, nil
+	}
+	where, args, err := e.buildObjectWhereForAlias(st.subQuery, obj)
+	if err != nil {
+		return "", nil, err
+	}
+	cond := fmt.Sprintf("EXISTS (SELECT 1 FROM objects %[1]s WHERE %[1]s.file_path = %[2]s.file_path AND %[3]s)", obj, alias, where)
+	return wrapNot(cond, negated), args, nil
 }
 
 func (e *Executor) objectIDExists(id string) bool {
 	var found int
 	err := e.db.QueryRow(`SELECT 1 FROM objects WHERE id = ?`, id).Scan(&found)
 	return err == nil
-}
-
-func (e *Executor) buildWithinFileObjectSQL(p *WithinPredicate, alias string, root QueryType) (string, []interface{}, error) {
-	fileObjectExpr := fileObjectExpr(alias, root)
-	if fileObjectExpr == "" {
-		return "", nil, fmt.Errorf("within() is not valid for this query")
-	}
-	targetCond, args, err := e.scopeMatcherCondition(withinScopeTarget(p), "anc")
-	if err != nil {
-		return "", nil, err
-	}
-	cond := fmt.Sprintf(`EXISTS (
-		WITH anc AS (SELECT %s AS id)
-		SELECT 1 FROM anc
-		WHERE %s
-	)`, fileObjectExpr, targetCond)
-	if p.Negated() {
-		cond = "NOT " + cond
-	}
-	return cond, args, nil
-}
-
-func fileObjectExpr(alias string, root QueryType) string {
-	switch root {
-	case QueryTypeSection:
-		return alias + ".file_object_id"
-	case QueryTypeTrait:
-		return fmt.Sprintf("COALESCE((SELECT sec.file_object_id FROM sections sec WHERE sec.id = %[1]s.parent_object_id), %[1]s.parent_object_id)", alias)
-	default:
-		return ""
-	}
 }
 
 // scopeTarget is the argument of an in()/within() predicate: exactly one of
@@ -260,68 +259,76 @@ func withinScopeTarget(p *WithinPredicate) scopeTarget {
 	return scopeTarget{pred: "within", target: p.Target, targetVar: p.TargetVar, subQuery: p.SubQuery}
 }
 
-func (e *Executor) buildScopeMatchPredicate(st scopeTarget, candidateExpr string, negated bool) (string, []interface{}, error) {
-	targetCond, args, err := e.scopeMatcherCondition(st, "candidate")
-	if err != nil {
-		return "", nil, err
+// scopeTargetIsObject reports whether the scope is a file object rather than a
+// section.
+func (e *Executor) scopeTargetIsObject(st scopeTarget) bool {
+	if st.subQuery != nil {
+		return st.subQuery.Type == QueryTypeObject
 	}
-	cond := fmt.Sprintf(`EXISTS (
-		WITH candidate AS (SELECT %s AS id)
-		SELECT 1 FROM candidate
-		WHERE %s
-	)`, candidateExpr, targetCond)
-	if negated {
-		cond = "NOT " + cond
+	if st.targetVar != "" {
+		bound, err := e.bindingSubject(st.targetVar)
+		return err == nil && bound.root == QueryTypeObject
 	}
-	return cond, args, nil
+	if st.target == "" {
+		return false
+	}
+	resolved, err := e.resolveTarget(st.target)
+	if err != nil || resolved == "" {
+		return false
+	}
+	return e.objectIDExists(resolved)
 }
 
-func (e *Executor) scopeMatcherCondition(st scopeTarget, alias string) (string, []interface{}, error) {
+// scopeTargetExpr returns the SQL identity of a literal or bound scope.
+func (e *Executor) scopeTargetExpr(st scopeTarget) (string, []interface{}, error) {
 	if st.target != "" {
 		resolvedTarget, err := e.resolvePredicateTarget(st.pred, st.target, false)
 		if err != nil {
 			return "", nil, err
 		}
-		return fmt.Sprintf("%s.id = ?", alias), []interface{}{resolvedTarget}, nil
+		return "?", []interface{}{resolvedTarget}, nil
 	}
-	if st.targetVar != "" {
-		bound, err := e.bindingSubject(st.targetVar)
+	bound, err := e.bindingSubject(st.targetVar)
+	if err != nil {
+		return "", nil, err
+	}
+	if bound.root != QueryTypeObject && bound.root != QueryTypeSection {
+		return "", nil, fmt.Errorf("%s($%s) requires an object or section binding", st.pred, st.targetVar)
+	}
+	return bound.alias + ".id", nil, nil
+}
+
+// scopeMatchSQL matches the scope identified by idExpr, a non-NULL ID
+// expression, against st.
+func (e *Executor) scopeMatchSQL(st scopeTarget, idExpr string) (string, []interface{}, error) {
+	if st.target != "" || st.targetVar != "" {
+		target, args, err := e.scopeTargetExpr(st)
 		if err != nil {
 			return "", nil, err
 		}
-		if bound.root != QueryTypeObject && bound.root != QueryTypeSection {
-			return "", nil, fmt.Errorf("%s($%s) requires an object or section binding", st.pred, st.targetVar)
-		}
-		return fmt.Sprintf("%s.id = %s.id", alias, bound.alias), nil, nil
+		return idExpr + " = " + target, args, nil
 	}
 	subQuery := st.subQuery
 	if subQuery == nil {
 		return "", nil, fmt.Errorf("scope predicate requires a target or subquery")
 	}
+	var table, scope, cond string
+	var args []interface{}
+	var err error
 	switch subQuery.Type {
 	case QueryTypeObject:
-		objAlias := e.nextAlias("scope_obj")
-		cond, args, err := e.buildObjectWhereForAlias(subQuery, objAlias)
-		if err != nil {
-			return "", nil, err
-		}
-		return fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM objects %s
-			WHERE %s.id = %s.id AND %s
-		)`, objAlias, objAlias, alias, cond), args, nil
+		table, scope = "objects", e.nextAlias("scope_obj")
+		cond, args, err = e.buildObjectWhereForAlias(subQuery, scope)
 	case QueryTypeSection:
-		sec := e.nextAlias("scope_sec")
-		cond, args, err := e.sectionSubqueryCondition(subQuery, sec)
-		if err != nil {
-			return "", nil, err
-		}
-		return fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM sections %s
-			WHERE %s.id = %s.id AND %s
-		)`, sec, sec, alias, cond), args, nil
+		table, scope = "sections", e.nextAlias("scope_sec")
+		cond, args, err = e.sectionSubqueryCondition(subQuery, scope)
 	default:
 		return "", nil, fmt.Errorf("scope predicate expects a type or section query")
 	}
+	if err != nil {
+		return "", nil, err
+	}
+	return fmt.Sprintf("EXISTS (SELECT 1 FROM %[1]s %[2]s WHERE %[2]s.id = %[3]s AND %[4]s)", table, scope, idExpr, cond), args, nil
 }
 
 func (e *Executor) buildObjectWhereForAlias(q *Query, alias string) (string, []interface{}, error) {
@@ -371,30 +378,13 @@ func (e *Executor) traitSubqueryCondition(q *Query, alias string) (string, []int
 	return strings.Join(conditions, " AND "), args, nil
 }
 
-func directSectionParentCondition(sectionAlias, parentExpr string) string {
-	return fmt.Sprintf("COALESCE(%s.parent_section_id, %s.file_object_id) = %s", sectionAlias, sectionAlias, parentExpr)
-}
-
-func currentScopeExpr(alias string, root QueryType) string {
-	switch root {
-	case QueryTypeTrait:
-		return fmt.Sprintf("%s.parent_object_id", alias)
-	case QueryTypeSection, QueryTypeObject:
-		return fmt.Sprintf("%s.id", alias)
-	default:
-		return ""
+// directSectionParentCondition matches the direct child sections of a scope.
+// Top-level sections have no parent section and belong to the file object.
+func directSectionParentCondition(sectionAlias, parentExpr string, parentRoot QueryType) string {
+	if parentRoot == QueryTypeObject {
+		return fmt.Sprintf("%[1]s.file_object_id = %[2]s AND %[1]s.parent_section_id IS NULL", sectionAlias, parentExpr)
 	}
-}
-
-func scopeParentExpr(alias string, root QueryType) string {
-	switch root {
-	case QueryTypeTrait:
-		return fmt.Sprintf("%s.parent_object_id", alias)
-	case QueryTypeSection:
-		return fmt.Sprintf("COALESCE(%s.parent_section_id, %s.file_object_id)", alias, alias)
-	default:
-		return ""
-	}
+	return fmt.Sprintf("%s.parent_section_id = %s", sectionAlias, parentExpr)
 }
 
 // buildRefsPredicateSQL builds SQL for refs([[target]]), refs($binding), or refs(type:...)
@@ -402,27 +392,19 @@ func scopeParentExpr(alias string, root QueryType) string {
 // include references from the trait's source line, and section roots include
 // references from the section's complete subtree.
 func (e *Executor) buildRefsPredicateSQL(p *RefsPredicate, alias string, root QueryType) (string, []interface{}, error) {
-	rAlias := e.nextAlias("r")
-	sourceCond, err := edgeSourceCondition(rAlias, alias, root, "refs")
-	if err != nil {
-		return "", nil, err
-	}
-
-	var cond string
-	var args []interface{}
+	r := e.nextAlias("r")
+	from := "refs " + r
 
 	if p.Target != "" {
 		resolvedTarget, err := e.resolvePredicateTarget("refs", p.Target, true)
 		if err != nil {
 			return "", nil, err
 		}
-		targetCond, targetArgs := refResolvedIDPreferredMatch(rAlias, resolvedTarget, p.Target)
-		cond = fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM refs %s
-			WHERE %s AND %s
-		)`, rAlias, sourceCond, targetCond)
-		args = append(args, targetArgs...)
-	} else if p.TargetVar != "" {
+		cond, args := refResolvedIDPreferredMatch(r, resolvedTarget, p.Target)
+		return edgeMatchSQL(edgeMatch{edge: r, from: from, cond: cond, args: args, closed: true, flat: true}, alias, root, "refs", p.Negated())
+	}
+
+	if p.TargetVar != "" {
 		bound, err := e.bindingSubject(p.TargetVar)
 		if err != nil {
 			return "", nil, err
@@ -430,42 +412,35 @@ func (e *Executor) buildRefsPredicateSQL(p *RefsPredicate, alias string, root Qu
 		if bound.root != QueryTypeObject && bound.root != QueryTypeSection {
 			return "", nil, fmt.Errorf("refs($%s) requires an object or section binding", p.TargetVar)
 		}
-		cond = fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM refs %s
-			WHERE %s AND %s
-		)`, rAlias, sourceCond, refResolvedIDPreferredMatchSQL(rAlias, bound.alias+".id"))
-	} else if p.SubQuery != nil {
-		var targetTable string
-		var targetAlias string
-		var targetCondition string
-		switch p.SubQuery.Type {
-		case QueryTypeObject:
-			targetTable = "objects"
-			targetAlias = e.nextAlias("tobj")
-			targetCondition, args, err = e.buildObjectWhereForAlias(p.SubQuery, targetAlias)
-		case QueryTypeSection:
-			targetTable = "sections"
-			targetAlias = e.nextAlias("tsec")
-			targetCondition, args, err = e.sectionSubqueryCondition(p.SubQuery, targetAlias)
-		default:
-			return "", nil, fmt.Errorf("refs() subquery must be a type or section query")
-		}
-		if err != nil {
-			return "", nil, err
-		}
-		cond = fmt.Sprintf(`EXISTS (
-			SELECT 1 FROM refs %s
-			JOIN %s %s ON %s
-			WHERE %s AND %s
-		)`, rAlias, targetTable, targetAlias, refResolvedIDPreferredMatchSQL(rAlias, targetAlias+".id"), sourceCond, targetCondition)
-	} else {
-		return "", nil, fmt.Errorf("refs predicate must have target or subquery")
+		drive := e.drivesCandidate(alias, p.Negated())
+		cond := refResolvedIDPreferredMatchSQL(r, bound.alias+".id")
+		return edgeMatchSQL(edgeMatch{edge: r, from: from, cond: cond, drive: drive, flat: true}, alias, root, "refs", p.Negated())
 	}
 
-	if p.Negated() {
-		cond = "NOT " + cond
+	if p.SubQuery == nil {
+		return "", nil, fmt.Errorf("refs predicate must have target or subquery")
 	}
-	return cond, args, nil
+	var table, target, cond string
+	var args []interface{}
+	var err error
+	switch p.SubQuery.Type {
+	case QueryTypeObject:
+		table, target = "objects", e.nextAlias("tobj")
+		cond, args, err = e.buildObjectWhereForAlias(p.SubQuery, target)
+	case QueryTypeSection:
+		table, target = "sections", e.nextAlias("tsec")
+		cond, args, err = e.sectionSubqueryCondition(p.SubQuery, target)
+	default:
+		return "", nil, fmt.Errorf("refs() subquery must be a type or section query")
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	// Even when the subquery is closed, probe from the source row: it has few
+	// references, while the set of all references to a type can be most of the
+	// table.
+	from = fmt.Sprintf("refs %s JOIN %s %s ON %s", r, table, target, refTargetJoinSQL(r, target))
+	return edgeMatchSQL(edgeMatch{edge: r, from: from, cond: cond, args: args}, alias, root, "refs", p.Negated())
 }
 
 // buildContentPredicateSQL builds SQL for content("search terms") predicates.

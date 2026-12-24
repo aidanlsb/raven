@@ -114,30 +114,18 @@ func (e *Executor) buildLinksPredicateSQL(p *LinksPredicate, alias string, root 
 		return "", nil, err
 	}
 
-	sourceCond, err := edgeSourceCondition("l", alias, root, "links")
-	if err != nil {
-		return "", nil, err
-	}
-
-	cond := fmt.Sprintf(`EXISTS (
-		SELECT 1 FROM links l
-		WHERE %s
-		  AND %s
-	)`, sourceCond, linkCond)
-	if p.Negated() {
-		cond = "NOT (" + cond + ")"
-	}
-	return cond, args, nil
+	return edgeMatchSQL(edgeMatch{edge: "l", from: "links l", cond: linkCond, args: args, closed: true, flat: true}, alias, root, "links", p.Negated())
 }
 
 // buildLinkWithinPredicateSQL treats the source object and every section whose
 // subtree contains the indexed link line as ancestor scopes. This uses the
 // edge index directly; it does not re-parse Markdown or infer a target.
 func (e *Executor) buildLinkWithinPredicateSQL(p *WithinPredicate, alias string) (string, []interface{}, error) {
-	if e.withinTargetIsFileObject(p) {
-		return e.buildLinkObjectScopeSQL(p, alias)
+	st := withinScopeTarget(p)
+	if e.scopeTargetIsObject(st) {
+		return e.buildWithinFileSQL(st, alias, p.Negated())
 	}
-	targetCond, args, err := e.scopeMatcherCondition(withinScopeTarget(p), "anc")
+	targetCond, args, err := e.scopeMatchSQL(st, "anc.id")
 	if err != nil {
 		return "", nil, err
 	}
@@ -152,24 +140,6 @@ func (e *Executor) buildLinkWithinPredicateSQL(p *WithinPredicate, alias string)
 			  AND (scope_sec.subtree_line_end IS NULL OR %[1]s.line_number <= scope_sec.subtree_line_end)
 		)
 		SELECT 1 FROM link_scopes anc WHERE %[2]s
-	)`, alias, targetCond)
-	if p.Negated() {
-		cond = "NOT " + cond
-	}
-	return cond, args, nil
-}
-
-// buildLinkObjectScopeSQL matches a link to its containing file object without
-// walking section ancestors. Every link row stores file_path, and objects are
-// 1:1 with files.
-func (e *Executor) buildLinkObjectScopeSQL(p *WithinPredicate, alias string) (string, []interface{}, error) {
-	targetCond, args, err := e.scopeMatcherCondition(withinScopeTarget(p), "anc")
-	if err != nil {
-		return "", nil, err
-	}
-	cond := fmt.Sprintf(`EXISTS (
-		SELECT 1 FROM objects anc
-		WHERE anc.file_path = %s.file_path AND %s
 	)`, alias, targetCond)
 	if p.Negated() {
 		cond = "NOT " + cond
