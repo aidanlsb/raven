@@ -37,7 +37,7 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `type:task as $t any(.collaborators, _==$t.owner)`
   - Binding targets: `within($p)`, `in($s)`, `refs($p)`, `refd($p)` take object/section bindings; `has($t)`, `contains($t)` take section/trait bindings; `at($t)` takes a trait binding
   - `trait:todo as $t within(section contains(trait:priority at($t)))` (correlated across levels)
-  - Unused bindings warn with `QUERY_BINDING_UNUSED`; unresolved literal targets warn with `QUERY_TARGET_UNRESOLVED`
+  - Unused bindings warn with `QUERY_BINDING_UNUSED`; unresolved literal targets warn with `QUERY_TARGET_UNRESOLVED`; empty `has`/`in` results that `contains`/`within` would fill warn with `QUERY_DIRECT_SCOPE_EMPTY`
 - References:
   - `refs([[target]])` (objects/traits that reference target; any edge)
   - `refs(type:project .status==active)`

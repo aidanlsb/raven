@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -18,7 +17,7 @@ var (
 )
 
 func renderDocsCommand(_ *cobra.Command, result commandexec.Result) error {
-	outputCanonicalDocsWarnings(result.Warnings)
+	outputCanonicalWarnings(result.Warnings)
 	switch data := result.Data.(type) {
 	case docssvc.TopicContentPayload:
 		return renderDocsTopicContent(data.Path, data.Content)
@@ -52,7 +51,7 @@ func renderDocsFetch(_ *cobra.Command, result commandexec.Result) error {
 }
 
 func renderDocsSearch(_ *cobra.Command, result commandexec.Result) error {
-	outputCanonicalDocsWarnings(result.Warnings)
+	outputCanonicalWarnings(result.Warnings)
 	data, err := commandResultData[docssvc.SearchPayload](result)
 	if err != nil {
 		return handleErrorMsg(ErrInternal, err.Error(), "")
@@ -159,12 +158,6 @@ func renderDocsTopicContent(topicPath, content string) error {
 		fmt.Println()
 	}
 	return nil
-}
-
-func outputCanonicalDocsWarnings(warnings []commandexec.Warning) {
-	for _, warning := range warnings {
-		fmt.Fprintln(os.Stderr, ui.Warningf("%s: %s", warning.Code, warning.Message))
-	}
 }
 
 func docsTopicCountSummary(topicCount int) string {

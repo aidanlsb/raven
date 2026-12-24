@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"os"
 
 	"github.com/aidanlsb/raven/internal/commandexec"
 	"github.com/aidanlsb/raven/internal/ui"
@@ -68,4 +69,12 @@ func renderWithWarningsAndPrompt(vaultPath string, result commandexec.Result) {
 		}
 	}
 	promptCreateMissingRefsFromResult(vaultPath, result)
+}
+
+// outputCanonicalWarnings prints envelope warnings to stderr for human output,
+// keeping stdout for results.
+func outputCanonicalWarnings(warnings []commandexec.Warning) {
+	for _, warning := range warnings {
+		fmt.Fprintln(os.Stderr, ui.Warningf("%s: %s", warning.Code, warning.Message))
+	}
 }

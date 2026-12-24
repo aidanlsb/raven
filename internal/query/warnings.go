@@ -69,3 +69,31 @@ func unusedBindingWarning(name string) Warning {
 		Ref:     "$" + name,
 	}
 }
+
+// DirectScopeEmptyWarning reports that a query returned no rows but matches
+// widenedTotal rows once the predicates recorded in w use their recursive form.
+func DirectScopeEmptyWarning(w Widening, widenedTotal int) Warning {
+	var direct, swaps string
+	switch {
+	case w.Has && w.In:
+		direct = "has() and in() match"
+		swaps = "contains() in place of has() and within() in place of in()"
+	case w.Has:
+		direct = "has() matches"
+		swaps = "contains() in place of has()"
+	default:
+		direct = "in() matches"
+		swaps = "within() in place of in()"
+	}
+	noun := "rows"
+	if widenedTotal == 1 {
+		noun = "row"
+	}
+	return Warning{
+		Code: codes.WarnQueryDirectScopeEmpty,
+		Message: fmt.Sprintf(
+			"no results: %s direct relationships only; with %s, the query matches %d %s",
+			direct, swaps, widenedTotal, noun,
+		),
+	}
+}

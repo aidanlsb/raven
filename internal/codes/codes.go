@@ -128,6 +128,10 @@ const (
 	// WarnQueryBindingUnused signals a query binding (`as $name`) that nothing
 	// in the query references.
 	WarnQueryBindingUnused WarningCode = "QUERY_BINDING_UNUSED"
+	// WarnQueryDirectScopeEmpty signals a query that returned nothing with
+	// has()/in(), which match direct relationships only, but would match rows
+	// with the recursive contains()/within().
+	WarnQueryDirectScopeEmpty WarningCode = "QUERY_DIRECT_SCOPE_EMPTY"
 )
 
 var knownErrorCodes = map[ErrorCode]struct{}{
@@ -147,7 +151,7 @@ var knownWarningCodes = map[WarningCode]struct{}{
 	WarnRefTargetMissing: {}, WarnDeprecated: {}, WarnSchemaOutdated: {}, WarnSchemaLoadFailed: {}, WarnDatabaseOutdated: {}, WarnIndexUpdateFailed: {}, WarnRefResolutionIncomplete: {}, WarnDocsFetchFailed: {}, WarnDocsCacheStale: {},
 	WarnWrongCommand: {}, WarnMissingField: {}, WarnBacklinks: {}, WarnSectionSkipped: {}, WarnUnknownField: {}, WarnTypeMismatch: {},
 	WarnOrphanedFiles: {}, WarnOrphanedTraits: {}, WarnCheckIncomplete: {}, WarnCheckRunIncomplete: {}, WarnVaultFallback: {},
-	WarnVaultRegisterFailed: {}, WarnQueryTargetUnresolved: {}, WarnQueryBindingUnused: {},
+	WarnVaultRegisterFailed: {}, WarnQueryTargetUnresolved: {}, WarnQueryBindingUnused: {}, WarnQueryDirectScopeEmpty: {},
 }
 
 // IsErrorCode reports whether code is part of Raven's stable error contract.

@@ -112,6 +112,13 @@ Traits attach to the **nearest section**, not to the file object. A `@todo` writ
 - `type:project contains(trait:todo .value==todo)` searches the whole section tree. That is the usual form.
 - From the trait side, use `trait:todo within(type:project)`, not `in(type:project)`.
 
+When a query returns nothing and uses `has()` or `in()`, Raven counts what the
+query would match with `contains()` and `within()` in their place. If that
+count is above zero, the response carries a `QUERY_DIRECT_SCOPE_EMPTY` warning
+with the count. Raven does not change the query or its result. `has()` and
+`in()` under a negation are left out of the check, because the recursive form
+would match fewer rows, not more.
+
 In the starter schema, `todo` is an enum with `todo`/`done` values and a
 default of `todo`, so a bare `@todo` matches `.value==todo`.
 
