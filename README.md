@@ -1,13 +1,14 @@
 <h1 align="center">Raven</h1>
 
-<p align="center"><strong>A CLI for plain-text knowledge management, with first-class support for AI agents.</strong></p>
+<p align="center"><strong>A CLI for structured, plain-text knowledge management.</strong></p>
 
 A Raven "vault" is a folder of markdown files, with a few additional features:
 
-- **Types & schema.** You define types for your notes, and their fields (YAML frontmatter) are validated against the schema.
-- **Traits.** Inline markers like `@todo` or `@due(2026-07-22)` attach queryable metadata to particular pieces of content.
+- **Types & schema.** You define types for your notes, and Raven validates their fields (YAML frontmatter) against the schema.
+- **Traits.** Inline markers like `@todo` or `@due(2026-07-22)` attach data you can query to a single line.
 - **References.** `[[wiki-style]]` links connect notes to each other, and Raven maintains them as files are renamed or moved.
-- **Queries.** A full query language allows precise retrieval, by you or your agent.
+- **Queries.** A query language finds notes and traits by type, field, and link.
+- **Stable output.** Every command can return JSON with stable error codes. Bulk changes show a preview and write nothing until you confirm.
 
 Here's an example:
 
@@ -52,7 +53,7 @@ rvn version
 
 Prebuilt binaries for Linux, macOS, and Windows are available on the [releases page](https://github.com/aidanlsb/raven/releases/latest). See [Installation](docs/getting-started/installation.md) for details.
 
-That is the full install: a single `rvn` binary. You can create a vault by hand or let an agent set one up and teach you (below). To drive everything yourself, skip to [Doing it by hand](#doing-it-by-hand).
+Raven is a single `rvn` binary, so that is the whole install. You can create a vault by hand or let an agent set one up and teach you (below). To drive everything yourself, skip to [Doing it by hand](#doing-it-by-hand).
 
 ## Get started with an agent
 
@@ -72,7 +73,7 @@ Install Raven and let it onboard me:
 3. Use the `raven-onboarding` skill to set up my vault and walk me through how Raven works
 ```
 
-The onboarding skill detects that you have no vault yet, creates and registers one, then introduces Raven's concepts. It helps you shape a schema around what you track and gets you creating and querying notes in the context of your own vault. From there you can ask for work, like:
+The onboarding skill detects that you have no vault yet, creates and registers one, then introduces Raven's concepts. It helps you shape a schema around what you track, then has you create and query notes in your own vault. From there you can ask for work, like:
 
 > Add a meeting note for today's kickoff with Freya on the Midgard security review, capture any decisions and follow-ups, and link it to the project and to Freya.
 
@@ -80,7 +81,7 @@ See [Agent Setup](docs/getting-started/agent-setup.md) for the skill catalog and
 
 ### Optional: MCP
 
-Skills teach CLI workflows and do not require MCP. To additionally give MCP-native agents direct tool access to Raven's commands, install Raven into a supported client:
+Skills teach CLI workflows and do not require MCP. To give an agent that supports MCP direct access to Raven's commands, install Raven into a supported client:
 
 ```bash
 rvn mcp install --client claude-code
@@ -127,11 +128,11 @@ Those content folders match the `directories` block in `raven.yaml`: typed notes
 live under `type/<type>/` (for example `type/project/...`), pages under `page/`,
 and daily notes under `daily/`.
 
-On a fresh machine, this first `rvn init` registers `~/notes` in global config and sets it as your default and active vault, so the CLI can find it right away. When another vault already exists, `rvn init` registers and activates the new vault immediately while leaving `default_vault` unchanged. JSON `post_init` reports `switch_back` (the exact `rvn vault use ...` command) to return to the previous vault; use `rvn vault pin` to change the default. See [Vault Creation & Management](docs/getting-started/first-vault.md).
+On a fresh machine, this first `rvn init` registers `~/notes` in global config and sets it as your default and active vault, so the CLI can find it right away. When another vault already exists, `rvn init` registers and activates the new vault but leaves `default_vault` unchanged. The JSON `post_init` field reports `switch_back`, the `rvn vault use ...` command that returns you to the previous vault. Use `rvn vault pin` to change the default. See [Vault Creation & Management](docs/getting-started/first-vault.md).
 
 ### 1. Extend the schema
 
-Each file Raven indexes has a **type**, and custom types can require or allow specific **fields**. The starter schema gives you `project` and `person`; we'll add `meeting`.
+Each file Raven indexes has a **type**, and custom types can require or allow specific **fields**. The starter schema gives you `project` and `person`. We'll add `meeting`.
 
 We want each meeting to record which project it belongs to, so its schema includes a `project` reference. The `todo` and `due` traits used in the example are already part of the starter schema.
 
@@ -198,7 +199,7 @@ Met with [[person/freya]] on [[2026-07-20]] to plan the security review. We agre
 
 ### 3. Query your vault
 
-The Raven Query Language (RQL) retrieves notes and traits by structure, not just text. For example:
+The Raven Query Language (RQL) finds notes and traits by their type, fields, and links. For example:
 
 ```bash
 # Open todos inside meetings that reference the Midgard project
@@ -215,7 +216,7 @@ type/meeting/security-review-kickoff.md
   @todo @due(2026-07-22) Send the draft scope for review
 ```
 
-References form a graph regardless of whether they point to a person, project, or date. Follow it with backlinks:
+References form a graph, whether they point to a person, a project, or a date. Backlinks follow that graph in reverse:
 
 ```bash
 rvn backlinks person/freya
@@ -251,7 +252,7 @@ rvn add "@todo Send scope doc to [[person/freya]]"
 rvn add "Prep for standup" --to tomorrow   # target another day or file
 ```
 
-Because daily notes are just `date`-typed notes, the traits and references you
+Because daily notes are `date`-typed notes, the traits and references you
 capture stay queryable. Pull today's open todos, or review everything tied to a
 day with the read-only `rvn date` hub:
 
@@ -285,7 +286,7 @@ where they're stored via `directories.daily` in `raven.yaml`. See the
 - [Bulk Operations](docs/vault-management/bulk-operations.md)
 - [Import](docs/vault-management/import.md)
 - [MCP Reference](docs/agents/mcp.md)
-- [Local HTTP API](docs/agents/local-api.md) — companion UIs attach to `rvn api`, then poll `GET /v1/revision` for live vault changes (no event stream)
+- [Local HTTP API](docs/agents/local-api.md): companion UIs attach to `rvn api` and poll `GET /v1/revision` for vault changes. There is no event stream.
 
 You can also browse the docs from the CLI:
 
