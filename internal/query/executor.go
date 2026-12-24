@@ -26,9 +26,16 @@ type Executor struct {
 	nowFn                      func() time.Time
 	fieldRefAmbiguityCache     map[fieldRefAmbiguityKey]fieldRefAmbiguityResult
 	ambiguousFieldRefQueryHook func()
+	resolvedTargets            map[string]resolvedTarget // per execution
 	aliasSeq                   int
 	queryStack                 []subjectFrame
-	warnings                   *warningCollector
+	// outermostBinding is the lowest queryStack index a binding lookup has
+	// reached since the innermost compileSubquery call began.
+	outermostBinding int
+	// driveAlias is the projection candidate whose relation to the primary
+	// row should select candidate rows. See drivesCandidate.
+	driveAlias string
+	warnings   *warningCollector
 }
 
 // NewExecutor creates a new query executor.
@@ -59,8 +66,11 @@ func (e *Executor) withExecutionNow() *Executor {
 	scoped := *e
 	scoped.now = e.currentTime()
 	scoped.fieldRefAmbiguityCache = make(map[fieldRefAmbiguityKey]fieldRefAmbiguityResult)
+	scoped.resolvedTargets = make(map[string]resolvedTarget)
 	scoped.aliasSeq = 0
 	scoped.queryStack = nil
+	scoped.outermostBinding = 0
+	scoped.driveAlias = ""
 	scoped.warnings = &warningCollector{}
 	return &scoped
 }
@@ -93,6 +103,7 @@ func (e *Executor) currentSubject() (subjectFrame, bool) {
 func (e *Executor) bindingSubject(name string) (subjectFrame, error) {
 	for i := len(e.queryStack) - 1; i >= 0; i-- {
 		if e.queryStack[i].binding == name {
+			e.outermostBinding = min(e.outermostBinding, i)
 			return e.queryStack[i], nil
 		}
 	}
@@ -101,4 +112,34 @@ func (e *Executor) bindingSubject(name string) (subjectFrame, error) {
 		fmt.Sprintf("Bind it with 'as $%s' directly after an enclosing query root", name),
 		nil,
 	)
+}
+
+// compileSubquery runs build and reports whether the SQL it produced is
+// closed: free of references to any enclosing row. SQLite evaluates a closed
+// subquery once per statement, so closed subqueries can be compiled as
+// membership in a precomputed set instead of a probe per outer row.
+func (e *Executor) compileSubquery(build func() (string, []interface{}, error)) (cond string, args []interface{}, closed bool, err error) {
+	depth := len(e.queryStack)
+	enclosing := e.outermostBinding
+	e.outermostBinding = depth
+	cond, args, err = build()
+	closed = e.outermostBinding >= depth
+	e.outermostBinding = min(enclosing, e.outermostBinding)
+	return cond, args, closed, err
+}
+
+// drivesCandidate reports whether a predicate relating alias to a binding
+// should be written so that SQLite can enumerate alias rows from the bound
+// row. That is the right shape for a projection's candidate table. Elsewhere
+// both rows are already fixed and a direct probe is cheaper.
+func (e *Executor) drivesCandidate(alias string, negated bool) bool {
+	return !negated && e.driveAlias != "" && e.driveAlias == alias
+}
+
+// withoutDriving compiles a predicate under OR or NOT, where a relation no
+// longer restricts the candidate rows on its own.
+func (e *Executor) withoutDriving() func() {
+	drive := e.driveAlias
+	e.driveAlias = ""
+	return func() { e.driveAlias = drive }
 }

@@ -53,6 +53,9 @@ func (e *Executor) buildPathFieldPredicateSQL(p *FieldPredicate, alias, typeName
 	if err != nil {
 		return "", nil, err
 	}
+	if p.Negated() || p.CompareOp != CompareEq {
+		defer e.withoutDriving()()
+	}
 	cond, args, err := e.buildPathToPathCompareSQL(current, p.path(), *rhs.Path, p.CompareOp)
 	if err != nil {
 		return "", nil, err
@@ -154,7 +157,7 @@ func (e *Executor) walkRefHops(start subjectFrame, hops []string, leafField stri
 	for i := len(frames) - 1; i >= 0; i-- {
 		h := frames[i]
 		refAlias := e.nextAlias("fr")
-		joinMatch := refResolvedIDPreferredMatchSQL(refAlias, h.dest.alias+".id")
+		joinMatch := refTargetJoinSQL(refAlias, h.dest.alias)
 		sql := fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM refs %s
 			JOIN objects %s ON %s
@@ -256,6 +259,13 @@ func (e *Executor) buildRefIdentityCompareSQL(start subjectFrame, lhs, rhs Field
 		}
 		refAlias := e.nextAlias("fr")
 		matchSQL, matchArgs := refResolvedIDPreferredMatchExpr(refAlias, rhsID, rhsArgs)
+		if rhs.Var != "" && e.drivesCandidate(land.alias, false) {
+			cond := fmt.Sprintf(`%s.id IN (
+				SELECT %s.source_id FROM refs %s
+				WHERE %s AND %s
+			)`, land.alias, refAlias, refAlias, fieldEdgeCondition(refAlias), matchSQL)
+			return cond, append([]interface{}{field}, matchArgs...), nil
+		}
 		cond := fmt.Sprintf(`EXISTS (
 			SELECT 1 FROM refs %s
 			WHERE %s AND %s
@@ -338,7 +348,7 @@ func (e *Executor) pathScalarSubquery(start subjectFrame, hops []string, leaf st
 func (e *Executor) selectThroughRef(start, next subjectFrame, field, inner string, args []interface{}) (string, []interface{}) {
 	ref := e.nextAlias("fr")
 	sql := fmt.Sprintf(`(SELECT %s FROM refs %s JOIN objects %s ON %s WHERE %s LIMIT 1)`,
-		inner, ref, next.alias, refResolvedIDPreferredMatchSQL(ref, next.alias+".id"), fieldRefCondition(ref, start.alias))
+		inner, ref, next.alias, refTargetJoinSQL(ref, next.alias), fieldRefCondition(ref, start.alias))
 	return sql, append(args, field)
 }
 

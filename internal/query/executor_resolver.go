@@ -45,9 +45,26 @@ func (e *Executor) resolveTarget(target string) (string, error) {
 	return id, err
 }
 
+type resolvedTarget struct {
+	id    string
+	found bool
+}
+
 // resolveTargetFound is resolveTarget plus whether the target resolved to an
-// indexed object or section.
+// indexed object or section. Compiling one predicate can ask for the same
+// target several times, so results are kept for the execution.
 func (e *Executor) resolveTargetFound(target string) (string, bool, error) {
+	if cached, ok := e.resolvedTargets[target]; ok {
+		return cached.id, cached.found, nil
+	}
+	id, found, err := e.lookupTarget(target)
+	if err == nil && e.resolvedTargets != nil {
+		e.resolvedTargets[target] = resolvedTarget{id: id, found: found}
+	}
+	return id, found, err
+}
+
+func (e *Executor) lookupTarget(target string) (string, bool, error) {
 	if id, ok, err := e.tryResolveExactID(target); err != nil {
 		return "", false, err
 	} else if ok {

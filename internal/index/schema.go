@@ -22,10 +22,13 @@ func (d *Database) initialize(isNewDB bool) error {
 			// CREATE TABLE/INDEX/TRIGGER/VIRTUAL TABLE IF NOT EXISTS on every
 			// CLI open is dominated by FTS5 virtual-table setup. The version
 			// row is the compatibility contract; skip that DDL when it matches.
-			// Fingerprints are a side table added without a version bump, so
-			// keep the cheap IF NOT EXISTS create.
+			// Fingerprints and the additive indexes were added without a
+			// version bump, so keep their cheap IF NOT EXISTS creates.
 			if _, err := d.db.Exec(fileFingerprintSQL); err != nil {
 				return fmt.Errorf("failed to initialize file fingerprints: %w", err)
+			}
+			if _, err := d.db.Exec(indexschema.AdditiveIndexesSQL); err != nil {
+				return fmt.Errorf("failed to initialize additive indexes: %w", err)
 			}
 			if err := ensureRevision(d.db, false); err != nil {
 				return fmt.Errorf("failed to initialize index revision: %w", err)

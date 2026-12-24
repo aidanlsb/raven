@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- RQL relationship predicates are much faster in large vaults. `contains`,
+  `has`, `refs`, `refd`, `links`, and `--project` queries that use them no
+  longer scan a whole index table for each result row. On a vault with 6,000
+  objects and 12,000 sections, queries that took from half a second to over
+  eight seconds now take milliseconds. Results are unchanged.
+- `exists(.field)` on a reference field, and exact `[[id]]` targets, no longer
+  repeat reference resolution work.
+- The index gains a small partial index on unresolved references. Existing
+  indexes add it the next time they are opened, without a reindex.
+
 ## [v0.3.0] - 2026-12-23
 
 ### Breaking

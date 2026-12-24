@@ -51,6 +51,9 @@ func HeadingSlug(text string) string {
 // free-form display string (e.g. an object title) into one filename segment.
 func ComponentSlug(s string) string {
 	s = strings.TrimSuffix(s, ".md")
+	if isComponentSlug(s) {
+		return s
+	}
 	slugged := goslug.Make(s)
 	if slugged == "" {
 		// Fallback for inputs goslug cannot slugify (e.g. only punctuation).
@@ -82,4 +85,23 @@ func PathSlug(path string) string {
 		}
 	}
 	return strings.Join(parts, "/")
+}
+
+// isComponentSlug reports whether s is already in slug form: runs of a-z and
+// 0-9 joined by single hyphens. goslug.Make returns such input unchanged, and
+// building a resolver slugs every ID in the index, nearly all of them already
+// slugs, so skipping its regexp passes matters.
+func isComponentSlug(s string) bool {
+	afterHyphen := true
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; {
+		case c >= 'a' && c <= 'z' || c >= '0' && c <= '9':
+			afterHyphen = false
+		case c == '-' && !afterHyphen:
+			afterHyphen = true
+		default:
+			return false
+		}
+	}
+	return !afterHyphen
 }
