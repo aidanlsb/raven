@@ -282,3 +282,73 @@ func TestProjectionBindingUseSuppressesUnusedWarning(t *testing.T) {
 		t.Fatalf("warnings = %v, want unused $d", w)
 	}
 }
+
+// Text comparisons between a candidate and the primary row go through a value
+// lookup when no other predicate relates the two.
+func TestProjectionTextComparison(t *testing.T) {
+	t.Parallel()
+	db := setupTestDB(t)
+	defer db.Close()
+	if _, err := db.Exec(`
+		INSERT INTO objects (id, file_path, type, fields, line_start) VALUES
+			('task/a', 'task/a.md', 'task', '{"area":"Active","size":3}', 1),
+			('task/b', 'task/b.md', 'task', '{"area":"ACTIVE","size":"3"}', 1),
+			('task/c', 'task/c.md', 'task', '{"area":"paused"}', 1),
+			('task/d', 'task/d.md', 'task', '{}', 1);
+		INSERT INTO refs (source_id, target_id, target_raw, file_path, line_number) VALUES
+			('daily/2025-02-01', 'task/a', 'task/a', 'daily/2025-02-01.md', 2),
+			('daily/2025-02-01', 'task/b', 'task/b', 'daily/2025-02-01.md', 2),
+			('daily/2025-02-01', 'task/c', 'task/c', 'daily/2025-02-01.md', 2);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	e := NewExecutor(db)
+
+	tests := []struct {
+		name       string
+		query      string
+		wantLookup bool
+		website    []any // status active
+		mobile     []any // status paused
+	}{
+		{"ignores case", "type:task .area==$p.status", true, []any{"Active", "ACTIVE"}, []any{"paused"}},
+		{"either side", "type:task $p.status==.area", true, []any{"Active", "ACTIVE"}, []any{"paused"}},
+		{"through a candidate binding", "type:task as $q $q.area==$p.status", true, []any{"Active", "ACTIVE"}, []any{"paused"}},
+		{"with a literal filter", "type:task .area==$p.status .size==3", true, []any{"Active", "ACTIVE"}, []any{}},
+		{"not equal", "type:task .area!=$p.status", false, []any{"paused"}, []any{"Active", "ACTIVE"}},
+		{"under or", "type:task (.area==$p.status | .area==paused)", false, []any{"Active", "ACTIVE", "paused"}, []any{"paused"}},
+		{"under not", "type:task !(.area==$p.status)", false, []any{"paused"}, []any{"Active", "ACTIVE"}},
+		{"nested in a negated relation", "type:task as $q !refd(type:date $q.area==$p.status)", false, []any{"paused"}, []any{"Active", "ACTIVE"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := projectedByRow(t, e, "type:project as $p", RunRequest{}, mustProjection(t, "areas", tt.query, "area"))
+			want := map[string]ProjectedValues{"projects/website": {"areas": tt.website}, "projects/mobile": {"areas": tt.mobile}}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("projected = %#v\nwant %#v", got, want)
+			}
+			if got := usesValueLookup(t, e, "type:project as $p", tt.query); got != tt.wantLookup {
+				t.Errorf("uses value lookup = %v, want %v", got, tt.wantLookup)
+			}
+		})
+	}
+
+	// A relation that is already an indexed lookup makes this one unnecessary.
+	if usesValueLookup(t, e, "type:project as $p", "section within($p) .slug==$p.status") {
+		t.Error("value lookup used although within($p) already finds the candidates")
+	}
+}
+
+func usesValueLookup(t *testing.T, e *Executor, primary, query string) bool {
+	t.Helper()
+	p, err := Parse(primary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scoped := e.withExecutionNow()
+	sqlStr, _, _, err := scoped.buildProjectionSQL(p, mustProjection(t, "x", query, "slug"), []any{"projects/website"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Contains(sqlStr, "candidate_values")
+}

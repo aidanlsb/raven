@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/aidanlsb/raven/internal/schema"
@@ -180,45 +181,64 @@ func (e *Executor) runProjections(q *Query, result *RunResult, projections []Pro
 	return nil
 }
 
-func (e *Executor) runProjectionBatch(q *Query, p Projection, keys []any, rowsByKey map[any][]int, out []ProjectedValues) error {
+// buildProjectionSQL compiles one projection for a batch of primary keys. The
+// decoder turns a scanned value into its JSON-ready form.
+func (e *Executor) buildProjectionSQL(q *Query, p Projection, keys []any) (string, []any, func(any) (any, error), error) {
 	primarySpec, err := specForQueryType(q.Type)
 	if err != nil {
-		return err
+		return "", nil, nil, err
 	}
 	candidateSpec, err := specForQueryType(p.Query.Type)
 	if err != nil {
-		return err
+		return "", nil, nil, err
 	}
 	primary := e.nextAlias("prj_p")
 	candidate := e.nextAlias("prj_c")
 
 	restore := e.pushQuerySubject(subjectFrame{alias: primary, root: q.Type, typeName: q.TypeName, binding: q.Binding})
-	e.driveAlias = candidate
+	e.driveAlias, e.driven, e.valueLookup = candidate, false, nil
 	where, args, err := e.buildEntityWhereClauseAs(p.Query, candidateSpec, candidate)
-	e.driveAlias = ""
+	lookup := e.valueLookup
+	if e.driven {
+		lookup = nil
+	}
+	e.driveAlias, e.driven, e.valueLookup = "", false, nil
 	restore()
 	if err != nil {
-		return err
+		return "", nil, nil, err
 	}
 	selectExpr, selectArgs, decode := e.projectionSelect(p.Query, candidate, p.Select)
+
+	// CROSS JOIN pins the loop order: the primary keys are the small side, and
+	// the predicates are written to find candidates from a primary row.
+	var with, join string
+	var withArgs, joinArgs []any
+	if lookup != nil {
+		with, withArgs = candidateValuesSQL(p.Query, candidateSpec, candidate, lookup)
+		join = fmt.Sprintf("\nCROSS JOIN candidate_values cv ON cv.value = %s", lookup.primary)
+		joinArgs = lookup.primaryArgs
+		where = fmt.Sprintf("%s.rowid = cv.id AND %s", candidate, where)
+	}
 
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")
 	// The candidate root's file/line order, then index insertion order, which
 	// follows document order, so candidates on the same line keep a stable order.
-	// CROSS JOIN pins the loop order: the primary keys are the small side, and
-	// the predicates are written to find candidates from a primary row.
-	sqlStr := fmt.Sprintf("SELECT %s.id, %s\nFROM %s %s\nCROSS JOIN %s %s ON %s\nWHERE %s.id IN (%s)\nORDER BY %s, %s.rowid",
-		primary, selectExpr,
-		primarySpec.table, primary,
+	sqlStr := fmt.Sprintf("%sSELECT %s.id, %s\nFROM %s %s%s\nCROSS JOIN %s %s ON %s\nWHERE %s.id IN (%s)\nORDER BY %s, %s.rowid",
+		with, primary, selectExpr,
+		primarySpec.table, primary, join,
 		candidateSpec.table, candidate, where,
 		primary, placeholders,
 		realias(candidateSpec.orderBy, candidateSpec.alias, candidate), candidate)
-	allArgs := make([]any, 0, len(selectArgs)+len(args)+len(keys))
-	allArgs = append(allArgs, selectArgs...)
-	allArgs = append(allArgs, args...)
-	allArgs = append(allArgs, keys...)
+	allArgs := slices.Concat(withArgs, selectArgs, joinArgs, args, keys)
+	return sqlStr, allArgs, decode, nil
+}
 
-	rows, err := e.db.Query(sqlStr, allArgs...)
+func (e *Executor) runProjectionBatch(q *Query, p Projection, keys []any, rowsByKey map[any][]int, out []ProjectedValues) error {
+	sqlStr, args, decode, err := e.buildProjectionSQL(q, p, keys)
+	if err != nil {
+		return err
+	}
+	rows, err := e.db.Query(sqlStr, args...)
 	if err != nil {
 		return wrapQueryExecError(err)
 	}
@@ -240,6 +260,21 @@ func (e *Executor) runProjectionBatch(q *Query, p Projection, keys []any, rowsBy
 		}
 	}
 	return rows.Err()
+}
+
+// candidateValuesSQL computes a lookup's candidate value once per candidate
+// row. SQLite builds a temporary index on the materialized values, so each
+// primary row finds its matches without a scan. The WHERE clause still applies
+// the original comparison; this only narrows the candidates.
+func candidateValuesSQL(q *Query, spec entitySQLSpec, alias string, lookup *candidateLookup) (string, []any) {
+	sqlStr := fmt.Sprintf("WITH candidate_values(id, value) AS MATERIALIZED (\n\tSELECT %s.rowid, %s FROM %s %s",
+		alias, lookup.candidate, spec.table, alias)
+	args := slices.Clone(lookup.candidateArgs)
+	if spec.typeColumn != "" {
+		sqlStr += " WHERE " + realias(spec.typeColumn, spec.alias, alias) + " = ?"
+		args = append(args, q.TypeName)
+	}
+	return sqlStr + "\n)\n", args
 }
 
 // primaryRowKeys returns the identity of each returned row, aligned with the

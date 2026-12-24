@@ -35,7 +35,13 @@ type Executor struct {
 	// driveAlias is the projection candidate whose relation to the primary
 	// row should select candidate rows. See drivesCandidate.
 	driveAlias string
-	warnings   *warningCollector
+	// driven records that some predicate already lets an index find candidate
+	// rows from the primary row, so valueLookup is not needed.
+	driven bool
+	// valueLookup is an equality between a candidate value and a primary-row
+	// value that can find candidates when nothing else does.
+	valueLookup *candidateLookup
+	warnings    *warningCollector
 }
 
 // NewExecutor creates a new query executor.
@@ -71,6 +77,8 @@ func (e *Executor) withExecutionNow() *Executor {
 	scoped.queryStack = nil
 	scoped.outermostBinding = 0
 	scoped.driveAlias = ""
+	scoped.driven = false
+	scoped.valueLookup = nil
 	scoped.warnings = &warningCollector{}
 	return &scoped
 }
@@ -133,7 +141,11 @@ func (e *Executor) compileSubquery(build func() (string, []interface{}, error)) 
 // row. That is the right shape for a projection's candidate table. Elsewhere
 // both rows are already fixed and a direct probe is cheaper.
 func (e *Executor) drivesCandidate(alias string, negated bool) bool {
-	return !negated && e.driveAlias != "" && e.driveAlias == alias
+	if negated || e.driveAlias == "" || e.driveAlias != alias {
+		return false
+	}
+	e.driven = true
+	return true
 }
 
 // withoutDriving compiles a predicate under OR or NOT, where a relation no
