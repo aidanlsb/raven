@@ -278,3 +278,66 @@ traits:
 	v.RunCLI("query", "trait:todo as $t", "--count-only", "--project", `{"due": {"query": "trait:due at($t)", "select": "value"}}`).
 		MustFail(t, "INVALID_INPUT")
 }
+
+func TestIntegration_QueryDirectScopeHint(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(`version: 1
+types:
+  project:
+    default_path: project/
+    name_field: name
+    fields:
+      name:
+        type: string
+        required: true
+traits:
+  todo:
+    type: bool
+`).
+		WithFile("project/web.md", `---
+type: project
+name: Website
+---
+# Website
+## Tasks
+- @todo Ship the homepage
+`).
+		Build()
+
+	hasWarning := func(r *testutil.CLIResult, code string) bool {
+		for _, w := range r.Warnings {
+			if w.Code == code {
+				return true
+			}
+		}
+		return false
+	}
+
+	for _, tc := range []struct {
+		name      string
+		q         string
+		wantCount int
+		wantHint  bool
+	}{
+		{name: "has finds nothing under a heading", q: "type:project has(trait:todo)", wantCount: 0, wantHint: true},
+		{name: "in finds nothing under a heading", q: "trait:todo in(type:project)", wantCount: 0, wantHint: true},
+		{name: "recursive form matches", q: "type:project contains(trait:todo)", wantCount: 1},
+		{name: "non-empty direct result", q: "section has(trait:todo)", wantCount: 1},
+		{name: "widening would not help", q: "type:project has(section .title==Missing)", wantCount: 0},
+		{name: "negated has", q: "type:project !has(trait:todo) .name==Nope", wantCount: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result := v.RunCLI("query", tc.q)
+			result.MustSucceed(t)
+			result.AssertResultCount(t, "items", tc.wantCount)
+			if got := hasWarning(result, "QUERY_DIRECT_SCOPE_EMPTY"); got != tc.wantHint {
+				t.Fatalf("QUERY_DIRECT_SCOPE_EMPTY present = %v, want %v; warnings: %+v", got, tc.wantHint, result.Warnings)
+			}
+		})
+	}
+
+	count := v.RunCLI("query", "type:project has(trait:todo)", "--count-only")
+	count.MustSucceed(t)
+	count.AssertHasWarning(t, "QUERY_DIRECT_SCOPE_EMPTY")
+}

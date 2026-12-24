@@ -125,7 +125,9 @@ Names match `[a-z_][a-z0-9_]*`, one per root, and cannot shadow an enclosing
 binding. Unused bindings warn with
 `QUERY_BINDING_UNUSED`. A literal target in `in`/`within`/`refs`/`refd` that
 resolves to nothing warns with `QUERY_TARGET_UNRESOLVED`; `refs` still
-matches raw reference text, the others match nothing.
+matches raw reference text, the others match nothing. An empty result from a
+query using `has()`/`in()` warns with `QUERY_DIRECT_SCOPE_EMPTY` when
+`contains()`/`within()` would match rows.
 
 `refd` requires an incoming reference even with a binding. Section sources
 include nested headings. To test where one specific reference points, use

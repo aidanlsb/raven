@@ -104,6 +104,13 @@ self-comparison. `refd` always joins the reference index.
   enclosing query already binds, and binding kinds a predicate cannot target
   (`validateBindingTarget`). Bindings never used produce
   `QUERY_BINDING_UNUSED` warnings from `Validator.Warnings()`.
+- `QUERY_DIRECT_SCOPE_EMPTY` comes from `querysvc`, not the executor. When a
+  query returns no rows, `directScopeHint` calls `query.WidenDirectScope`,
+  which copies the AST with every positive-polarity `has`/`in` replaced by
+  `contains`/`within`. Polarity flips under `!`, negated predicates, and
+  `none()`; widening there would shrink the result, so those nodes are kept.
+  If the copy changed, one count query runs, and a non-zero count becomes the
+  warning. A failed probe is ignored.
 - The executor pushes a `subjectFrame` carrying the binding name for every
   query subject it compiles. `bindingSubject(name)` finds the frame by name,
   and binding targets compile to identity conditions against that frame's

@@ -235,6 +235,12 @@ func ExecuteQuery(rt *vaultruntime.Runtime, req ExecuteRequest) (*ExecuteResult,
 	if err != nil {
 		return nil, err
 	}
+	execWarnings := runResult.Warnings
+	if runResult.Total == 0 {
+		if w, ok := directScopeHint(executor, parsed); ok {
+			execWarnings = append(execWarnings, w)
+		}
+	}
 	return &ExecuteResult{
 		QueryKind: queryKindString(parsed.Type), TypeName: parsed.TypeName,
 		Total: runResult.Total, Returned: runResult.Returned,
@@ -243,8 +249,24 @@ func ExecuteQuery(rt *vaultruntime.Runtime, req ExecuteRequest) (*ExecuteResult,
 		Sections: runResult.Sections, Links: runResult.Links,
 		ProjectionNames: projectionNames(projections),
 		Projected:       runResult.Projected,
-		Warnings:        queryWarnings(validator.Warnings(), runResult.Warnings),
+		Warnings:        queryWarnings(validator.Warnings(), execWarnings),
 	}, nil
+}
+
+// directScopeHint checks whether an empty query would match rows with its
+// has()/in() predicates replaced by contains()/within(). It runs one count
+// query, and only for empty results. A failed probe yields no hint: it is
+// advisory and must not turn a successful query into an error.
+func directScopeHint(executor *query.Executor, parsed *query.Query) (query.Warning, bool) {
+	widened, widening := query.WidenDirectScope(parsed)
+	if !widening.Changed() {
+		return query.Warning{}, false
+	}
+	probe, err := executor.Run(widened, query.RunRequest{CountOnly: true})
+	if err != nil || probe.Total == 0 {
+		return query.Warning{}, false
+	}
+	return query.DirectScopeEmptyWarning(widening, probe.Total), true
 }
 
 // parseProjections parses each projection query. Parse errors name the

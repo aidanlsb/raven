@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- An empty query that uses `has()` or `in()` now warns with
+  `QUERY_DIRECT_SCOPE_EMPTY` when `contains()` or `within()` in their place
+  would match rows. The message gives the count. This catches the common case
+  of a `@todo` under a heading, which belongs to the heading's section rather
+  than directly to the file. The query and its result are unchanged.
+
+### Fixed
+- Human-mode `rvn query` now prints query warnings to stderr. They were
+  previously shown only with `--json`.
+
 ## [v0.3.1] - 2026-12-23
 
 ### Changed

@@ -295,6 +295,10 @@ MCP resolution rules above.
 - `QUERY_BINDING_UNUSED` on a query means a declared `as $name` binding (named
   in `ref`) is never used. The query still ran, but the correlation it was meant
   to express is probably missing.
+- `QUERY_DIRECT_SCOPE_EMPTY` on a query means it returned no rows, but would
+  match rows with `contains()` in place of `has()` and `within()` in place of
+  `in()`. The message gives that count. A trait under a heading belongs to the
+  heading's section, not directly to the file object, so `has`/`in` miss it.
 
 ## Related topics
 

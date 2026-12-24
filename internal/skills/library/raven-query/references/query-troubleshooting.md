@@ -38,6 +38,9 @@ Use this page to diagnose empty, broad, ambiguous, or rejected queries.
 - `QUERY_TARGET_UNRESOLVED` warning: a literal target in `in`/`within`/`refs`/
   `refd` resolves to no object or section. The empty result is not evidence;
   fix the target.
+- `QUERY_DIRECT_SCOPE_EMPTY` warning: `has()`/`in()` matched nothing because
+  they look at direct relationships only. The message gives the count with
+  `contains()`/`within()`; use those for "anywhere inside".
 - If a `refd` query compares with a binding but matches nothing, the source
   may not reference the result directly. Test the reference with `oneof`
   instead, for example

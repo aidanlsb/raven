@@ -29,8 +29,9 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
   primary root and give each projection a query that uses the binding plus a
   bare `select` field:
   `rvn query 'trait:todo as $t .value==todo' --project '{"due": {"query": "trait:due at($t)", "select": "value"}}' --json`.
-- Read `QUERY_TARGET_UNRESOLVED` and `QUERY_BINDING_UNUSED` warnings before
-  trusting an empty or surprising result.
+- Read `QUERY_TARGET_UNRESOLVED`, `QUERY_BINDING_UNUSED`, and
+  `QUERY_DIRECT_SCOPE_EMPTY` warnings before trusting an empty or surprising
+  result.
 - For `--apply`, always preview first, then add `--confirm` only when the user approves.
 
 ## Choosing query vs search

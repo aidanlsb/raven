@@ -84,11 +84,14 @@ right after its root and use `$name` inside: `$name.field` in comparisons,
 `type:task as $t any(.collaborators, _==$t.owner)`. A `$name` that no
 enclosing query binds is a validation error.
 
-Two query warnings change how to read a result. `QUERY_TARGET_UNRESOLVED`
+Three query warnings change how to read a result. `QUERY_TARGET_UNRESOLVED`
 means a literal target in `in`/`within`/`refs`/`refd` resolved to nothing, so
 an empty result says nothing about the vault; fix the target.
 `QUERY_BINDING_UNUSED` means a declared `$name` is never used, which usually
-means a missing correlation.
+means a missing correlation. `QUERY_DIRECT_SCOPE_EMPTY` means the result was
+empty because `has()`/`in()` match direct relationships only, and the message
+gives the count with `contains()`/`within()` instead; rerun with those if you
+meant "anywhere inside".
 
 For text search inside typed queries, use `content("term")`.
 

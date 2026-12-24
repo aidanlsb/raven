@@ -252,6 +252,7 @@ func renderCanonicalQueryResult(queryStr string, args map[string]interface{}, re
 		return outputCanonicalResultJSON(result)
 	}
 
+	outputCanonicalWarnings(result.Warnings)
 	return renderCanonicalQueryHuman(queryStr, result.Data, boolValue(args["browse"]))
 }
 
