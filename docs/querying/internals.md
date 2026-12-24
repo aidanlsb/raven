@@ -189,6 +189,12 @@ Rules the builders follow:
   index lookup. `drivesCandidate` selects this form. It is off under `!` and
   `|`, where the predicate does not restrict candidates by itself.
 
+- **Index text comparisons between rows on the fly.** `.status==$p.status`
+  ignores case, so no stored index applies. When nothing else relates a
+  projection to its primary row, `candidateValuesSQL` computes the compared
+  value once per candidate, and SQLite builds a temporary index on it. The
+  comparison must be made directly on the candidate, outside `!` and `|`.
+
 The set forms must never contain `NULL`, because `x NOT IN (..., NULL)` drops
 rows that `NOT EXISTS` keeps. Section walks use `UNION`, which visits each
 section once and terminates even if the index holds a parent cycle.

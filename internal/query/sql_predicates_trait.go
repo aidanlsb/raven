@@ -142,6 +142,7 @@ func (e *Executor) buildAtPredicateSQL(p *AtPredicate, alias string) (string, []
 		if bound.root != QueryTypeTrait {
 			return "", nil, fmt.Errorf("at($%s) requires a trait binding", p.TargetVar)
 		}
+		e.drivesCandidate(alias, p.Negated()) // already an indexed lookup
 		cond := fmt.Sprintf(`(%[1]s.file_path = %[2]s.file_path
 		  AND %[1]s.line_number = %[2]s.line_number
 		  AND %[1]s.id != %[2]s.id)`, alias, bound.alias)

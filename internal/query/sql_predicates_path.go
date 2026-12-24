@@ -304,13 +304,60 @@ func (e *Executor) buildScalarPathCompareSQL(start subjectFrame, lhs, rhs FieldP
 	var cond string
 	switch {
 	case op == CompareEq || op == CompareNeq:
-		cond = fmt.Sprintf("LOWER(CAST(%s AS TEXT)) %s LOWER(CAST(%s AS TEXT))", lhsExpr, sqlOp, rhsExpr)
+		lhsText, rhsText := foldedText(lhsExpr), foldedText(rhsExpr)
+		cond = lhsText + " " + sqlOp + " " + rhsText
+		if op == CompareEq {
+			if err := e.offerValueLookup(start, lhs, rhs, lhsText, rhsText, lhsArgs, rhsArgs); err != nil {
+				return "", nil, err
+			}
+		}
 	case e.pathLeafIsNumber(start, lhs) || e.pathLeafIsNumber(start, rhs):
 		cond = fmt.Sprintf("CAST(%s AS REAL) %s CAST(%s AS REAL)", lhsExpr, sqlOp, rhsExpr)
 	default:
 		cond = fmt.Sprintf("%s %s %s", lhsExpr, sqlOp, rhsExpr)
 	}
-	return cond, append(lhsArgs, rhsArgs...), nil
+	return cond, append(append([]interface{}{}, lhsArgs...), rhsArgs...), nil
+}
+
+// foldedText is the form in which two row values are compared as text.
+func foldedText(expr string) string {
+	return "LOWER(CAST(" + expr + " AS TEXT))"
+}
+
+// candidateLookup finds projection candidates by value. Both sides are SQL
+// expressions, one over the candidate row and one over the primary row.
+type candidateLookup struct {
+	candidate, primary         string
+	candidateArgs, primaryArgs []interface{}
+}
+
+// offerValueLookup records lhs == rhs as a way to find projection candidates
+// when one side reads the candidate and the other reads the primary row. No
+// index covers the folded text of an arbitrary field, so without a lookup the
+// comparison tests every candidate against every primary row.
+func (e *Executor) offerValueLookup(start subjectFrame, lhs, rhs FieldPath, lhsText, rhsText string, lhsArgs, rhsArgs []interface{}) error {
+	// Only a comparison made directly on the candidate restricts it. One nested
+	// in a relation or quantifier may be negated there, even if it names the
+	// candidate through a binding. OR and NOT clear driveAlias.
+	if e.driveAlias == "" || start.alias != e.driveAlias || e.valueLookup != nil {
+		return nil
+	}
+	lhsFrame, err := e.pathStartFrame(lhs, start.alias, start.typeName)
+	if err != nil {
+		return err
+	}
+	rhsFrame, err := e.pathStartFrame(rhs, start.alias, start.typeName)
+	if err != nil {
+		return err
+	}
+	primary := e.queryStack[0].alias
+	switch {
+	case lhsFrame.alias == e.driveAlias && rhsFrame.alias == primary:
+		e.valueLookup = &candidateLookup{candidate: lhsText, candidateArgs: lhsArgs, primary: rhsText, primaryArgs: rhsArgs}
+	case rhsFrame.alias == e.driveAlias && lhsFrame.alias == primary:
+		e.valueLookup = &candidateLookup{candidate: rhsText, candidateArgs: rhsArgs, primary: lhsText, primaryArgs: lhsArgs}
+	}
+	return nil
 }
 
 func (e *Executor) pathScalarExpr(start subjectFrame, path FieldPath) (string, []interface{}, error) {

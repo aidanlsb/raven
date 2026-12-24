@@ -155,6 +155,9 @@ func childSectionsSQL(parentExpr string) string {
 
 func (e *Executor) buildInPredicateSQL(p *InPredicate, alias string, root QueryType) (string, []interface{}, error) {
 	st := scopeTarget{pred: "in", target: p.Target, targetVar: p.TargetVar, subQuery: p.SubQuery}
+	if st.targetVar != "" {
+		e.drivesCandidate(alias, p.Negated()) // already an indexed lookup
+	}
 	switch root {
 	case QueryTypeTrait:
 		cond, args, err := e.scopeMatchSQL(st, alias+".parent_object_id")
@@ -221,6 +224,7 @@ func (e *Executor) buildWithinFileSQL(st scopeTarget, alias string, negated bool
 		if err != nil {
 			return "", nil, err
 		}
+		e.drivesCandidate(alias, negated) // already an indexed lookup
 		return wrapNot(fmt.Sprintf("%s.file_path = %s.file_path", alias, bound.alias), negated), nil, nil
 	}
 	obj := e.nextAlias("scope_obj")
