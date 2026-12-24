@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.3.1] - 2026-12-23
+
 ### Changed
 - RQL relationship predicates are much faster in large vaults. `contains`,
   `has`, `refs`, `refd`, `links`, and `--project` queries that use them no
@@ -803,7 +805,8 @@ breaking changes, which are always marked **Breaking** here.
 ### Fixed
 - Release workflow tag annotation validation for tag-push events.
 
-[Unreleased]: https://github.com/aidanlsb/raven/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/aidanlsb/raven/compare/v0.3.1...HEAD
+[v0.3.1]: https://github.com/aidanlsb/raven/compare/v0.3.0...v0.3.1
 [v0.3.0]: https://github.com/aidanlsb/raven/compare/v0.2.0...v0.3.0
 [v0.2.0]: https://github.com/aidanlsb/raven/compare/v0.1.0...v0.2.0
 [v0.1.0]: https://github.com/aidanlsb/raven/compare/v0.0.41...v0.1.0
