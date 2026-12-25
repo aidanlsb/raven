@@ -10,7 +10,7 @@
 | Use this | When you want |
 |----------|---------------|
 | `rvn query` | Structured filtering by type/section/trait/link, field values, scope, references, and outgoing links |
-| `rvn search` | Free-text discovery when you do not know the structure yet |
+| `rvn search` | Free-text discovery when you do not know the structure yet; finds notes by meaning when `search.embeddings` is configured |
 | `rvn backlinks` | All incoming references to one specific object or section |
 | `rvn outlinks` | All outgoing references from one specific target |
 | `rvn read` | Full file content after you already identified relevant objects |
@@ -23,6 +23,7 @@ Retrieval commands overlap. When several could work, this table picks the sharpe
 | Intent | Prefer | Alternatives / notes |
 |--------|--------|----------------------|
 | Find files mentioning a word | `rvn search "word"` | `rvn query 'type:<t> content("word")'` scopes the text match to a type/section/trait root; use it when you know the structure |
+| Find notes about a topic in other words | `rvn search "question"` with `search.embeddings` configured | Hybrid by default; `--mode semantic` for meaning only. See [Search by meaning](../using-your-vault/common-commands.md#search-by-meaning) |
 | Find **real** todo/due traits (not prose) | `rvn query 'trait:todo'` | `rvn search "@todo"` matches the literal text `@todo` and cannot tell a real trait from a mention |
 | What links here (incoming refs) | `rvn backlinks <reference>` | `rvn query '... refd(...)'` for structured/bulk use; `rvn read <reference>` appends backlinks after content |
 | What does this link to (outgoing) | `rvn outlinks <reference>` | `rvn query '... refs(...)'` when you need structured filtering |
