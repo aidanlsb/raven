@@ -452,35 +452,45 @@ func (d *Database) UntypedPages() ([]string, error) {
 //
 // Results are ranked by relevance (best matches first).
 func (d *Database) Search(query string, limit int) ([]model.SearchMatch, error) {
-	results, _, err := d.SearchPage(query, "", limit, 0)
+	results, _, err := d.SearchPage(query, "", nil, limit, 0)
 	return results, err
 }
 
 // SearchWithType performs a full-text search filtered by object type.
 func (d *Database) SearchWithType(query string, objectType string, limit int) ([]model.SearchMatch, error) {
-	results, _, err := d.SearchPage(query, objectType, limit, 0)
+	results, _, err := d.SearchPage(query, objectType, nil, limit, 0)
 	return results, err
 }
 
-// SearchPage returns a window of FTS matches plus the total match count.
-func (d *Database) SearchPage(query, objectType string, limit, offset int) ([]model.SearchMatch, int, error) {
+// SearchPage returns a window of FTS matches plus the total match count. A
+// non-nil scope limits matches to the text units it covers.
+func (d *Database) SearchPage(query, objectType string, scope *SearchScope, limit, offset int) ([]model.SearchMatch, int, error) {
 	if limit <= 0 {
 		limit = 20
 	}
 	if offset < 0 {
 		offset = 0
 	}
+	if scope != nil && scope.Len() == 0 {
+		return nil, 0, nil
+	}
 
 	ftsQuery := indexschema.BuildFTSSearchQuery(query)
 	objectType = strings.TrimSpace(objectType)
+	scopeFilter, scopeArgs, err := scope.sqlFilter("f.object_id")
+	if err != nil {
+		return nil, 0, err
+	}
 
-	total, err := d.searchCount(ftsQuery, objectType)
+	total, err := d.searchCount(ftsQuery, objectType, scopeFilter, scopeArgs)
 	if err != nil {
 		return nil, 0, err
 	}
 
 	var rows *sql.Rows
 	if objectType != "" {
+		args := append([]any{ftsQuery, objectType}, scopeArgs...)
+		args = append(args, limit, offset)
 		rows, err = d.db.Query(`
 			SELECT
 				f.object_id,
@@ -495,11 +505,13 @@ func (d *Database) SearchPage(query, objectType string, limit, offset int) ([]mo
 				bm25(fts_content) as rank
 			FROM fts_content f
 			JOIN objects o ON f.object_id = o.id
-			WHERE fts_content MATCH ? AND o.type = ?
+			WHERE fts_content MATCH ? AND o.type = ?`+scopeFilter+`
 			ORDER BY rank
 			LIMIT ? OFFSET ?
-		`, ftsQuery, objectType, limit, offset)
+		`, args...)
 	} else {
+		args := append([]any{ftsQuery}, scopeArgs...)
+		args = append(args, limit, offset)
 		rows, err = d.db.Query(`
 			SELECT
 				f.object_id,
@@ -514,10 +526,10 @@ func (d *Database) SearchPage(query, objectType string, limit, offset int) ([]mo
 				bm25(fts_content) as rank
 			FROM fts_content f
 			LEFT JOIN sections s ON f.object_id = s.id
-			WHERE fts_content MATCH ?
+			WHERE fts_content MATCH ?`+scopeFilter+`
 			ORDER BY rank
 			LIMIT ? OFFSET ?
-		`, ftsQuery, limit, offset)
+		`, args...)
 	}
 	if err != nil {
 		return nil, 0, fmt.Errorf("search failed: %w", err)
@@ -567,22 +579,22 @@ func (d *Database) SearchPage(query, objectType string, limit, offset int) ([]mo
 	return results, total, rows.Err()
 }
 
-func (d *Database) searchCount(ftsQuery, objectType string) (int, error) {
+func (d *Database) searchCount(ftsQuery, objectType, scopeFilter string, scopeArgs []any) (int, error) {
 	var total int
 	var err error
 	if objectType != "" {
+		args := append([]any{ftsQuery, objectType}, scopeArgs...)
 		err = d.db.QueryRow(`
 			SELECT COUNT(*)
 			FROM fts_content f
 			JOIN objects o ON f.object_id = o.id
-			WHERE fts_content MATCH ? AND o.type = ?
-		`, ftsQuery, objectType).Scan(&total)
+			WHERE fts_content MATCH ? AND o.type = ?`+scopeFilter, args...).Scan(&total)
 	} else {
+		args := append([]any{ftsQuery}, scopeArgs...)
 		err = d.db.QueryRow(`
 			SELECT COUNT(*)
 			FROM fts_content f
-			WHERE fts_content MATCH ?
-		`, ftsQuery).Scan(&total)
+			WHERE fts_content MATCH ?`+scopeFilter, args...).Scan(&total)
 	}
 	if err != nil {
 		return 0, fmt.Errorf("search count failed: %w", err)

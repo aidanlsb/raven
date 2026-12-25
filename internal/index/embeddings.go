@@ -144,6 +144,9 @@ type VectorSearchRequest struct {
 	Vectors map[string][]byte
 	// Hybrid fuses the vector ranking with the keyword ranking for Query.
 	Hybrid bool
+	// Scope limits both rankings to the text units it covers. Nil searches
+	// the whole vault.
+	Scope  *SearchScope
 	Limit  int
 	Offset int
 }
@@ -180,6 +183,9 @@ func (d *Database) VectorSearch(req VectorSearchRequest) (VectorSearchResult, er
 		req.Offset = 0
 	}
 	req.ObjectType = strings.TrimSpace(req.ObjectType)
+	if req.Scope != nil && req.Scope.Len() == 0 {
+		return VectorSearchResult{}, nil
+	}
 
 	hits, mismatched, err := d.nearestScopes(req)
 	if err != nil {
@@ -187,7 +193,7 @@ func (d *Database) VectorSearch(req VectorSearchRequest) (VectorSearchResult, er
 	}
 	ftsQuery := indexschema.BuildFTSSearchQuery(req.Query)
 	if req.Hybrid {
-		keywordHits, err := d.keywordScopes(ftsQuery, req.ObjectType)
+		keywordHits, err := d.keywordScopes(ftsQuery, req.ObjectType, req.Scope)
 		if err != nil {
 			return VectorSearchResult{}, err
 		}
@@ -213,10 +219,20 @@ func (d *Database) nearestScopes(req VectorSearchRequest) ([]rankedHit, int, err
 		typeFilter = "JOIN objects o ON o.id = c.file_object_id AND o.type = ?"
 		args = append(args, req.ObjectType)
 	}
+	scopeFilter, scopeArgs, err := req.Scope.sqlFilter("c.scope_id")
+	if err != nil {
+		return nil, 0, err
+	}
+	where := ""
+	if scopeFilter != "" {
+		where = "WHERE 1=1" + scopeFilter
+		args = append(args, scopeArgs...)
+	}
 	rows, err := d.db.Query(`
 		SELECT c.id, `+scopeColumn+`, c.hash
 		FROM chunks c
-		`+typeFilter, args...)
+		`+typeFilter+`
+		`+where, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("semantic search failed: %w", err)
 	}
@@ -260,13 +276,19 @@ func (d *Database) nearestScopes(req VectorSearchRequest) ([]rankedHit, int, err
 }
 
 // keywordScopes returns every keyword match in rank order, without snippets.
-func (d *Database) keywordScopes(ftsQuery, objectType string) ([]rankedHit, error) {
+func (d *Database) keywordScopes(ftsQuery, objectType string, scope *SearchScope) ([]rankedHit, error) {
 	typeFilter := ""
 	args := []any{ftsQuery}
 	if objectType != "" {
 		typeFilter = "AND f.object_id IN (SELECT id FROM objects WHERE type = ?)"
 		args = append(args, objectType)
 	}
+	scopeFilter, scopeArgs, err := scope.sqlFilter("f.object_id")
+	if err != nil {
+		return nil, err
+	}
+	typeFilter += scopeFilter
+	args = append(args, scopeArgs...)
 	rows, err := d.db.Query(`
 		SELECT f.rowid, f.object_id
 		FROM fts_content f

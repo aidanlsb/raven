@@ -164,6 +164,26 @@ Key flags:
 - `--limit` / `-n`: maximum results (default 20)
 - `--offset`: number of matches to skip
 - `--mode`: `keyword`, `semantic`, or `hybrid`
+- `--filter`: an RQL query or saved query name; search only the text of what it returns
+
+#### Search within query results
+
+`--filter` runs a query first and searches only the text of its results. The
+results come back in the same shape as any other search.
+
+```bash
+rvn search "pricing" --filter 'type:meeting refs([[project/website]])'
+rvn search "open risks" --filter 'section .title==Risks'
+rvn search "launch" --filter active-projects    # a saved query
+```
+
+An object result covers the whole note, sections included. A section result
+covers that section and its subsections. Search indexes notes and sections, not
+single lines, so the filter must return objects or sections; a `trait:` or
+`link` query fails with `INVALID_INPUT`. To search notes that contain a trait,
+wrap it: `--filter 'type:meeting contains(trait:todo)'`.
+
+`--filter` works with `--type` and with every `--mode`.
 
 #### Search by meaning
 

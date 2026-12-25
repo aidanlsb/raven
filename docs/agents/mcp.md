@@ -468,6 +468,19 @@ When the vault configures `search.embeddings`, search is hybrid by default. Pass
 }
 ```
 
+Pass `filter` an RQL query or saved query name to search only the text of the
+objects or sections it returns:
+
+```json
+{
+  "command": "search",
+  "args": {
+    "query": "pricing decisions",
+    "filter": "type:meeting refs([[project/website]])"
+  }
+}
+```
+
 ```json
 {
   "command": "read",

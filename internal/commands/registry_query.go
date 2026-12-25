@@ -416,6 +416,12 @@ Uses full-text search with relevance ranking. Supports:
 
 Results are ranked by relevance with snippets showing matched content.
 Use --type to filter results to specific object types.
+Use --filter with an RQL query or saved query name to search only the text of
+what that query returns. Object results cover the whole note, sections
+included. Section results cover the section and its subsections. The filter
+must return objects or sections; trait and link queries fail with
+INVALID_INPUT. Results keep their usual shape, and --filter works in every
+mode.
 JSON includes total, returned, offset, limit, and has_more (plus next_offset
 when has_more is true), the same pagination contract as query. Page with
 --limit/--offset.
@@ -447,12 +453,14 @@ indexed files. Non-interactive use still requires a query string.` + barePickerI
 			{Name: "limit", Short: "n", Description: "Maximum number of results", Type: FlagTypeInt, Default: "20"},
 			{Name: "offset", Description: "Number of matches to skip before returning results", Type: FlagTypeInt},
 			{Name: "type", Short: "t", Description: "Filter by object type", Type: FlagTypeString},
+			{Name: "filter", Description: "RQL query or saved query name; search only the text of the objects or sections it returns", Type: FlagTypeString, Examples: []string{"type:meeting refs([[project/website]])", "active-projects"}},
 			{Name: "mode", Description: "Search mode: keyword, semantic, or hybrid (default: hybrid when search.embeddings is configured, otherwise keyword)", Type: FlagTypeString, Examples: []string{"keyword", "semantic", "hybrid"}},
 		},
 		Examples: []string{
 			"rvn search \"meeting notes\" --json",
 			"rvn search \"how do we decide pricing\" --mode semantic --json",
 			"rvn search \"project*\" --type project --json",
+			"rvn search \"pricing\" --filter 'type:meeting refs([[project/website]])' --json",
 			"rvn search '\"world tree\"' --limit 5 --json",
 			"rvn search \"freya OR thor\" --limit 20 --offset 20 --json",
 		},
@@ -462,6 +470,7 @@ indexed files. Non-interactive use still requires a query string.` + barePickerI
 			"Search for content across the entire vault",
 			"Locate pages by partial matches",
 			"Find all mentions of a person or concept",
+			"Search only within the notes or sections an RQL or saved query returns",
 		},
 	},
 	"resolve": {
