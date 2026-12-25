@@ -98,7 +98,7 @@ func reclassify(rt *vaultruntime.Runtime, req reclassifyRequest) (*ReclassifyRes
 	}
 	defer release()
 
-	contentBytes, err := os.ReadFile(req.FilePath)
+	contentBytes, err := atomicfile.ReadFile(req.FilePath)
 	if err != nil {
 		return nil, svcerr.Wrap(codes.ErrFileRead, "failed to read file", err)
 	}

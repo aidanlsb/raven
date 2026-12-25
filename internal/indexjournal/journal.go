@@ -406,7 +406,7 @@ func withLock(vaultPath string, fn func(journalPath string) error) error {
 }
 
 func readJournal(journalPath string) (journalFile, error) {
-	data, err := os.ReadFile(journalPath)
+	data, err := atomicfile.ReadFile(journalPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return journalFile{
 			Version:    journalVersion,

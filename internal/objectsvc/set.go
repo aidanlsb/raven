@@ -1,8 +1,6 @@
 package objectsvc
 
 import (
-	"os"
-
 	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/fieldmutation"
@@ -49,7 +47,7 @@ func setObjectFile(rt *vaultruntime.Runtime, req setObjectFileRequest) (*setObje
 	}
 	defer release()
 
-	content, err := os.ReadFile(req.FilePath)
+	content, err := atomicfile.ReadFile(req.FilePath)
 	if err != nil {
 		return nil, svcerr.Wrap(codes.ErrFileRead, "failed to read file", err)
 	}

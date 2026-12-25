@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/check"
 	"github.com/aidanlsb/raven/internal/checksvc"
 	"github.com/aidanlsb/raven/internal/codes"
@@ -296,7 +297,7 @@ func projectIndexFileLocked(rt *vaultruntime.Runtime, filePath string) (Projecti
 		return indexUpdateWarning(vaultPath, filePath, "failed to load schema", err), err
 	}
 
-	content, err := os.ReadFile(filePath)
+	content, err := atomicfile.ReadFile(filePath)
 	if err != nil {
 		return indexUpdateWarning(vaultPath, filePath, "failed to read file", err), err
 	}

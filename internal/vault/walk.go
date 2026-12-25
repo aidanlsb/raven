@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/config"
 	ravenignore "github.com/aidanlsb/raven/internal/ignore"
 	"github.com/aidanlsb/raven/internal/parser"
@@ -231,7 +232,7 @@ func parseDiscoveredFile(ctx context.Context, vaultPath string, parseOpts *parse
 		return result
 	}
 
-	content, err := os.ReadFile(file.path)
+	content, err := atomicfile.ReadFile(file.path)
 	if err != nil {
 		result.Error = err
 		return result

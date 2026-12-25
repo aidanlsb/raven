@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/dates"
 	"github.com/aidanlsb/raven/internal/paths"
 )
@@ -151,7 +152,7 @@ func loadFromFile(vaultPath, templatePath string) (string, error) {
 		return "", fmt.Errorf("template file must be within vault")
 	}
 
-	content, err := os.ReadFile(fullPath)
+	content, err := atomicfile.ReadFile(fullPath)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return "", fmt.Errorf("template file not found: %s", templatePath)

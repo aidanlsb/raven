@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -543,7 +542,7 @@ func mutationErrorResult(id string, err error) ResultItem {
 }
 
 func appendContentToFile(filePath, content string) error {
-	existing, err := os.ReadFile(filePath)
+	existing, err := atomicfile.ReadFile(filePath)
 	if err != nil {
 		return err
 	}

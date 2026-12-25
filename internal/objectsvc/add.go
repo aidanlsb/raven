@@ -139,7 +139,7 @@ func appendToFile(
 // appendAtEndOfFile rewrites the destination atomically. The caller must hold
 // the vault write lock so concurrent readers never observe a half-written file.
 func appendAtEndOfFile(destPath, line string) (int, error) {
-	content, err := os.ReadFile(destPath)
+	content, err := atomicfile.ReadFile(destPath)
 	if err != nil {
 		return 0, addFileReadError(destPath, "failed to read target file", "Check that the target file is readable", err)
 	}
@@ -158,7 +158,7 @@ func appendAtEndOfFile(destPath, line string) (int, error) {
 }
 
 func appendWithinObject(vaultPath, destPath, line, objectID string, parseOpts *parser.ParseOptions) (int, error) {
-	contentBytes, err := os.ReadFile(destPath)
+	contentBytes, err := atomicfile.ReadFile(destPath)
 	if err != nil {
 		return 0, addFileReadError(destPath, "failed to read target file", "Check that the target file exists and is readable", err)
 	}
@@ -216,7 +216,7 @@ func appendWithinObject(vaultPath, destPath, line, objectID string, parseOpts *p
 }
 
 func appendUnderHeading(destPath, line, heading string) (int, error) {
-	content, err := os.ReadFile(destPath)
+	content, err := atomicfile.ReadFile(destPath)
 	if err != nil {
 		return 0, addFileReadError(destPath, "failed to read target file", "Check that the target file exists and is readable", err)
 	}

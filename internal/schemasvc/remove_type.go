@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/commandexec"
 	"github.com/aidanlsb/raven/internal/index"
@@ -236,7 +237,7 @@ func collectTypeInstances(rt *vaultruntime.Runtime, typeName string, typeDef *sc
 			if !paths.HasMDExtension(path) {
 				return nil
 			}
-			content, readErr := os.ReadFile(path)
+			content, readErr := atomicfile.ReadFile(path)
 			if readErr != nil {
 				return readErr
 			}

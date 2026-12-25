@@ -2,7 +2,6 @@ package objectsvc
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -124,7 +123,7 @@ func planWriteTarget(rt *vaultruntime.Runtime, typeName, targetPath string) (*wr
 }
 
 func writeExistingObject(rt *vaultruntime.Runtime, req WriteRequest, plan *writeTargetPlan, fieldValues map[string]fieldvalue.FieldValue) (*WriteResult, error) {
-	originalBytes, err := os.ReadFile(plan.filePath)
+	originalBytes, err := atomicfile.ReadFile(plan.filePath)
 	if err != nil {
 		return nil, svcerr.Wrap(codes.ErrFileRead, "failed to read existing object", err)
 	}

@@ -3,10 +3,10 @@ package objectsvc
 import (
 	"errors"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/config"
 	"github.com/aidanlsb/raven/internal/fieldmutation"
@@ -172,7 +172,7 @@ func resolveReferenceType(rt *vaultruntime.Runtime, parseOptions *parser.ParseOp
 		return "", err
 	}
 
-	content, err := os.ReadFile(resolved.FilePath)
+	content, err := atomicfile.ReadFile(resolved.FilePath)
 	if err != nil {
 		return "", err
 	}

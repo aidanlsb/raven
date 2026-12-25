@@ -9,7 +9,6 @@ package schemadoc
 import (
 	"errors"
 	"fmt"
-	"os"
 
 	"gopkg.in/yaml.v3"
 
@@ -70,7 +69,7 @@ type Document struct {
 // document to edit.
 func Load(vaultPath string) (*Document, error) {
 	schemaPath := paths.SchemaPath(vaultPath)
-	data, err := os.ReadFile(schemaPath)
+	data, err := atomicfile.ReadFile(schemaPath)
 	if err != nil {
 		return nil, editError(OperationRead, err)
 	}

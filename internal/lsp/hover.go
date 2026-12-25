@@ -3,10 +3,10 @@ package lsp
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"sort"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/model"
 	"github.com/aidanlsb/raven/internal/parser"
 	"github.com/aidanlsb/raven/internal/paths"
@@ -121,7 +121,7 @@ func formatHoverFields(obj *model.Object) string {
 
 // filePreview returns the first non-empty body lines of a vault file.
 func filePreview(ws *workspace, relPath string) string {
-	content, err := os.ReadFile(ws.absolutePath(relPath))
+	content, err := atomicfile.ReadFile(ws.absolutePath(relPath))
 	if err != nil {
 		return ""
 	}

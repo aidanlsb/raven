@@ -689,7 +689,7 @@ func loadFile(rt *vaultruntime.Runtime, files map[string]*fileBuf, relPath strin
 	if !filepath.IsAbs(relPath) {
 		abs = filepath.Join(rt.VaultPath, relPath)
 	}
-	content, err := os.ReadFile(abs)
+	content, err := atomicfile.ReadFile(abs)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, svcerr.Wrap(codes.ErrFileNotFound, fmt.Sprintf("file does not exist: %s", relPath), err)

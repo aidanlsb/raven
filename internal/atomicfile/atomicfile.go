@@ -61,7 +61,7 @@ func WriteFile(path string, data []byte, perm os.FileMode) error {
 
 	// On Windows, renaming over an existing file fails. Preserve the destination
 	// while using a non-atomic backup/replace fallback.
-	if err := os.Rename(tmpPath, path); err != nil {
+	if err := retryShareViolation(func() error { return os.Rename(tmpPath, path) }); err != nil {
 		if runtime.GOOS != "windows" || !fileExists(path) {
 			return fmt.Errorf("rename temp file: %w", err)
 		}
