@@ -280,6 +280,8 @@ MCP resolution rules above.
 - `REFERENCE_RESOLUTION_INCOMPLETE` means the changed file was indexed
   successfully, but the follow-up reference pass failed and backlinks may be
   stale. Do not retry the mutation; run `reindex` to complete resolution.
+- `EMBEDDINGS_UNAVAILABLE` and `EMBEDDINGS_INCOMPLETE` mean matches by meaning are
+  missing from a search. Say so if you report that nothing was found.
 - `REF_TARGET_MISSING` on a successful write means the object was created/modified but a
   reference points at a target that does not exist yet. This benign write-time warning is
   intentionally distinct from the fatal `REF_NOT_FOUND` error (returned when a read/resolve

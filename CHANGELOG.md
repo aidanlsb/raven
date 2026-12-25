@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `rvn search` can find notes by meaning. Set `search.embeddings` in `raven.yaml`
+  to an Ollama or OpenAI-compatible endpoint and run `rvn reindex`. Search then
+  merges keyword and semantic matches. `--mode keyword|semantic|hybrid` picks one.
+  Vaults without this setting keep keyword search and never contact a provider.
+- `rvn reindex` embeds new and changed text when embeddings are configured, and
+  `rvn reindex --full` embeds the whole vault again.
+- New error codes `EMBEDDINGS_NOT_CONFIGURED` and `EMBEDDING_FAILED`, and warning
+  codes `EMBEDDINGS_UNAVAILABLE` and `EMBEDDINGS_INCOMPLETE`.
+
+### Changed
+- The index version is now 18. Raven rebuilds the index the first time you use it
+  after upgrading. The index is larger, with or without embeddings, because it now
+  stores the text to embed.
+
 ## [v0.3.1] - 2026-12-23
 
 ### Changed

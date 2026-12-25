@@ -211,6 +211,17 @@ Text mentions instead of real traits:
 raven_invoke(command="search", args={"query":"@todo pricing"})
 ```
 
+If the vault configures `search.embeddings`, search also matches by meaning. Pass
+`mode` to choose:
+
+```text
+raven_invoke(command="search", args={"query":"how do we decide pricing", "mode":"semantic"})
+raven_invoke(command="search", args={"query":"\"team meeting\" NOT standup", "mode":"keyword"})
+```
+
+Use `keyword` for literal text, phrases, and boolean operators, because matches by
+meaning ignore that syntax. Check `data.mode` to see which search ran.
+
 If this returns relevant files, convert the follow-up to `query` so the result set is trait-aware and safe to mutate.
 
 ## Related topics

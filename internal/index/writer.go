@@ -21,6 +21,7 @@ type documentWriter struct {
 	linkStmt  *sql.Stmt
 	dateStmt  *sql.Stmt
 	ftsStmt   *sql.Stmt
+	chunkStmt *sql.Stmt
 }
 
 func newDocumentWriter(tx *sql.Tx) (*documentWriter, error) {
@@ -84,6 +85,14 @@ func newDocumentWriter(tx *sql.Tx) (*documentWriter, error) {
 		w.close()
 		return nil, err
 	}
+	w.chunkStmt, err = tx.Prepare(`
+		INSERT INTO chunks (scope_id, file_object_id, file_path, title, file_title, text, body_offset, hash)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+	`)
+	if err != nil {
+		w.close()
+		return nil, err
+	}
 	return w, nil
 }
 
@@ -91,7 +100,7 @@ func (w *documentWriter) close() {
 	if w == nil {
 		return
 	}
-	for _, stmt := range []*sql.Stmt{w.objStmt, w.secStmt, w.traitStmt, w.refStmt, w.linkStmt, w.dateStmt, w.ftsStmt} {
+	for _, stmt := range []*sql.Stmt{w.objStmt, w.secStmt, w.traitStmt, w.refStmt, w.linkStmt, w.dateStmt, w.ftsStmt, w.chunkStmt} {
 		if stmt != nil {
 			_ = stmt.Close()
 		}
@@ -137,6 +146,9 @@ func (w *documentWriter) write(doc *parser.ParsedDocument, sch *schema.Schema, m
 		return err
 	}
 	if err := indexFTSWithStmt(w.ftsStmt, doc, sch); err != nil {
+		return err
+	}
+	if err := indexChunksWithStmt(w.chunkStmt, doc, sch); err != nil {
 		return err
 	}
 	return upsertFileFingerprint(w.tx, doc.FilePath, mtime, FileContentHash([]byte(doc.RawContent)))

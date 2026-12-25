@@ -20,7 +20,7 @@ import (
 )
 
 // HandleSearch executes the canonical `search` command.
-func HandleSearch(_ context.Context, req commandexec.Request) commandexec.Result {
+func HandleSearch(ctx context.Context, req commandexec.Request) commandexec.Result {
 	start := time.Now()
 	query := strings.TrimSpace(stringArg(req.Args, "query"))
 	searchType := stringArg(req.Args, "type")
@@ -41,12 +41,23 @@ func HandleSearch(_ context.Context, req commandexec.Request) commandexec.Result
 	rt := sess.Runtime()
 	refreshWarnings := sess.RefreshWarnings()
 
-	results, total, err := readsvc.Search(rt, query, searchType, limit, offset)
+	result, err := readsvc.Search(ctx, rt, readsvc.SearchRequest{
+		Query:      query,
+		ObjectType: searchType,
+		Mode:       stringArg(req.Args, "mode"),
+		Limit:      limit,
+		Offset:     offset,
+		NoRefresh:  boolArg(req.Args, "no-refresh"),
+	})
 	if err != nil {
 		return mapSearchFailure(err)
 	}
-	payload := readsvc.SearchPayload(query, results, total, offset, limit)
-	return withIndexRefreshWarnings(refreshWarnings, commandexec.Success(payload, &commandexec.Meta{Count: len(payload.Items), QueryTimeMs: time.Since(start).Milliseconds()}))
+	warnings := make([]commandexec.Warning, 0, len(result.Warnings))
+	for _, warning := range result.Warnings {
+		warnings = append(warnings, commandexec.Warning{Code: warning.Code, Message: warning.Message, Ref: warning.Ref})
+	}
+	payload := readsvc.SearchPayload(query, result.Mode, result.Matches, result.Total, offset, limit)
+	return withIndexRefreshWarnings(refreshWarnings, commandexec.SuccessWithWarnings(payload, warnings, &commandexec.Meta{Count: len(payload.Items), QueryTimeMs: time.Since(start).Milliseconds()}))
 }
 
 func mapSearchFailure(err error) commandexec.Result {
@@ -55,6 +66,9 @@ func mapSearchFailure(err error) commandexec.Result {
 	}
 	if failure, ok := mapIndexRebuildRequired(err); ok {
 		return failure
+	}
+	if _, ok := svcerr.AsError(err); ok {
+		return commandexec.FromServiceError(err)
 	}
 
 	if isSearchSyntaxError(err) {

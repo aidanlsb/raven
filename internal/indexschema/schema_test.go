@@ -190,7 +190,7 @@ func TestCurrentDBVersion(t *testing.T) {
 	if CurrentDBVersion <= 0 {
 		t.Errorf("CurrentDBVersion = %d, want > 0", CurrentDBVersion)
 	}
-	if CurrentDBVersion != 17 {
-		t.Errorf("CurrentDBVersion = %d, want 17 (update this test if intentionally changed)", CurrentDBVersion)
+	if CurrentDBVersion != 18 {
+		t.Errorf("CurrentDBVersion = %d, want 18 (update this test if intentionally changed)", CurrentDBVersion)
 	}
 }

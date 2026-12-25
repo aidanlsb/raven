@@ -91,6 +91,13 @@ const (
 	ErrInvalidHost  ErrorCode = "INVALID_HOST"
 	ErrIndexLocked  ErrorCode = "INDEX_LOCKED"
 
+	// ErrEmbeddingsNotConfigured signals an explicit semantic or hybrid search
+	// in a vault with no search.embeddings config.
+	ErrEmbeddingsNotConfigured ErrorCode = "EMBEDDINGS_NOT_CONFIGURED"
+	// ErrEmbeddingFailed signals an explicit semantic or hybrid search that
+	// could not run because the provider failed or the vault has no vectors.
+	ErrEmbeddingFailed ErrorCode = "EMBEDDING_FAILED"
+
 	// General errors.
 	ErrInternal       ErrorCode = "INTERNAL_ERROR"
 	ErrNotImplemented ErrorCode = "NOT_IMPLEMENTED"
@@ -128,6 +135,12 @@ const (
 	// WarnQueryBindingUnused signals a query binding (`as $name`) that nothing
 	// in the query references.
 	WarnQueryBindingUnused WarningCode = "QUERY_BINDING_UNUSED"
+	// WarnEmbeddingsUnavailable signals that the embedding provider failed.
+	// Search fell back to keywords, or reindex left some vectors missing.
+	WarnEmbeddingsUnavailable WarningCode = "EMBEDDINGS_UNAVAILABLE"
+	// WarnEmbeddingsIncomplete signals that some indexed text has no usable
+	// vector, so semantic matches may be missing.
+	WarnEmbeddingsIncomplete WarningCode = "EMBEDDINGS_INCOMPLETE"
 )
 
 var knownErrorCodes = map[ErrorCode]struct{}{
@@ -139,7 +152,7 @@ var knownErrorCodes = map[ErrorCode]struct{}{
 	ErrQueryNotFound: {}, ErrQueryInvalid: {}, ErrQueryFailed: {},
 	ErrSkillNotFound: {}, ErrSkillNotInstalled: {}, ErrSkillTargetUnsupported: {}, ErrSkillRenderFailed: {}, ErrSkillPathUnresolved: {}, ErrSkillReceiptInvalid: {},
 	ErrMCPClientInvalid: {}, ErrMCPConfigWrite: {}, ErrExecutableRequired: {}, ErrUnknownTool: {}, ErrExecutionFailed: {}, ErrExecutionError: {}, ErrInvalidJSON: {}, ErrToolReturnedError: {}, ErrFetchFailed: {}, ErrCancelled: {},
-	ErrUnauthorized: {}, ErrInvalidHost: {}, ErrIndexLocked: {},
+	ErrUnauthorized: {}, ErrInvalidHost: {}, ErrIndexLocked: {}, ErrEmbeddingsNotConfigured: {}, ErrEmbeddingFailed: {},
 	ErrInternal: {}, ErrNotImplemented: {},
 }
 
@@ -148,6 +161,7 @@ var knownWarningCodes = map[WarningCode]struct{}{
 	WarnWrongCommand: {}, WarnMissingField: {}, WarnBacklinks: {}, WarnSectionSkipped: {}, WarnUnknownField: {}, WarnTypeMismatch: {},
 	WarnOrphanedFiles: {}, WarnOrphanedTraits: {}, WarnCheckIncomplete: {}, WarnCheckRunIncomplete: {}, WarnVaultFallback: {},
 	WarnVaultRegisterFailed: {}, WarnQueryTargetUnresolved: {}, WarnQueryBindingUnused: {},
+	WarnEmbeddingsUnavailable: {}, WarnEmbeddingsIncomplete: {},
 }
 
 // IsErrorCode reports whether code is part of Raven's stable error contract.
