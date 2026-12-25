@@ -108,10 +108,12 @@ operation interrupted before its paths were known triggers one full vault scan.
 Use --full to force a complete rebuild of the entire index.
 
 When raven.yaml sets search.embeddings, reindex also embeds every indexed text
-that has no embedding for the configured model, and reuses the rest. --full
-discards all embeddings and embeds the whole vault again, which can be slow on a
-local model and costs money on a hosted one. Batches are saved as they finish,
-so running reindex again resumes an interrupted pass. If the provider fails, the
+that has no embedding for the provider's current model identity, and reuses the
+rest. If the provider changes that identity or the vector length, reindex embeds
+the vault again instead of mixing incompatible vectors. --full discards all
+embeddings and embeds the whole vault again, which can be slow on a local
+endpoint and costs money on a hosted one. Batches are saved as they finish, so
+running reindex again resumes an interrupted pass. If the provider fails, the
 command still succeeds with an EMBEDDINGS_UNAVAILABLE warning, and keyword
 search is unaffected. JSON reports embeddings {model, cached, embedded, missing}.
 

@@ -175,7 +175,8 @@ const schemaTablesSQL = `
 	);
 
 	-- Vectors keyed by content, not by file: unchanged text keeps its vector
-	-- when a file is reindexed or moved.
+	-- when a file is reindexed or moved. model is the opaque identity string
+	-- the embedding provider returned; incompatible identities are never mixed.
 	CREATE TABLE IF NOT EXISTS embeddings (
 		hash TEXT NOT NULL,
 		model TEXT NOT NULL,

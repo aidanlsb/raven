@@ -32,9 +32,8 @@ type DeletionInfo struct {
 
 // EmbeddingsInfo is a view of the effective search.embeddings configuration.
 type EmbeddingsInfo struct {
-	Provider string `json:"provider"`
-	Model    string `json:"model"`
-	Endpoint string `json:"endpoint"`
+	Endpoint  string `json:"endpoint"`
+	APIKeyEnv string `json:"api_key_env,omitempty"`
 }
 
 // ShowResult contains the full vault configuration summary.
@@ -138,9 +137,8 @@ func Show(rt *vaultruntime.Runtime) (*ShowResult, error) {
 	var embeddings *EmbeddingsInfo
 	if embeddingsCfg := cfg.GetEmbeddingsConfig(); embeddingsCfg != nil {
 		embeddings = &EmbeddingsInfo{
-			Provider: embeddingsCfg.Provider,
-			Model:    embeddingsCfg.Model,
-			Endpoint: embeddingsCfg.Endpoint,
+			Endpoint:  embeddingsCfg.Endpoint,
+			APIKeyEnv: embeddingsCfg.APIKeyEnv,
 		}
 	}
 	return &ShowResult{

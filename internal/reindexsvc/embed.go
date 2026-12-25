@@ -3,6 +3,7 @@ package reindexsvc
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/aidanlsb/raven/internal/config"
 	"github.com/aidanlsb/raven/internal/embedding"
@@ -34,31 +35,59 @@ func (r *EmbedResult) Map() map[string]interface{} {
 	}
 }
 
-// EmbedMissing embeds every indexed chunk that has no vector for the configured
-// model, wherever it is in the vault. Each batch commits on its own, so an
-// interrupted pass resumes where it stopped.
+// EmbedMissing embeds every indexed chunk that has no vector for the provider's
+// current model identity, wherever it is in the vault. Each batch commits on
+// its own, so an interrupted pass resumes where it stopped.
 //
 // Text the provider rejects is skipped and stays in Missing. Any other provider
 // failure stops the pass; the result still counts the completed batches.
 func EmbedMissing(ctx context.Context, db *index.Database, cfg config.EmbeddingsConfig, progress EmbedProgress) (*EmbedResult, error) {
-	modelKey := embedding.ModelKey(cfg)
-	coverage, err := db.EmbeddingCoverage(modelKey)
+	client := embedding.New(cfg)
+	storedModel, storedDims, mixed, err := db.EmbeddingIdentity()
 	if err != nil {
 		return nil, err
 	}
-	result := &EmbedResult{Model: cfg.Model, Cached: coverage.Embedded, Missing: coverage.Missing}
+
+	pending, model, dims, err := pendingForCurrentModel(ctx, client, db, storedModel, storedDims, mixed)
+	if err != nil {
+		return nil, err
+	}
+	return embedPending(ctx, client, db, pending, model, dims, progress, storedModel != "" || mixed)
+}
+
+func embedPending(ctx context.Context, client *embedding.Client, db *index.Database, pending []index.PendingChunk, model string, dims int, progress EmbedProgress, canRestart bool) (*EmbedResult, error) {
+	coverage, err := coverageFor(db, model)
+	if err != nil {
+		return nil, err
+	}
+	result := &EmbedResult{Model: model, Cached: coverage.Embedded, Missing: coverage.Missing}
 	if coverage.Missing == 0 {
 		return result, nil
 	}
-	pending, err := db.PendingChunks(modelKey)
-	if err != nil {
-		return result, err
-	}
 
-	client := embedding.New(cfg)
 	for start := 0; start < len(pending); start += embedding.BatchSize {
 		batch := pending[start:min(start+embedding.BatchSize, len(pending))]
-		stored, err := embedBatch(ctx, client, db, modelKey, batch)
+		stored, batchModel, batchDims, err := embedBatch(ctx, client, db, model, dims, batch)
+		if err != nil && canRestart && isIdentityChange(err) {
+			all, listErr := db.AllChunks()
+			if listErr != nil {
+				return result, listErr
+			}
+			return embedPending(ctx, client, db, all, "", 0, progress, false)
+		}
+		if batchModel != "" {
+			if model != "" && batchModel != model {
+				return result, fmt.Errorf("embedding provider changed model identity from %q to %q", model, batchModel)
+			}
+			model = batchModel
+			result.Model = model
+		}
+		if batchDims != 0 {
+			if dims != 0 && batchDims != dims {
+				return result, fmt.Errorf("embedding provider changed vector length from %d to %d", dims, batchDims)
+			}
+			dims = batchDims
+		}
 		result.Embedded += stored
 		result.Missing -= stored
 		// A rejected batch stops the pass only when nothing has ever worked.
@@ -70,40 +99,119 @@ func EmbedMissing(ctx context.Context, db *index.Database, cfg config.Embeddings
 			progress(start+len(batch), len(pending))
 		}
 	}
+	if result.Model != "" {
+		coverage, err = db.EmbeddingCoverage(result.Model)
+		if err != nil {
+			return result, err
+		}
+		result.Cached = coverage.Embedded - result.Embedded
+		if result.Cached < 0 {
+			result.Cached = 0
+		}
+		result.Missing = coverage.Missing
+	}
 	return result, nil
+}
+
+func coverageFor(db *index.Database, model string) (index.EmbeddingCoverage, error) {
+	if model == "" {
+		total, err := db.DistinctChunkCount()
+		if err != nil {
+			return index.EmbeddingCoverage{}, err
+		}
+		return index.EmbeddingCoverage{Missing: total}, nil
+	}
+	return db.EmbeddingCoverage(model)
+}
+
+// pendingForCurrentModel learns the provider's current identity when stored
+// vectors may be stale, and returns the chunks that still need a vector.
+func pendingForCurrentModel(ctx context.Context, client *embedding.Client, db *index.Database, storedModel string, storedDims int, mixed bool) ([]index.PendingChunk, string, int, error) {
+	if mixed || storedModel == "" {
+		pending, err := db.AllChunks()
+		return pending, "", 0, err
+	}
+
+	pending, err := db.PendingChunks(storedModel)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	if len(pending) > 0 {
+		return pending, storedModel, storedDims, nil
+	}
+
+	chunk, ok, err := db.AnyChunk()
+	if err != nil || !ok {
+		return nil, storedModel, storedDims, err
+	}
+	vectors, model, err := client.EmbedDocuments(ctx, []string{chunk.Text})
+	if err != nil {
+		return nil, storedModel, storedDims, err
+	}
+	if model == storedModel && len(vectors[0]) == storedDims {
+		return nil, storedModel, storedDims, nil
+	}
+	all, err := db.AllChunks()
+	return all, model, len(vectors[0]), err
 }
 
 // embedBatch embeds and stores one batch. When the provider rejects the batch
 // input, it retries each text alone so one bad text cannot block the others.
-func embedBatch(ctx context.Context, client *embedding.Client, db *index.Database, modelKey string, batch []index.PendingChunk) (int, error) {
+func embedBatch(ctx context.Context, client *embedding.Client, db *index.Database, expectModel string, expectDims int, batch []index.PendingChunk) (int, string, int, error) {
 	texts := make([]string, len(batch))
 	for i, chunk := range batch {
 		texts[i] = chunk.Text
 	}
-	vectors, err := client.EmbedDocuments(ctx, texts)
+	vectors, model, err := client.EmbedDocuments(ctx, texts)
 	if err == nil {
-		if err := db.StoreEmbeddings(modelKey, batch, vectors); err != nil {
-			return 0, err
+		if expectModel != "" && model != expectModel {
+			return 0, model, 0, fmt.Errorf("embedding provider changed model identity from %q to %q", expectModel, model)
 		}
-		return len(batch), nil
+		if len(vectors) > 0 && expectDims != 0 && len(vectors[0]) != expectDims {
+			return 0, model, len(vectors[0]), fmt.Errorf("embedding provider changed vector length from %d to %d", expectDims, len(vectors[0]))
+		}
+		if err := db.StoreEmbeddings(model, batch, vectors); err != nil {
+			return 0, model, 0, err
+		}
+		dims := 0
+		if len(vectors) > 0 {
+			dims = len(vectors[0])
+		}
+		return len(batch), model, dims, nil
 	}
 	if !embedding.IsInputRejected(err) || len(batch) == 1 {
-		return 0, err
+		return 0, "", 0, err
 	}
 
 	stored := 0
+	var batchModel string
+	var batchDims int
 	for i := range batch {
-		n, singleErr := embedBatch(ctx, client, db, modelKey, batch[i:i+1])
+		n, singleModel, singleDims, singleErr := embedBatch(ctx, client, db, expectModel, expectDims, batch[i:i+1])
+		if singleModel != "" {
+			batchModel = singleModel
+		}
+		if singleDims != 0 {
+			batchDims = singleDims
+		}
 		if singleErr != nil && !embedding.IsInputRejected(singleErr) {
-			return stored, singleErr
+			return stored, batchModel, batchDims, singleErr
 		}
 		stored += n
 	}
 	if stored == 0 {
 		// Every text failed, so the request itself is wrong.
-		return 0, err
+		return 0, batchModel, batchDims, err
 	}
-	return stored, nil
+	return stored, batchModel, batchDims, nil
+}
+
+func isIdentityChange(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "changed model identity") || strings.Contains(msg, "changed vector length")
 }
 
 // embedAfterRun brings vectors up to date once the index itself is complete.
@@ -126,8 +234,10 @@ func embedAfterRun(ctx context.Context, vaultPath string, cfg config.EmbeddingsC
 		}
 		return nil
 	}
-	if err := db.PruneEmbeddings(embedding.ModelKey(cfg)); err != nil {
-		result.WarningMessages = append(result.WarningMessages, err.Error())
+	if embedded != nil && embedded.Model != "" {
+		if err := db.PruneEmbeddings(embedded.Model); err != nil {
+			result.WarningMessages = append(result.WarningMessages, err.Error())
+		}
 	}
 	return nil
 }
