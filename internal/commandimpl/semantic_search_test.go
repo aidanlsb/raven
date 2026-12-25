@@ -13,6 +13,8 @@ import (
 
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/commandexec"
+	"github.com/aidanlsb/raven/internal/index"
+	"github.com/aidanlsb/raven/internal/indexschema"
 	"github.com/aidanlsb/raven/internal/readsvc"
 	"github.com/aidanlsb/raven/internal/testutil"
 )
@@ -44,6 +46,15 @@ func runReindex(t *testing.T, v *testutil.TestVault, args map[string]any) comman
 	return result
 }
 
+func runEmbed(t *testing.T, v *testutil.TestVault, args map[string]any) commandexec.Result {
+	t.Helper()
+	result := HandleEmbed(context.Background(), commandexec.Request{VaultPath: v.Path, Args: args})
+	if !result.OK {
+		t.Fatalf("HandleEmbed(%v) failed: %#v", args, result.Error)
+	}
+	return result
+}
+
 func searchIDs(t *testing.T, result commandexec.Result) []string {
 	t.Helper()
 	if !result.OK {
@@ -66,19 +77,35 @@ func warningCodes(result commandexec.Result) string {
 
 func embeddingCounts(t *testing.T, result commandexec.Result) string {
 	t.Helper()
-	counts, ok := result.Data.(map[string]interface{})["embeddings"].(map[string]interface{})
+	counts, ok := result.Data.(map[string]interface{})
 	if !ok {
-		t.Fatalf("reindex data has no embeddings: %#v", result.Data)
+		t.Fatalf("embed data has unexpected shape: %#v", result.Data)
 	}
 	return fmt.Sprintf("cached=%v embedded=%v missing=%v", counts["cached"], counts["embedded"], counts["missing"])
+}
+
+func embeddingsDBPath(v *testutil.TestVault) string {
+	return filepath.Join(v.Path, ".raven", "embeddings.db")
+}
+
+func indexHasEmbeddingsTable(t *testing.T, vaultPath string) bool {
+	t.Helper()
+	db, err := sqlOpenIndex(t, vaultPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var name string
+	err = db.QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name='embeddings'`).Scan(&name)
+	return err == nil
 }
 
 func TestSemanticSearchModes(t *testing.T) {
 	t.Parallel()
 	v, _ := newSemanticVault(t)
 	runReindex(t, v, nil)
+	runEmbed(t, v, nil)
 
-	// "fee" appears nowhere: only meaning can match it.
 	keyword := runSearch(t, v, map[string]any{"query": "fee", "mode": "keyword"})
 	if ids := searchIDs(t, keyword); len(ids) != 0 {
 		t.Fatalf("keyword ids = %v, want none", ids)
@@ -90,7 +117,6 @@ func TestSemanticSearchModes(t *testing.T) {
 		t.Fatalf("semantic ids = %v, want the two pricing texts first", ids)
 	}
 
-	// The note that has both the word and the meaning ranks first.
 	hybrid := runSearch(t, v, map[string]any{"query": "pricing"})
 	if ids := searchIDs(t, hybrid); ids[0] != "notes/pricing" || ids[1] != "projects/plan#money" {
 		t.Fatalf("hybrid ids = %v", ids)
@@ -121,8 +147,8 @@ func TestSemanticSearchTypeFilterAndPaging(t *testing.T) {
 	t.Parallel()
 	v, _ := newSemanticVault(t)
 	runReindex(t, v, nil)
+	runEmbed(t, v, nil)
 
-	// A section match counts for its note, as with keyword search.
 	result := runSearch(t, v, map[string]any{"query": "fee", "type": "project"})
 	if ids := searchIDs(t, result); len(ids) != 1 || ids[0] != "projects/plan" {
 		t.Fatalf("typed ids = %v, want [projects/plan]", ids)
@@ -162,12 +188,20 @@ func TestSemanticSearchWithoutProviderConfig(t *testing.T) {
 	if ids := searchIDs(t, runSearch(t, v, map[string]any{"query": "roadmap", "mode": "keyword"})); len(ids) != 2 {
 		t.Fatalf("keyword ids = %v", ids)
 	}
+	if index.EmbeddingsExist(v.Path) {
+		t.Fatal("embeddings.db was created without search.embeddings")
+	}
+	embed := HandleEmbed(context.Background(), commandexec.Request{VaultPath: v.Path})
+	if embed.OK || embed.Error.Code != codes.ErrEmbeddingsNotConfigured {
+		t.Fatalf("embed error = %#v, want EMBEDDINGS_NOT_CONFIGURED", embed.Error)
+	}
 }
 
 func TestSemanticSearchProviderDown(t *testing.T) {
 	t.Parallel()
 	v, embedder := newSemanticVault(t)
 	runReindex(t, v, nil)
+	runEmbed(t, v, nil)
 	embedder.SetStatus(http.StatusServiceUnavailable)
 
 	fallback := runSearch(t, v, map[string]any{"query": "pricing"})
@@ -188,72 +222,71 @@ func TestSemanticSearchProviderDown(t *testing.T) {
 	}
 }
 
-func TestSearchEmbedsRecentEditsOnly(t *testing.T) {
+func TestSearchDoesNotEmbedVaultText(t *testing.T) {
 	t.Parallel()
 	v, embedder := newSemanticVault(t)
 	runReindex(t, v, nil)
+	runEmbed(t, v, nil)
 	embedder.TakeTexts()
 
 	v.WriteFile("notes/lager.md", "A crisp lager.\n")
-	stale := runSearch(t, v, map[string]any{"query": "ipa", "no-refresh": true})
+	fresh := runSearch(t, v, map[string]any{"query": "ipa"})
 	if texts := embedder.TakeTexts(); len(texts) != 1 {
-		t.Fatalf("no-refresh embedded %q, want only the query", texts)
+		t.Fatalf("search embedded %q, want only the query", texts)
 	}
-	if ids := searchIDs(t, stale); strings.Contains(strings.Join(ids, ","), "notes/lager") {
-		t.Fatalf("no-refresh ids = %v", ids)
+	if warningCodes(fresh) != "EMBEDDINGS_INCOMPLETE" {
+		t.Fatalf("warnings = %q, want EMBEDDINGS_INCOMPLETE", warningCodes(fresh))
 	}
 
-	fresh := runSearch(t, v, map[string]any{"query": "ipa"})
-	if ids := searchIDs(t, fresh); ids[0] != "notes/lager" || warningCodes(fresh) != "" {
-		t.Fatalf("ids = %v warnings = %q, want the new note first", ids, warningCodes(fresh))
-	}
-	if texts := embedder.TakeTexts(); len(texts) != 2 {
-		t.Fatalf("embedded %q, want the new note and the query", texts)
+	runEmbed(t, v, nil)
+	found := runSearch(t, v, map[string]any{"query": "ipa"})
+	if ids := searchIDs(t, found); ids[0] != "notes/lager" || warningCodes(found) != "" {
+		t.Fatalf("ids = %v warnings = %q, want the new note first", ids, warningCodes(found))
 	}
 }
 
-func TestSearchLeavesLargeGapsToReindex(t *testing.T) {
+func TestSearchRequiresEmbedForMissingVectors(t *testing.T) {
 	t.Parallel()
 	v, embedder := newSemanticVault(t)
-	for i := range 70 {
-		v.WriteFile(fmt.Sprintf("notes/n%d.md", i), fmt.Sprintf("Filler %d.\n", i))
-	}
+	runReindex(t, v, nil)
 
 	fallback := runSearch(t, v, map[string]any{"query": "pricing"})
 	if ids := searchIDs(t, fallback); len(ids) != 1 || warningCodes(fallback) != "EMBEDDINGS_INCOMPLETE" {
 		t.Fatalf("ids = %v warnings = %q, want keyword fallback", ids, warningCodes(fallback))
 	}
 	explicit := runSearch(t, v, map[string]any{"query": "pricing", "mode": "semantic"})
-	if explicit.OK || explicit.Error.Code != codes.ErrEmbeddingFailed || !strings.Contains(explicit.Error.Suggestion, "rvn reindex") {
+	if explicit.OK || explicit.Error.Code != codes.ErrEmbeddingFailed || !strings.Contains(explicit.Error.Suggestion, "rvn embed") {
 		t.Fatalf("explicit error = %#v", explicit.Error)
 	}
 	if texts := embedder.TakeTexts(); len(texts) != 0 {
 		t.Fatalf("search embedded %d texts, want 0", len(texts))
 	}
+	if index.EmbeddingsExist(v.Path) {
+		t.Fatal("search created embeddings.db")
+	}
 }
 
-func TestReindexReusesAndInvalidatesEmbeddings(t *testing.T) {
+func TestEmbedReusesAndInvalidatesEmbeddings(t *testing.T) {
 	t.Parallel()
 	v, embedder := newSemanticVault(t)
+	runReindex(t, v, nil)
 
-	// projects/plan, its two sections, people/alice, and notes/pricing.
 	steps := []struct {
-		name   string
-		before func()
-		args   map[string]any
-		want   string
+		name    string
+		before  func()
+		args    map[string]any
+		reindex bool
+		want    string
 	}{
 		{name: "first run", want: "cached=0 embedded=5 missing=0"},
 		{name: "unchanged", want: "cached=5 embedded=0 missing=0"},
 		{name: "one section edited", before: func() {
 			v.WriteFile("projects/plan.md", "---\ntype: project\ntitle: Plan\n---\n# Plan\n\n## Money\n\nA new fee.\n\n## People\n\nWho to recruit first.\n")
-			// Reindex compares whole seconds, so an edit in the same second as
-			// the first run would look unchanged.
 			later := time.Now().Add(2 * time.Second)
 			if err := os.Chtimes(filepath.Join(v.Path, "projects/plan.md"), later, later); err != nil {
 				t.Fatal(err)
 			}
-		}, want: "cached=4 embedded=1 missing=0"},
+		}, reindex: true, want: "cached=4 embedded=1 missing=0"},
 		{name: "full", args: map[string]any{"full": true}, want: "cached=0 embedded=5 missing=0"},
 		{name: "model changed, files unchanged", before: func() {
 			embedder.SetModel("fake-2")
@@ -263,7 +296,10 @@ func TestReindexReusesAndInvalidatesEmbeddings(t *testing.T) {
 		if step.before != nil {
 			step.before()
 		}
-		if got := embeddingCounts(t, runReindex(t, v, step.args)); got != step.want {
+		if step.reindex {
+			runReindex(t, v, nil)
+		}
+		if got := embeddingCounts(t, runEmbed(t, v, step.args)); got != step.want {
 			t.Fatalf("%s: %s, want %s", step.name, got, step.want)
 		}
 	}
@@ -272,12 +308,66 @@ func TestReindexReusesAndInvalidatesEmbeddings(t *testing.T) {
 	}
 }
 
-func TestReindexSurvivesProviderFailure(t *testing.T) {
+func TestReindexDoesNotEmbedOrWipeVectors(t *testing.T) {
 	t.Parallel()
 	v, embedder := newSemanticVault(t)
+	runReindex(t, v, nil)
+	if texts := embedder.TakeTexts(); len(texts) != 0 {
+		t.Fatalf("reindex embedded %q", texts)
+	}
+	if index.EmbeddingsExist(v.Path) {
+		t.Fatal("reindex created embeddings.db")
+	}
+	if indexHasEmbeddingsTable(t, v.Path) {
+		t.Fatal("index.db still has an embeddings table")
+	}
+
+	runEmbed(t, v, nil)
+	embedder.TakeTexts()
+	runReindex(t, v, map[string]any{"full": true})
+	if texts := embedder.TakeTexts(); len(texts) != 0 {
+		t.Fatalf("full reindex embedded %q", texts)
+	}
+	if !index.EmbeddingsExist(v.Path) {
+		t.Fatal("full reindex removed embeddings.db")
+	}
+	if got := embeddingCounts(t, runEmbed(t, v, nil)); got != "cached=5 embedded=0 missing=0" {
+		t.Fatalf("after full reindex: %s", got)
+	}
+}
+
+func TestIndexSchemaUpgradeKeepsEmbeddings(t *testing.T) {
+	t.Parallel()
+	v, embedder := newSemanticVault(t)
+	runReindex(t, v, nil)
+	runEmbed(t, v, nil)
+	embedder.TakeTexts()
+
+	db, err := sqlOpenIndex(t, v.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE meta SET value = ? WHERE key = 'version'`, indexschema.CurrentDBVersion-1); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	runReindex(t, v, nil)
+	if texts := embedder.TakeTexts(); len(texts) != 0 {
+		t.Fatalf("schema rebuild embedded %q", texts)
+	}
+	if got := embeddingCounts(t, runEmbed(t, v, nil)); got != "cached=5 embedded=0 missing=0" {
+		t.Fatalf("after schema rebuild: %s", got)
+	}
+}
+
+func TestEmbedSurvivesProviderFailure(t *testing.T) {
+	t.Parallel()
+	v, embedder := newSemanticVault(t)
+	runReindex(t, v, nil)
 	embedder.SetStatus(http.StatusInternalServerError)
 
-	failed := runReindex(t, v, map[string]any{"full": true})
+	failed := runEmbed(t, v, map[string]any{"full": true})
 	if warningCodes(failed) != "EMBEDDINGS_UNAVAILABLE" || embeddingCounts(t, failed) != "cached=0 embedded=0 missing=5" {
 		t.Fatalf("warnings = %q, %s", warningCodes(failed), embeddingCounts(t, failed))
 	}
@@ -285,24 +375,23 @@ func TestReindexSurvivesProviderFailure(t *testing.T) {
 		t.Fatalf("keyword search after failure = %v", ids)
 	}
 
-	// Files are unchanged, but the next plain reindex must still fill the gap.
 	embedder.SetStatus(0)
-	if got := embeddingCounts(t, runReindex(t, v, nil)); got != "cached=0 embedded=5 missing=0" {
+	if got := embeddingCounts(t, runEmbed(t, v, nil)); got != "cached=0 embedded=5 missing=0" {
 		t.Fatalf("recovery: %s", got)
 	}
 }
 
-func TestReindexSkipsRejectedText(t *testing.T) {
+func TestEmbedSkipsRejectedText(t *testing.T) {
 	t.Parallel()
 	v, embedder := newSemanticVault(t)
+	runReindex(t, v, nil)
 	embedder.RejectText("flight")
 
-	result := runReindex(t, v, nil)
+	result := runEmbed(t, v, nil)
 	if warningCodes(result) != "EMBEDDINGS_INCOMPLETE" || embeddingCounts(t, result) != "cached=0 embedded=4 missing=1" {
 		t.Fatalf("warnings = %q, %s", warningCodes(result), embeddingCounts(t, result))
 	}
-	// The rejected text is now alone in its batch and must not become fatal.
-	again := runReindex(t, v, nil)
+	again := runEmbed(t, v, nil)
 	if warningCodes(again) != "EMBEDDINGS_INCOMPLETE" || embeddingCounts(t, again) != "cached=4 embedded=0 missing=1" {
 		t.Fatalf("second run: warnings = %q, %s", warningCodes(again), embeddingCounts(t, again))
 	}
@@ -316,6 +405,7 @@ func TestSearchReportsChangedVectorLength(t *testing.T) {
 	t.Parallel()
 	v, embedder := newSemanticVault(t)
 	runReindex(t, v, nil)
+	runEmbed(t, v, nil)
 	embedder.GrowVectors()
 
 	result := runSearch(t, v, map[string]any{"query": "pricing"})
@@ -325,16 +415,23 @@ func TestSearchReportsChangedVectorLength(t *testing.T) {
 	}
 }
 
-func TestSearchReembedsWhenProviderChangesModel(t *testing.T) {
+func TestSearchRequiresEmbedWhenProviderChangesModel(t *testing.T) {
 	t.Parallel()
 	v, embedder := newSemanticVault(t)
 	runReindex(t, v, nil)
+	runEmbed(t, v, nil)
 	embedder.SetModel("fake-2")
 
 	result := runSearch(t, v, map[string]any{"query": "fee", "mode": "semantic", "limit": 2})
-	ids := searchIDs(t, result)
-	if len(ids) != 2 || warningCodes(result) != "" {
-		t.Fatalf("ids = %v warnings = %q, want semantic matches after the model change", ids, warningCodes(result))
+	if result.OK || result.Error.Code != codes.ErrEmbeddingFailed {
+		t.Fatalf("search after model change = %#v, want EMBEDDING_FAILED until embed", result.Error)
+	}
+
+	runEmbed(t, v, nil)
+	found := runSearch(t, v, map[string]any{"query": "fee", "mode": "semantic", "limit": 2})
+	ids := searchIDs(t, found)
+	if len(ids) != 2 || warningCodes(found) != "" {
+		t.Fatalf("ids = %v warnings = %q, want semantic matches after embed", ids, warningCodes(found))
 	}
 }
 
@@ -344,5 +441,8 @@ func TestReindexDryRunDoesNotEmbed(t *testing.T) {
 	runReindex(t, v, map[string]any{"dry-run": true})
 	if texts := embedder.TakeTexts(); len(texts) != 0 {
 		t.Fatalf("dry run embedded %q", texts)
+	}
+	if _, err := os.Stat(embeddingsDBPath(v)); !os.IsNotExist(err) {
+		t.Fatalf("dry run created embeddings.db: %v", err)
 	}
 }

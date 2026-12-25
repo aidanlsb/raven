@@ -71,7 +71,7 @@ rvn skill list --json
 | `raven-core` | Creating, reading, editing, and organizing content safely |
 | `raven-query` | RQL, saved queries, search, and link traversal |
 | `raven-schema` | Schema design and migration workflows |
-| `raven-maintenance` | Vault checks, reindexing, and data import |
+| `raven-maintenance` | Vault checks, reindexing, embedding refresh, and data import |
 | `raven-templates` | Template files and schema-template bindings |
 | `raven-vault-admin` | Vault setup, selection, and configuration |
 

@@ -57,6 +57,12 @@ Use `--dry-run` to inspect reindex scope before applying. Use `--full` after sch
 If a read warns `DATABASE_OUTDATED` or `rvn check` reports `stale_index`, run
 an incremental `rvn reindex` before trusting index-backed results.
 
+Reindex never contacts an embedding endpoint. When `search.embeddings` is
+configured, refresh vectors separately:
+
+- Incremental embed (reuse cached hashes): `rvn embed --json`
+- Rebuild `.raven/embeddings.db`: `rvn embed --full --json`
+
 ## Data import
 
 `rvn import` creates or updates vault objects from external JSON data.

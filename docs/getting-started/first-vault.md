@@ -33,8 +33,8 @@ notes/
 
 ## What each file is for
 
-- `.raven/` is derived vault state such as the local index
-- `.gitignore` excludes Raven's derived index and trash directories
+- `.raven/` is derived vault state such as the local index and, when you use semantic search, `.raven/embeddings.db`
+- `.gitignore` excludes Raven's derived index, embeddings cache, and trash directories
 - `raven.yaml` is vault-local operational configuration
 - `schema.yaml` is the vault data model
 - the content directories match the defaults in `raven.yaml`

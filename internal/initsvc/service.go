@@ -368,7 +368,7 @@ func initializeFiles(path, configPath, cliVersion string) (*Result, error) {
 	if len(missing) > 0 {
 		var content string
 		if existingContent == "" {
-			content = "# Raven (auto-generated)\n# These are derived files - your markdown is the source of truth\n\n# Index database (rebuilt with 'rvn reindex')\n.raven/\n\n# Trashed files\n.trash/\n"
+			content = "# Raven (auto-generated)\n# These are derived files - your markdown is the source of truth\n\n# Index and embeddings databases (rebuilt with 'rvn reindex' and 'rvn embed')\n.raven/\n\n# Trashed files\n.trash/\n"
 		} else {
 			gitignoreState = "updated"
 			addition := "\n# Raven\n" + strings.Join(missing, "\n") + "\n"

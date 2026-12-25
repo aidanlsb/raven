@@ -32,6 +32,7 @@ func RegisterAll(registry *commandexec.HandlerRegistry) {
 	registry.Register("import", HandleImport)
 	registry.Register("init", HandleInit)
 	registry.Register("reindex", HandleReindex)
+	registry.Register("embed", HandleEmbed)
 	registry.Register("check", HandleCheck)
 	registry.Register("check_fix", HandleCheckFix)
 	registry.Register("check create-missing", HandleCheckCreateMissing)

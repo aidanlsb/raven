@@ -430,8 +430,9 @@ meaning, so results can lack the query's words. Use --mode to choose:
 
 A mode you name either runs or fails: EMBEDDINGS_NOT_CONFIGURED when the vault
 has no embedding endpoint, EMBEDDING_FAILED when the endpoint fails or the vault
-has no embeddings yet. Without --mode, those failures fall back to keyword search with
-an EMBEDDINGS_UNAVAILABLE or EMBEDDINGS_INCOMPLETE warning. With
+has no embeddings yet. Run rvn embed after reindex to refresh vectors. Without
+--mode, those failures fall back to keyword search with an
+EMBEDDINGS_UNAVAILABLE or EMBEDDINGS_INCOMPLETE warning. With
 embeddings configured, JSON reports the mode that ran. Semantic and hybrid items add score (higher is better); rank is
 null for items that only matched by meaning. Scores are not comparable between
 modes or models.

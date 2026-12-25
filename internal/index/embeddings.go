@@ -46,47 +46,6 @@ func (d *Database) DistinctChunkCount() (int, error) {
 	return n, nil
 }
 
-// HasEmbeddings reports whether any stored vector exists, for any model.
-func (d *Database) HasEmbeddings() (bool, error) {
-	var n int
-	if err := d.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM embeddings)`).Scan(&n); err != nil {
-		return false, fmt.Errorf("check embeddings: %w", err)
-	}
-	return n == 1, nil
-}
-
-// EmbeddingIdentity reports the stored vector identity. mixed is true when
-// stored rows disagree on model or dimension, so they cannot be compared.
-func (d *Database) EmbeddingIdentity() (model string, dims int, mixed bool, err error) {
-	rows, err := d.db.Query(`SELECT DISTINCT model, length(vector) FROM embeddings`)
-	if err != nil {
-		return "", 0, false, fmt.Errorf("read embedding identity: %w", err)
-	}
-	defer rows.Close()
-
-	count := 0
-	for rows.Next() {
-		var rowModel string
-		var blobLen int
-		if err := rows.Scan(&rowModel, &blobLen); err != nil {
-			return "", 0, false, err
-		}
-		count++
-		if count > 1 {
-			return "", 0, true, rows.Err()
-		}
-		model = rowModel
-		if blobLen%4 != 0 {
-			return "", 0, true, nil
-		}
-		dims = blobLen / 4
-	}
-	if err := rows.Err(); err != nil {
-		return "", 0, false, err
-	}
-	return model, dims, false, nil
-}
-
 // AnyChunk returns one indexed chunk, or ok=false when the vault has none.
 func (d *Database) AnyChunk() (PendingChunk, bool, error) {
 	var chunk PendingChunk
@@ -124,79 +83,47 @@ func (d *Database) AllChunks() ([]PendingChunk, error) {
 	return chunks, rows.Err()
 }
 
-// EmbeddingCoverage reports how much of the indexed text has a vector for model.
-func (d *Database) EmbeddingCoverage(model string) (EmbeddingCoverage, error) {
-	var total int
-	var coverage EmbeddingCoverage
-	err := d.db.QueryRow(`
-		SELECT COUNT(*), COUNT(e.hash)
-		FROM (SELECT DISTINCT hash FROM chunks) c
-		LEFT JOIN embeddings e ON e.hash = c.hash AND e.model = ?
-	`, model).Scan(&total, &coverage.Embedded)
+// ChunkHashes returns every distinct chunk hash currently in the index.
+func (d *Database) ChunkHashes() (map[string]struct{}, error) {
+	rows, err := d.db.Query(`SELECT DISTINCT hash FROM chunks`)
 	if err != nil {
-		return EmbeddingCoverage{}, fmt.Errorf("count embeddings: %w", err)
-	}
-	coverage.Missing = total - coverage.Embedded
-	return coverage, nil
-}
-
-// PendingChunks returns every distinct chunk text with no vector for model.
-func (d *Database) PendingChunks(model string) ([]PendingChunk, error) {
-	rows, err := d.db.Query(`
-		SELECT c.hash, MIN(c.text)
-		FROM chunks c
-		WHERE NOT EXISTS (SELECT 1 FROM embeddings e WHERE e.hash = c.hash AND e.model = ?)
-		GROUP BY c.hash
-		ORDER BY MIN(c.id)
-	`, model)
-	if err != nil {
-		return nil, fmt.Errorf("list chunks without embeddings: %w", err)
+		return nil, fmt.Errorf("list chunk hashes: %w", err)
 	}
 	defer rows.Close()
 
-	var pending []PendingChunk
+	hashes := make(map[string]struct{})
 	for rows.Next() {
-		var chunk PendingChunk
-		if err := rows.Scan(&chunk.Hash, &chunk.Text); err != nil {
+		var hash string
+		if err := rows.Scan(&hash); err != nil {
 			return nil, err
 		}
-		pending = append(pending, chunk)
+		hashes[hash] = struct{}{}
 	}
-	return pending, rows.Err()
+	return hashes, rows.Err()
 }
 
-// StoreEmbeddings saves unit-length vectors for chunks in one transaction.
-func (d *Database) StoreEmbeddings(model string, chunks []PendingChunk, vectors [][]float32) error {
-	if len(chunks) != len(vectors) {
-		return fmt.Errorf("store embeddings: %d chunks but %d vectors", len(chunks), len(vectors))
+// EmbeddingCoverage reports how much of the indexed text has a vector in stored.
+func EmbeddingCoverageFor(chunks []PendingChunk, stored map[string]struct{}) EmbeddingCoverage {
+	coverage := EmbeddingCoverage{}
+	for _, chunk := range chunks {
+		if _, ok := stored[chunk.Hash]; ok {
+			coverage.Embedded++
+			continue
+		}
+		coverage.Missing++
 	}
-	tx, err := d.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	for i, chunk := range chunks {
-		if _, err := tx.Exec(
-			`INSERT OR REPLACE INTO embeddings (hash, model, vector) VALUES (?, ?, ?)`,
-			chunk.Hash, model, encodeVector(vectors[i]),
-		); err != nil {
-			return fmt.Errorf("store embedding: %w", err)
+	return coverage
+}
+
+// PendingChunks returns every distinct chunk text whose hash is not in stored.
+func PendingChunks(chunks []PendingChunk, stored map[string]struct{}) []PendingChunk {
+	pending := make([]PendingChunk, 0)
+	for _, chunk := range chunks {
+		if _, ok := stored[chunk.Hash]; !ok {
+			pending = append(pending, chunk)
 		}
 	}
-	return tx.Commit()
-}
-
-// PruneEmbeddings deletes vectors for other models and for text that is no
-// longer in the vault.
-func (d *Database) PruneEmbeddings(model string) error {
-	_, err := d.db.Exec(`
-		DELETE FROM embeddings
-		WHERE model <> ? OR NOT EXISTS (SELECT 1 FROM chunks c WHERE c.hash = embeddings.hash)
-	`, model)
-	if err != nil {
-		return fmt.Errorf("prune embeddings: %w", err)
-	}
-	return nil
+	return pending
 }
 
 func encodeVector(vector []float32) []byte {
@@ -213,6 +140,8 @@ type VectorSearchRequest struct {
 	ObjectType string
 	Model      string
 	Vector     []float32
+	// Vectors maps content hash to the stored vector blob for Model.
+	Vectors map[string][]byte
 	// Hybrid fuses the vector ranking with the keyword ranking for Query.
 	Hybrid bool
 	Limit  int
@@ -278,16 +207,15 @@ func (d *Database) VectorSearch(req VectorSearchRequest) (VectorSearchResult, er
 // scopes, scored by their best chunk.
 func (d *Database) nearestScopes(req VectorSearchRequest) ([]rankedHit, int, error) {
 	scopeColumn, typeFilter := "c.scope_id", ""
-	args := []any{req.Model}
+	args := []any{}
 	if req.ObjectType != "" {
 		scopeColumn = "c.file_object_id"
 		typeFilter = "JOIN objects o ON o.id = c.file_object_id AND o.type = ?"
 		args = append(args, req.ObjectType)
 	}
 	rows, err := d.db.Query(`
-		SELECT c.id, `+scopeColumn+`, e.vector
+		SELECT c.id, `+scopeColumn+`, c.hash
 		FROM chunks c
-		JOIN embeddings e ON e.hash = c.hash AND e.model = ?
 		`+typeFilter, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("semantic search failed: %w", err)
@@ -298,10 +226,13 @@ func (d *Database) nearestScopes(req VectorSearchRequest) ([]rankedHit, int, err
 	best := make(map[string]rankedHit)
 	for rows.Next() {
 		var chunkID int64
-		var scopeID string
-		var blob sql.RawBytes
-		if err := rows.Scan(&chunkID, &scopeID, &blob); err != nil {
+		var scopeID, hash string
+		if err := rows.Scan(&chunkID, &scopeID, &hash); err != nil {
 			return nil, 0, err
+		}
+		blob, ok := req.Vectors[hash]
+		if !ok {
+			continue
 		}
 		if len(blob) != 4*len(req.Vector) {
 			mismatched++

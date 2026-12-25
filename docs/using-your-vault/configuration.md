@@ -350,19 +350,23 @@ response must include an opaque `model` identity and one embedding per input:
 {"model": "example-embed", "data": [{"index": 0, "embedding": [0.01, 0.02]}]}
 ```
 
-Raven stores that `model` string with each vector. If the provider later returns
-a different identity or a different vector length, Raven does not mix the old
-and new vectors. Run `rvn reindex` so the vault is embedded again.
+Raven stores that `model` string with each vector in `.raven/embeddings.db`. If
+the provider later returns a different identity or a different vector length,
+Raven does not mix the old and new vectors. Run `rvn embed` so the vault is
+embedded again.
 
 **Privacy.** Raven sends the text of your notes and your search queries to the
 endpoint. A local endpoint keeps that text on your machine. A hosted endpoint
 receives all of it. Check this block before you open a vault that someone else
 configured, because it decides where note text and the named API key go.
 
-After you add or change this block, run `rvn reindex` to embed the vault. The
-first run can be slow. Later runs embed only new and changed text.
+After you add or change this block, run `rvn reindex` and then `rvn embed`. The
+first embed can be slow. Later `rvn embed` runs reuse vectors whose content hash
+and model already exist, and send only new or changed text to the endpoint.
 
-`rvn reindex --full` also discards every embedding and starts over.
+`rvn embed --full` discards `.raven/embeddings.db` and embeds the whole vault
+again. `rvn reindex --full` rebuilds the index and leaves cached vectors in
+place. Raven creates `.raven/embeddings.db` only when you run `rvn embed`.
 
 Raven embeds the type, name, body, and the `string`, `enum`, and `ref` fields of
 each note. It leaves out other field types and keys the schema does not define.

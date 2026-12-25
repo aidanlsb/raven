@@ -16,7 +16,8 @@ package indexschema
 // v16: Removed the obsolete non-Markdown resource table
 // v17: Folded field_refs into refs with nullable field_name and shared resolution_status
 // v18: Added chunks and embeddings tables for semantic search
-const CurrentDBVersion = 18
+// v19: Moved vectors out of the index into .raven/embeddings.db
+const CurrentDBVersion = 19
 
 // ConnectionPragmasSQL applies SQLite performance settings. journal_mode=WAL
 // is persistent; the rest are per-connection and must be reapplied on every open.
@@ -172,16 +173,6 @@ const schemaTablesSQL = `
 		text TEXT NOT NULL,
 		body_offset INTEGER NOT NULL,
 		hash TEXT NOT NULL
-	);
-
-	-- Vectors keyed by content, not by file: unchanged text keeps its vector
-	-- when a file is reindexed or moved. model is the opaque identity string
-	-- the embedding provider returned; incompatible identities are never mixed.
-	CREATE TABLE IF NOT EXISTS embeddings (
-		hash TEXT NOT NULL,
-		model TEXT NOT NULL,
-		vector BLOB NOT NULL,
-		PRIMARY KEY (hash, model)
 	);
 `
 

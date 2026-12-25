@@ -9,22 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - `rvn search` can find notes by meaning. Set `search.embeddings.endpoint` in
-  `raven.yaml` to an embedding service and run `rvn reindex`. Search then merges
-  keyword and semantic matches. `--mode keyword|semantic|hybrid` picks one.
-  Vaults without this setting keep keyword search and never contact an endpoint.
-- `rvn reindex` embeds new and changed text when embeddings are configured, and
-  `rvn reindex --full` embeds the whole vault again.
+  `raven.yaml` to an embedding service, run `rvn reindex`, then `rvn embed`.
+  Search then merges keyword and semantic matches. `--mode keyword|semantic|hybrid`
+  picks one. Vaults without this setting keep keyword search and never contact
+  an endpoint.
+- `rvn embed` refreshes `.raven/embeddings.db`. Incremental runs reuse vectors
+  whose content hash and model already exist. `rvn embed --full` rebuilds that
+  cache from scratch.
 - New error codes `EMBEDDINGS_NOT_CONFIGURED` and `EMBEDDING_FAILED`, and warning
   codes `EMBEDDINGS_UNAVAILABLE` and `EMBEDDINGS_INCOMPLETE`.
 
 ### Changed
-- The index version is now 18. Raven rebuilds the index the first time you use it
-  after upgrading. The index is larger, with or without embeddings, because it now
-  stores the text to embed.
+- The index version is now 19. Raven rebuilds `.raven/index.db` the first time
+  you use it after upgrading. Vectors live in sibling `.raven/embeddings.db`,
+  keyed by content hash and the provider's opaque model identity. Index schema
+  upgrades and `rvn reindex --full` leave cached vectors in place.
+- `rvn reindex` and `rvn reindex --full` update structural and FTS indexing only.
+  They never call the embedding endpoint. Run `rvn embed` to refresh vectors.
 - `search.embeddings` now takes only `endpoint` and optional `api_key_env`. Raven
   posts `{"input":[...],"input_type":"query"|"document"}` to `<endpoint>/embeddings`
   and stores the provider's opaque `model` identity with each vector. A change of
-  model identity or vector length requires a reindex; incompatible vectors are
+  model identity or vector length requires `rvn embed`; incompatible vectors are
   never mixed.
 
 ## [v0.3.1] - 2026-12-23

@@ -450,11 +450,13 @@ type StatsRevision struct {
 
 // StatsPayload is the success payload for `vault stats`.
 type StatsPayload struct {
-	FileCount   int            `json:"file_count"`
-	ObjectCount int            `json:"object_count"`
-	RefCount    int            `json:"ref_count"`
-	Revision    *StatsRevision `json:"revision,omitempty"`
-	TraitCount  int            `json:"trait_count"`
+	FileCount         int            `json:"file_count"`
+	ObjectCount       int            `json:"object_count"`
+	RefCount          int            `json:"ref_count"`
+	Revision          *StatsRevision `json:"revision,omitempty"`
+	TraitCount        int            `json:"trait_count"`
+	EmbeddingsDB      string         `json:"embeddings_db,omitempty"`
+	EmbeddingsPresent *bool          `json:"embeddings_present,omitempty"`
 }
 
 func (r *StatsResult) Payload() StatsPayload {
@@ -467,5 +469,7 @@ func (r *StatsResult) Payload() StatsPayload {
 	if r.Revision.Generation != "" {
 		payload.Revision = &StatsRevision{Counter: r.Revision.Counter, Generation: r.Revision.Generation}
 	}
+	payload.EmbeddingsDB = r.EmbeddingsDB
+	payload.EmbeddingsPresent = r.EmbeddingsPresent
 	return payload
 }

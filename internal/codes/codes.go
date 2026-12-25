@@ -136,7 +136,7 @@ const (
 	// in the query references.
 	WarnQueryBindingUnused WarningCode = "QUERY_BINDING_UNUSED"
 	// WarnEmbeddingsUnavailable signals that the embedding provider failed.
-	// Search fell back to keywords, or reindex left some vectors missing.
+	// Search fell back to keywords, or embed left some vectors missing.
 	WarnEmbeddingsUnavailable WarningCode = "EMBEDDINGS_UNAVAILABLE"
 	// WarnEmbeddingsIncomplete signals that some indexed text has no usable
 	// vector, so semantic matches may be missing.

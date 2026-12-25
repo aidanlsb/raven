@@ -179,8 +179,9 @@ hybrid search can return notes that the syntax excludes.
 If the embedding provider is down, a search without `--mode` falls back to
 keywords and warns you. A search with `--mode semantic` or `--mode hybrid` fails.
 
-A search embeds up to 64 new or changed pieces of text before it runs. For larger
-changes it warns with `EMBEDDINGS_INCOMPLETE`; run `rvn reindex` to catch up.
+Search embeds only the query. After notes change, run `rvn embed` so semantic
+matches stay current. If some text has no vector, search warns with
+`EMBEDDINGS_INCOMPLETE`.
 
 ### `rvn backlinks`
 
@@ -648,8 +649,24 @@ Manual `rvn reindex` is still the right tool after:
 
 ```bash
 rvn reindex                                      # Incremental (changed files only)
-rvn reindex --full                               # Complete rebuild, including embeddings
+rvn reindex --full                               # Complete rebuild of .raven/index.db
 rvn reindex --dry-run                            # Show what would be reindexed
+```
+
+Reindex never contacts an embedding endpoint and never writes
+`.raven/embeddings.db`. After content or schema changes, run `rvn embed` when
+`search.embeddings` is configured.
+
+### `rvn embed`
+
+Refresh semantic-search vectors in `.raven/embeddings.db`. Run this after
+`rvn reindex` when `raven.yaml` sets `search.embeddings`. Incremental embed
+reuses vectors whose content hash and model already exist, embeds only new or
+changed text, and prunes stale rows.
+
+```bash
+rvn embed                                        # Embed missing or changed text
+rvn embed --full                                 # Rebuild .raven/embeddings.db
 ```
 
 Applied Raven mutations are guarded by a disposable changed-file journal at
