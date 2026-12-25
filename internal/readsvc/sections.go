@@ -2,10 +2,10 @@ package readsvc
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/contenthash"
 	"github.com/aidanlsb/raven/internal/model"
 	"github.com/aidanlsb/raven/internal/parser"
@@ -44,7 +44,7 @@ func ReadSections(rt *vaultruntime.Runtime, reference string) (*SectionsResult, 
 		return nil, err
 	}
 
-	contentBytes, err := os.ReadFile(resolved.FilePath)
+	contentBytes, err := atomicfile.ReadFile(resolved.FilePath)
 	if err != nil {
 		return nil, err
 	}

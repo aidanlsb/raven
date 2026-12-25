@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/svcerr"
 )
@@ -21,7 +22,7 @@ func Sum(content []byte) string {
 
 // File returns the hex SHA-256 of the file at path.
 func File(path string) (string, error) {
-	content, err := os.ReadFile(path)
+	content, err := atomicfile.ReadFile(path)
 	if err != nil {
 		return "", err
 	}

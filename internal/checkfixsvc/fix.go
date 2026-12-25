@@ -192,7 +192,7 @@ func applyTextFixes(vaultPath string, fixes []FixableIssue) (FixResult, error) {
 		fileFixes := grouped[filePath]
 		fullPath := filepath.Join(vaultPath, filePath)
 
-		content, err := os.ReadFile(fullPath)
+		content, err := atomicfile.ReadFile(fullPath)
 		if err != nil {
 			return result, svcerr.ValidationError(fmt.Errorf("failed to read %s: %w", filePath, err))
 		}

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/contenthash"
 	ravenignore "github.com/aidanlsb/raven/internal/ignore"
@@ -67,7 +68,7 @@ func Run(rt *vaultruntime.Runtime, req RunRequest) (*RunResult, error) {
 			return nil, err
 		}
 	}
-	content, err := os.ReadFile(resolved.FilePath)
+	content, err := atomicfile.ReadFile(resolved.FilePath)
 	if err != nil {
 		return nil, svcerr.Wrap(codes.ErrFileRead, err.Error(), err)
 	}

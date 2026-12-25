@@ -203,7 +203,7 @@ func MoveFile(rt *vaultruntime.Runtime, req MoveFileRequest) (*MoveFileResult, e
 }
 
 func readFileSnapshot(path string) (*fileSnapshot, error) {
-	content, err := os.ReadFile(path)
+	content, err := atomicfile.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

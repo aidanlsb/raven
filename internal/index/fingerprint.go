@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/contenthash"
 )
 
@@ -80,7 +81,7 @@ func (d *Database) FileProjectionAction(vaultPath, relPath string) (FileProjecti
 	if err != nil {
 		return FileProjectionIndex, err
 	}
-	content, err := os.ReadFile(fullPath)
+	content, err := atomicfile.ReadFile(fullPath)
 	if err != nil {
 		return FileProjectionIndex, err
 	}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/mutation"
 	"github.com/aidanlsb/raven/internal/mutationguard"
 	"github.com/aidanlsb/raven/internal/parser"
@@ -145,7 +146,7 @@ func previewAddBulkItem(rt *vaultruntime.Runtime, id, filePath string) *BulkResu
 	if !strings.Contains(id, "#") {
 		return nil
 	}
-	content, err := os.ReadFile(filePath)
+	content, err := atomicfile.ReadFile(filePath)
 	if err != nil {
 		return &BulkResult{ID: id, Status: "skipped", Reason: fmt.Sprintf("read error: %v", err)}
 	}

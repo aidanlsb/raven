@@ -2,8 +2,8 @@ package lsp
 
 import (
 	"encoding/json"
-	"os"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/readsvc"
 )
 
@@ -100,7 +100,7 @@ func referenceTarget(ws *workspace, doc document, params TextDocumentPositionPar
 }
 
 func readFileLines(ws *workspace, relPath string) []string {
-	content, err := os.ReadFile(ws.absolutePath(relPath))
+	content, err := atomicfile.ReadFile(ws.absolutePath(relPath))
 	if err != nil {
 		return nil
 	}

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/check"
 	"github.com/aidanlsb/raven/internal/config"
 	ravenignore "github.com/aidanlsb/raven/internal/ignore"
@@ -72,7 +73,7 @@ func DetectMissingRefs(rt *vaultruntime.Runtime, relPaths ...string) ([]*check.M
 		}
 		seen[absPath] = struct{}{}
 
-		content, readErr := os.ReadFile(absPath)
+		content, readErr := atomicfile.ReadFile(absPath)
 		if readErr != nil {
 			continue
 		}

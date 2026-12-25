@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/mutation"
 	"github.com/aidanlsb/raven/internal/mutationguard"
@@ -155,7 +156,7 @@ func MoveByReference(rt *vaultruntime.Runtime, req MoveByReferenceRequest) (*Mov
 		sch = schema.New()
 	}
 
-	content, err := os.ReadFile(sourceFile)
+	content, err := atomicfile.ReadFile(sourceFile)
 	if err != nil {
 		return nil, svcerr.Wrap(codes.ErrFileRead, "failed to read source file", err)
 	}

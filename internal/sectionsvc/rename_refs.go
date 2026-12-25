@@ -5,6 +5,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/index"
 	"github.com/aidanlsb/raven/internal/mutationguard"
 	"github.com/aidanlsb/raven/internal/paths"
@@ -115,7 +116,7 @@ func planInboundSectionRewrites(
 }
 
 func readFileRewrite(path, reportSourceID string) (*fileRewrite, error) {
-	content, err := os.ReadFile(path)
+	content, err := atomicfile.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}

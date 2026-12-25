@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/commandexec"
 	"github.com/aidanlsb/raven/internal/paths"
@@ -103,7 +104,7 @@ func SetTemplate(rt *vaultruntime.Runtime, req SetTemplateRequest) (*TemplateDef
 	} else if err != nil {
 		return nil, nil, svcerr.Wrap(codes.ErrFileRead, "failed to read template file metadata", err)
 	}
-	content, err := os.ReadFile(fullPath)
+	content, err := atomicfile.ReadFile(fullPath)
 	if err != nil {
 		return nil, nil, svcerr.Wrap(codes.ErrFileRead, "failed to read template file", err)
 	}

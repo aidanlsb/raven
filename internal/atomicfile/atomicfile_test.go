@@ -140,7 +140,7 @@ func TestWriteFileConcurrentReadersSeeCompleteContent(t *testing.T) {
 	}()
 
 	for i := 0; i < 100; i++ {
-		got, err := os.ReadFile(path)
+		got, err := ReadFile(path)
 		if err != nil {
 			t.Fatalf("read: %v", err)
 		}

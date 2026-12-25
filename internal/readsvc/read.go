@@ -2,10 +2,10 @@ package readsvc
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/contenthash"
 	"github.com/aidanlsb/raven/internal/model"
@@ -105,7 +105,7 @@ func Read(rt *vaultruntime.Runtime, req ReadRequest) (*ReadResult, error) {
 		return nil, err
 	}
 
-	contentBytes, err := os.ReadFile(resolved.FilePath)
+	contentBytes, err := atomicfile.ReadFile(resolved.FilePath)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func readBacklinksWithContext(rt *vaultruntime.Runtime, targetObjectID string) (
 		lines, ok := fileCache[filePath]
 		if !ok {
 			fullPath := filepath.Join(rt.VaultPath, filePath)
-			content, readErr := os.ReadFile(fullPath)
+			content, readErr := atomicfile.ReadFile(fullPath)
 			if readErr != nil {
 				out = append(out, ReadBacklinkGroup{
 					Source: filePath,

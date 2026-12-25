@@ -3,13 +3,13 @@ package schemamigratesvc
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/config"
 	"github.com/aidanlsb/raven/internal/parser"
@@ -149,7 +149,7 @@ func buildFieldRenamePlan(
 				return nil, svcerr.Wrap(codes.ErrFileOutsideVault, err.Error(), err)
 			}
 		} else {
-			templateContent, err := os.ReadFile(absTemplate)
+			templateContent, err := atomicfile.ReadFile(absTemplate)
 			if err == nil {
 				newContent := strings.ReplaceAll(string(templateContent), tokenOld, tokenNew)
 				if newContent != string(templateContent) {

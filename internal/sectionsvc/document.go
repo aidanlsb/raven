@@ -51,7 +51,7 @@ func loadDocument(rt *vaultruntime.Runtime, filePath, fileID string) (*documentS
 	if err := mutationguard.ValidateContentMutationFilePath(rt.VaultPath, rt.VaultCfg, filePath); err != nil {
 		return nil, normalizeMutationError(err)
 	}
-	contentBytes, err := os.ReadFile(filePath)
+	contentBytes, err := atomicfile.ReadFile(filePath)
 	if err != nil {
 		return nil, svcerr.Wrap(codes.ErrFileRead, "failed to read section file", err)
 	}

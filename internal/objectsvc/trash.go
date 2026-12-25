@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/mutation"
 	"github.com/aidanlsb/raven/internal/mutationguard"
@@ -431,7 +432,7 @@ func isTrashMetadataFile(trashRoot, relTrashPath string) bool {
 }
 
 func readTrashMetadata(metadataPath string) (trashEntryMetadata, bool) {
-	content, err := os.ReadFile(metadataPath)
+	content, err := atomicfile.ReadFile(metadataPath)
 	if err != nil {
 		return trashEntryMetadata{}, false
 	}

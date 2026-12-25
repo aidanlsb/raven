@@ -138,7 +138,7 @@ func Read(rt *vaultruntime.Runtime, req ReadRequest) (*ReadResult, error) {
 		return nil, err
 	}
 
-	content, err := os.ReadFile(fullPath)
+	content, err := atomicfile.ReadFile(fullPath)
 	if os.IsNotExist(err) {
 		return &ReadResult{
 			Path:        fileRef,
@@ -183,7 +183,7 @@ func Write(rt *vaultruntime.Runtime, req WriteRequest) (*WriteResult, error) {
 	}
 
 	status := "created"
-	if existing, readErr := os.ReadFile(fullPath); readErr == nil {
+	if existing, readErr := atomicfile.ReadFile(fullPath); readErr == nil {
 		if string(existing) == req.Content {
 			status = "unchanged"
 		} else {
