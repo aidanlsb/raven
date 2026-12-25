@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.4.0] - 2026-12-24
+
 ### Added
 - `rvn read --json` includes `data.content_hash`, the hex SHA-256 of the full
   file. Mutations of an existing file accept optional `--if-match <hash>`

@@ -190,7 +190,9 @@ of `directories.daily`; author links as `[[2026-03-15]]`.
 
 ## Queries
 
-RQL finds objects and traits by structure. Use `rvn search` when you only have a word to look for:
+RQL finds objects and traits by structure. Use `rvn search` when you only have words to look for. With [`search.embeddings`](../using-your-vault/configuration.md#search) configured, search also finds notes by meaning, not only by exact words. See [Search by meaning](../using-your-vault/common-commands.md#search-by-meaning).
+
+Some example queries:
 
 ```bash
 # All active projects

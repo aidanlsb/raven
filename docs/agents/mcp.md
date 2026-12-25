@@ -455,6 +455,19 @@ Use dedicated vault-config commands for supported `raven.yaml` settings instead 
 }
 ```
 
+When the vault configures `search.embeddings`, search is hybrid by default. Pass
+`mode` to pick `keyword`, `semantic`, or `hybrid`:
+
+```json
+{
+  "command": "search",
+  "args": {
+    "query": "how do we decide pricing",
+    "mode": "semantic"
+  }
+}
+```
+
 ```json
 {
   "command": "read",
