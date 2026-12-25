@@ -185,20 +185,19 @@ wrap it: `--filter 'type:meeting contains(trait:todo)'`.
 
 `--filter` works with `--type` and with every `--mode`.
 
-#### Search by meaning
+#### Semantic search
 
-If `raven.yaml` sets [`search.embeddings`](configuration.md#search), search also
-finds notes that say the same thing in different words.
+If `raven.yaml` sets [`search.embeddings`](configuration.md#search), search
+adds semantic search.
 
 ```bash
-rvn search "how do we decide pricing"                  # Hybrid: keywords and meaning
-rvn search "how do we decide pricing" --mode semantic  # Meaning only
-rvn search '"team meeting"' --mode keyword             # Exact phrase only
+rvn search "how do we decide pricing"                  # Hybrid (default)
+rvn search "how do we decide pricing" --mode semantic  # Semantic only
+rvn search '"team meeting"' --mode keyword             # Keyword only
 ```
 
-Hybrid is the default once embeddings are configured. Use `--mode keyword` for
-the search syntax above. Matches by meaning ignore quotes, `NOT`, and `*`, so a
-hybrid search can return notes that the syntax excludes.
+Semantic search ignores quotes, `NOT`, and `*`. Use `--mode keyword` when you
+need that syntax.
 
 If the embedding provider is down, a search without `--mode` falls back to
 keywords and warns you. A search with `--mode semantic` or `--mode hybrid` fails.

@@ -322,8 +322,8 @@ directory is always excluded from managed content indexing.
 
 ### `search`
 
-`search.embeddings` turns on search by meaning. Without it, `rvn search` matches
-keywords only.
+`search.embeddings` turns on semantic search. Without it, `rvn search` is
+keyword only.
 
 ```yaml
 search:
