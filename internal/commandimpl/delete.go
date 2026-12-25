@@ -33,6 +33,9 @@ func HandleDelete(_ context.Context, req commandexec.Request) commandexec.Result
 	vaultCfg := rt.VaultCfg
 
 	if stdinMode {
+		if failure := rejectBulkIfMatch(req.Args, true); failure.Error != nil {
+			return failure.WithAttemptedIDs("references", references)
+		}
 		if len(references) == 0 {
 			return commandexec.Failure("MISSING_ARGUMENT", "no references provided via stdin", nil, "Pipe object references or file paths to stdin, one per line")
 		}
@@ -56,6 +59,7 @@ func HandleDelete(_ context.Context, req commandexec.Request) commandexec.Result
 		Behavior:  deletionCfg.Behavior,
 		TrashDir:  deletionCfg.TrashDir,
 		Preview:   req.Preview,
+		IfMatch:   ifMatchArg(req.Args),
 	}
 	if req.Preview {
 		preview, err := objectsvc.DeleteByReference(rt, deleteReq)

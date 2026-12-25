@@ -34,6 +34,7 @@ type reclassifyRequest struct {
 	UpdateRefs bool
 	Force      bool
 	Preview    bool
+	IfMatch    string
 	PriorMoves []mutation.Move
 
 	// allowPage lets callers convert to the built-in page type. Schema remove
@@ -52,6 +53,7 @@ type ReclassifyByReferenceRequest struct {
 	UpdateRefs bool
 	Force      bool
 	Preview    bool
+	IfMatch    string
 }
 
 type ReclassifyResult struct {
@@ -89,6 +91,12 @@ func reclassify(rt *vaultruntime.Runtime, req reclassifyRequest) (*ReclassifyRes
 	if strings.TrimSpace(req.NewTypeName) == "" {
 		return nil, svcerr.New(codes.ErrInvalidInput, "new type is required").WithSuggestion("Usage: rvn reclassify <reference> <new-type>")
 	}
+
+	release, err := beginContentMutation(rt, req.FilePath, req.IfMatch, req.Preview)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 
 	contentBytes, err := os.ReadFile(req.FilePath)
 	if err != nil {
@@ -300,6 +308,7 @@ func ReclassifyByReference(rt *vaultruntime.Runtime, req ReclassifyByReferenceRe
 		UpdateRefs:  req.UpdateRefs,
 		Force:       req.Force,
 		Preview:     req.Preview,
+		IfMatch:     req.IfMatch,
 	})
 }
 

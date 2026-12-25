@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/aidanlsb/raven/internal/codes"
+	"github.com/aidanlsb/raven/internal/contenthash"
 	"github.com/aidanlsb/raven/internal/model"
 	"github.com/aidanlsb/raven/internal/mutation"
 	"github.com/aidanlsb/raven/internal/svcerr"
@@ -26,6 +27,7 @@ type CreateRequest struct {
 	Placement      Placement
 	Preview        bool
 	FailOnIndexErr bool
+	IfMatch        string
 }
 
 type CreateResult struct {
@@ -43,6 +45,7 @@ type MoveRequest struct {
 	Placement      Placement
 	Preview        bool
 	FailOnIndexErr bool
+	IfMatch        string
 }
 
 type MoveResult struct {
@@ -70,7 +73,7 @@ type parsedPlacement struct {
 
 // Create inserts a new, empty heading at a structural section boundary.
 func Create(rt *vaultruntime.Runtime, req CreateRequest) (*CreateResult, error) {
-	unlock, err := lockSectionMutation(rt, req.Preview)
+	unlock, err := lockSectionMutation(rt, req.Preview, req.IfMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -90,6 +93,9 @@ func Create(rt *vaultruntime.Runtime, req CreateRequest) (*CreateResult, error) 
 
 	state, err := loadResolvedFile(rt, req.FileReference)
 	if err != nil {
+		return nil, err
+	}
+	if err := contenthash.Check(state.filePath, req.IfMatch); err != nil {
 		return nil, err
 	}
 
@@ -158,7 +164,7 @@ func Create(rt *vaultruntime.Runtime, req CreateRequest) (*CreateResult, error) 
 // Move reorders or reparents one section and its complete subtree without
 // changing any heading text, level, or slug.
 func Move(rt *vaultruntime.Runtime, req MoveRequest) (*MoveResult, error) {
-	unlock, err := lockSectionMutation(rt, req.Preview)
+	unlock, err := lockSectionMutation(rt, req.Preview, req.IfMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -171,6 +177,9 @@ func Move(rt *vaultruntime.Runtime, req MoveRequest) (*MoveResult, error) {
 
 	state, source, err := loadResolvedSection(rt, req.Reference)
 	if err != nil {
+		return nil, err
+	}
+	if err := contenthash.Check(state.filePath, req.IfMatch); err != nil {
 		return nil, err
 	}
 

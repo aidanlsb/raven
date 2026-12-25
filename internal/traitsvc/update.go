@@ -10,6 +10,7 @@ import (
 
 	"github.com/aidanlsb/raven/internal/atomicfile"
 	"github.com/aidanlsb/raven/internal/codes"
+	"github.com/aidanlsb/raven/internal/contenthash"
 	"github.com/aidanlsb/raven/internal/dates"
 	"github.com/aidanlsb/raven/internal/index"
 	"github.com/aidanlsb/raven/internal/model"
@@ -20,6 +21,7 @@ import (
 	"github.com/aidanlsb/raven/internal/refresolve"
 	"github.com/aidanlsb/raven/internal/schema"
 	"github.com/aidanlsb/raven/internal/svcerr"
+	"github.com/aidanlsb/raven/internal/vaultlock"
 	"github.com/aidanlsb/raven/internal/vaultruntime"
 )
 
@@ -87,6 +89,7 @@ type UpdateRequest struct {
 	Value     string
 	Confirm   bool
 	Bulk      bool
+	IfMatch   string
 }
 
 type fileBuf struct {
@@ -166,6 +169,15 @@ func Update(rt *vaultruntime.Runtime, req UpdateRequest) (*UpdateResult, error) 
 		return nil, err
 	}
 
+	if req.Confirm || strings.TrimSpace(req.IfMatch) != "" {
+		release, lockErr := vaultlock.AcquireVault(rt.VaultPath)
+		if lockErr != nil {
+			return nil, svcerr.Wrap(codes.ErrFileWrite, "failed to lock vault for write", lockErr).
+				WithSuggestion("Close other writers and try again")
+		}
+		defer release()
+	}
+
 	files := make(map[string]*fileBuf)
 	var skipped []BulkResult
 	edits := make([]plannedEdit, 0, len(req.Refs))
@@ -184,6 +196,18 @@ func Update(rt *vaultruntime.Runtime, req UpdateRequest) (*UpdateResult, error) 
 			continue
 		}
 		edits = append(edits, *edit)
+	}
+
+	if strings.TrimSpace(req.IfMatch) != "" {
+		if req.Bulk || len(files) != 1 {
+			return nil, svcerr.New(codes.ErrInvalidInput, "--if-match requires a single target file").
+				WithSuggestion("Pass --if-match only on a single-target update")
+		}
+		for _, buf := range files {
+			if err := contenthash.Check(buf.absPath, req.IfMatch); err != nil {
+				return nil, err
+			}
+		}
 	}
 
 	if !req.Confirm {

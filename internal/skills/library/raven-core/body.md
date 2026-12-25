@@ -12,6 +12,11 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
 - Prefer `rvn` commands over direct file writes or shell text manipulation (`echo`, `cat >`, `sed`, `awk`).
 - Choose the smallest mutation primitive that matches the user's intent.
 - Read with `rvn read --raw` before constructing `rvn edit` replacements.
+- `rvn read --json` returns `data.content_hash`. When another writer may race,
+  pass `--if-match <content_hash>` on `set`, `unset`, `edit`, `update`, `write`,
+  `add`, `delete`, `reclassify`, and `section` mutations. `CONFLICT` means the
+  file changed; re-read and retry with the new hash. Omit `--if-match` for
+  ordinary single-writer use.
 - Author `[[references]]` and `ref` fields with canonical object IDs. After
   `new`/`write`/`daily`, use the returned `data.id` (the human CLI's
   `link as <id>` value); do not generate bare short forms.

@@ -11,6 +11,7 @@ Use this page as the compact CLI chooser for day-to-day Raven work.
 ## Reading content
 
 - Inspect exact file text before editing: `rvn read <reference> --raw --json`
+  (`data.content_hash` is the `--if-match` token for a later mutation)
 - List indexed objects (`id`, `type`, `name`, `file_path`; no bodies):
   `rvn objects --json` (page with `--limit` / `--offset`)
 - Resolve any accepted reference input to its canonical object ID:

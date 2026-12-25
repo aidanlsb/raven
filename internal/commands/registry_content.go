@@ -131,6 +131,7 @@ as ordinary text and can be appended by accident:
 			{Name: "to", Description: "Target file (path or reference like 'cursor')", Type: FlagTypeString, Examples: []string{"projects/website.md", "inbox.md", "tomorrow"}},
 			{Name: "stdin", Description: "Read object IDs from stdin (one per line)", Type: FlagTypeBool},
 			{Name: "confirm", Description: "Apply bulk changes (without this flag, bulk shows preview only)", Type: FlagTypeBool},
+			ifMatchFlag,
 		},
 		BulkStdinArgName: "object_ids",
 		Examples: []string{
@@ -195,6 +196,7 @@ data.missing_ref_items, and a REF_TARGET_MISSING warning per missing target.`,
 			{Name: "content", Description: "Replace body content (idempotent full-body mode)", Type: FlagTypeString},
 			{Name: "content-file", Description: "Read replacement body content from a file, or '-' for stdin", Type: FlagTypeString, Examples: []string{"/tmp/brief.md", "-"}},
 			{Name: "object-path", Description: "Object path (no type/ prefix, no .md suffix). Matches data.id from rvn read, not data.path.", Type: FlagTypeString, Examples: []string{"brief/daily-2026-02-14", "note/raven-friction"}},
+			ifMatchFlag,
 		},
 		Examples: []string{
 			"rvn write brief \"Daily Brief 2026-02-14\" --content \"# Daily Brief\" --json",
@@ -238,6 +240,7 @@ Use --stdin to read object references or explicit file paths from stdin (one per
 			{Name: "stdin", Description: "Read object references or file paths from stdin (one per line)", Type: FlagTypeBool},
 			{Name: "confirm", Description: "Apply bulk delete (without this flag, bulk shows preview only)", Type: FlagTypeBool},
 			{Name: "dry-run", Description: "Preview a single-file delete without applying it", Type: FlagTypeBool},
+			ifMatchFlag,
 		},
 		BulkStdinArgName: "references",
 		Examples: []string{
@@ -380,6 +383,7 @@ would shift another section's slug. It applies immediately by default; pass
 		},
 		Flags: []FlagMeta{
 			{Name: "dry-run", Description: "Preview the section rename without applying it", Type: FlagTypeBool},
+			ifMatchFlag,
 		},
 		Examples: []string{
 			`rvn section rename project/website#tasks "Completed Tasks" --json`,
@@ -428,6 +432,7 @@ receive the canonical new section ID without writing.`,
 			{Name: "before", Description: "Insert immediately before this section heading", Type: FlagTypeString},
 			{Name: "under", Description: "Insert as the last direct child of this section", Type: FlagTypeString},
 			{Name: "dry-run", Description: "Preview section creation without applying it", Type: FlagTypeBool},
+			ifMatchFlag,
 		},
 		Examples: []string{
 			`rvn section create project/website "Tasks" --level 2 --json`,
@@ -466,6 +471,7 @@ repair or remove them explicitly. Pass --confirm to apply the deletion.`,
 		},
 		Flags: []FlagMeta{
 			{Name: "confirm", Description: "Delete the section subtree (without this flag, shows preview only)", Type: FlagTypeBool},
+			ifMatchFlag,
 		},
 		Examples: []string{
 			`rvn section delete project/website#tasks --json`,
@@ -511,6 +517,7 @@ writing.`,
 			{Name: "before", Description: "Move immediately before this section heading", Type: FlagTypeString},
 			{Name: "under", Description: "Move as the last direct child of this section", Type: FlagTypeString},
 			{Name: "dry-run", Description: "Preview the section move without applying it", Type: FlagTypeBool},
+			ifMatchFlag,
 		},
 		Examples: []string{
 			`rvn section move project/website#notes --after project/website#tasks --json`,
@@ -570,6 +577,7 @@ changes, required-field failures, and reference updates by default. Use
 			{Name: "force", Description: "Skip confirmation prompts", Type: FlagTypeBool},
 			{Name: "stdin", Description: "Read references from stdin for bulk operations", Type: FlagTypeBool},
 			{Name: "confirm", Description: "Apply bulk reclassification (without this flag, bulk shows preview only)", Type: FlagTypeBool},
+			ifMatchFlag,
 		},
 		Examples: []string{
 			"rvn reclassify inbox/note book --json",
@@ -627,6 +635,7 @@ and a REF_TARGET_MISSING warning per missing target.`,
 			{Name: "stdin", Description: "Read references from stdin for bulk operations", Type: FlagTypeBool},
 			{Name: "confirm", Description: "Apply bulk changes (without this flag, bulk shows preview only)", Type: FlagTypeBool},
 			{Name: "dry-run", Description: "Preview a single-object set without applying it", Type: FlagTypeBool},
+			ifMatchFlag,
 		},
 		BulkStdinArgName: "references",
 		Examples: []string{
@@ -665,6 +674,7 @@ The reserved type field cannot be unset; use reclassify to change object type.`,
 		},
 		Flags: []FlagMeta{
 			{Name: "fields", Description: "Frontmatter field names to remove (repeatable; MCP should pass an array)", Type: FlagTypeStringSlice, Examples: []string{`["date", "link"]`}},
+			ifMatchFlag,
 		},
 		Examples: []string{
 			"rvn unset docs/cleanup date link --json",
@@ -725,6 +735,7 @@ The trait name is required in bulk too.`,
 			{Name: "trait-id", ArgsKey: "trait_ids", Description: "Ref for explicit-list bulk update (repeatable; trait ID, line ref, section ID, or object ID)", Type: FlagTypeStringSlice, Examples: []string{"daily/2026-12-06.md:trait:0", "daily/2026-12-06.md:42"}},
 			{Name: "confirm", Description: "Apply bulk changes (without this flag, bulk shows preview only)", Type: FlagTypeBool},
 			{Name: "dry-run", Description: "Preview a single-target update without applying it", Type: FlagTypeBool},
+			ifMatchFlag,
 		},
 		BulkStdinArgName: "trait_ids",
 		Examples: []string{
@@ -781,6 +792,7 @@ not parsed as flags. Keep flags such as --json and --dry-run before --:
 		Flags: []FlagMeta{
 			{Name: "dry-run", Description: "Preview the edit without applying it", Type: FlagTypeBool},
 			{Name: "edits-json", Description: "JSON object with ordered edits, e.g. '{\"edits\":[{\"old_str\":\"from\",\"new_str\":\"to\"}]}'", Type: FlagTypeJSON},
+			ifMatchFlag,
 		},
 		Examples: []string{
 			`rvn edit --json "daily/2025-12-27.md" -- "- Churn analysis" "- [[project/churn-analysis|Churn analysis]]"`,

@@ -13,7 +13,6 @@ import (
 
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/config"
-	"github.com/aidanlsb/raven/internal/filelock"
 	"github.com/aidanlsb/raven/internal/svcerr"
 	"github.com/aidanlsb/raven/internal/vaultruntime"
 )
@@ -26,19 +25,14 @@ func TestAppendToFileWaitsForExclusiveLock(t *testing.T) {
 		t.Fatalf("write file: %v", err)
 	}
 
-	lockFile, err := os.OpenFile(destPath, os.O_RDWR, 0o644)
+	release, err := acquireAppendLock("", destPath)
 	if err != nil {
-		t.Fatalf("open lock file: %v", err)
-	}
-	defer lockFile.Close()
-
-	if err := filelock.LockExclusive(lockFile); err != nil {
-		t.Fatalf("lock file: %v", err)
+		t.Fatalf("acquire append lock: %v", err)
 	}
 
 	done := make(chan error, 1)
 	go func() {
-		_, err := appendToFile(&vaultruntime.Runtime{}, destPath, "appended", nil, false, "")
+		_, err := appendToFile(&vaultruntime.Runtime{}, destPath, "appended", nil, false, "", "")
 		done <- err
 	}()
 
@@ -48,9 +42,7 @@ func TestAppendToFileWaitsForExclusiveLock(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 
-	if err := filelock.Unlock(lockFile); err != nil {
-		t.Fatalf("unlock file: %v", err)
-	}
+	release()
 
 	select {
 	case err := <-done:
@@ -87,7 +79,7 @@ func TestAppendToFileReturnsInsertedLineForSectionTarget(t *testing.T) {
 		t.Fatalf("write file: %v", err)
 	}
 
-	line, err := appendToFile(&vaultruntime.Runtime{VaultPath: vaultPath}, destPath, "New bug item", nil, false, "project#bugs-fixes")
+	line, err := appendToFile(&vaultruntime.Runtime{VaultPath: vaultPath}, destPath, "New bug item", nil, false, "project#bugs-fixes", "")
 	if err != nil {
 		t.Fatalf("append failed: %v", err)
 	}
@@ -180,7 +172,7 @@ func TestAppendToFileMissingTargetReportsFileNotFound(t *testing.T) {
 	t.Parallel()
 
 	destPath := filepath.Join(t.TempDir(), "missing.md")
-	_, err := appendToFile(&vaultruntime.Runtime{}, destPath, "appended", nil, false, "")
+	_, err := appendToFile(&vaultruntime.Runtime{}, destPath, "appended", nil, false, "", "")
 	if err == nil {
 		t.Fatal("expected missing target error")
 	}
@@ -219,6 +211,7 @@ func TestAppendUnderHeadingWaitsForAppendLock(t *testing.T) {
 			"- new capture",
 			&config.CaptureConfig{Heading: "## Captures"},
 			false,
+			"",
 			"",
 		)
 		done <- err
@@ -274,6 +267,7 @@ func TestAppendWithinObjectWaitsForAppendLock(t *testing.T) {
 			nil,
 			false,
 			"project#bugs",
+			"",
 		)
 		done <- err
 	}()
@@ -331,6 +325,7 @@ func TestAppendUnderHeadingConcurrentCapturesNoLoss(t *testing.T) {
 				fmt.Sprintf("- capture %02d", i),
 				&config.CaptureConfig{Heading: "## Captures"},
 				false,
+				"",
 				"",
 			)
 			if err != nil {

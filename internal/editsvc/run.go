@@ -6,11 +6,13 @@ import (
 	"strings"
 
 	"github.com/aidanlsb/raven/internal/codes"
+	"github.com/aidanlsb/raven/internal/contenthash"
 	ravenignore "github.com/aidanlsb/raven/internal/ignore"
 	"github.com/aidanlsb/raven/internal/mutation"
 	"github.com/aidanlsb/raven/internal/paths"
 	"github.com/aidanlsb/raven/internal/refresolve"
 	"github.com/aidanlsb/raven/internal/svcerr"
+	"github.com/aidanlsb/raven/internal/vaultlock"
 	"github.com/aidanlsb/raven/internal/vaultruntime"
 )
 
@@ -18,6 +20,7 @@ type RunRequest struct {
 	Reference string
 	Edits     []EditSpec
 	Preview   bool
+	IfMatch   string
 }
 
 type RunResult struct {
@@ -52,6 +55,17 @@ func Run(rt *vaultruntime.Runtime, req RunRequest) (*RunResult, error) {
 	}
 	if err := validateEditableContentPath(rt, resolved.FilePath); err != nil {
 		return nil, err
+	}
+	if !req.Preview || strings.TrimSpace(req.IfMatch) != "" {
+		release, lockErr := vaultlock.BeginMutation(rt.VaultPath, resolved.FilePath)
+		if lockErr != nil {
+			return nil, svcerr.Wrap(codes.ErrFileWrite, "failed to lock vault for write", lockErr).
+				WithSuggestion("Close other writers and try again")
+		}
+		defer release()
+		if err := contenthash.Check(resolved.FilePath, req.IfMatch); err != nil {
+			return nil, err
+		}
 	}
 	content, err := os.ReadFile(resolved.FilePath)
 	if err != nil {

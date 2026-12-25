@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `rvn read --json` includes `data.content_hash`, the hex SHA-256 of the full
+  file. Mutations of an existing file accept optional `--if-match <hash>`
+  (`if-match` in MCP and `rvn api`). A mismatch returns `CONFLICT` with
+  `current_hash` and leaves the file unchanged. `--if-match` is optional, so
+  interactive CLI use is unchanged.
+- Markdown writes use a same-directory temp file, sync, and rename. Concurrent
+  `rvn` writers serialize on a short vault/file lock so read-modify-write
+  updates are not lost.
+
+### Changed
+- `.raven/index.db` and `.raven/embeddings.db` keep SQLite WAL mode and a
+  busy timeout so concurrent `rvn` processes wait instead of failing with
+  `SQLITE_BUSY`.
+
+### Added
 - `rvn search` can find notes by meaning. Set `search.embeddings.endpoint` in
   `raven.yaml` to an embedding service, run `rvn reindex`, then `rvn embed`.
   Search then merges keyword and semantic matches. `--mode keyword|semantic|hybrid`

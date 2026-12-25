@@ -58,7 +58,10 @@ func HandleAdd(_ context.Context, req commandexec.Request) commandexec.Result {
 	defer sess.Close()
 
 	if !stdinMode {
-		return runAddSingle(sess, text, strings.TrimSpace(stringArg(req.Args, "to")))
+		return runAddSingle(sess, text, strings.TrimSpace(stringArg(req.Args, "to")), ifMatchArg(req.Args))
+	}
+	if failure := rejectBulkIfMatch(req.Args, true); failure.Error != nil {
+		return failure.WithAttemptedIDs("object_ids", objectIDs)
 	}
 	if len(objectIDs) == 0 {
 		return commandexec.Failure("MISSING_ARGUMENT", "no object IDs provided via stdin", nil, "Pipe object IDs to stdin, one per line")
@@ -102,9 +105,9 @@ func runAddBulk(sess *vaultsession.Session, ids []string, text string, confirm b
 	)
 }
 
-func runAddSingle(sess *vaultsession.Session, text, toRef string) commandexec.Result {
+func runAddSingle(sess *vaultsession.Session, text, toRef, ifMatch string) commandexec.Result {
 	result, proj, failure := mutateResult(sess, func(rt *vaultruntime.Runtime) (*objectsvc.AddResult, mutation.ChangeSet, error) {
-		result, err := objectsvc.Add(rt, objectsvc.AddRequest{Text: text, ToReference: toRef})
+		result, err := objectsvc.Add(rt, objectsvc.AddRequest{Text: text, ToReference: toRef, IfMatch: ifMatch})
 		if err != nil {
 			return nil, mutation.ChangeSet{}, err
 		}

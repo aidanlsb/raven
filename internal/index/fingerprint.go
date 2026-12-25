@@ -1,13 +1,13 @@
 package index
 
 import (
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/aidanlsb/raven/internal/contenthash"
 )
 
 const fileFingerprintSQL = `
@@ -39,8 +39,7 @@ const (
 
 // FileContentHash returns the hex SHA-256 of file bytes.
 func FileContentHash(content []byte) string {
-	sum := sha256.Sum256(content)
-	return hex.EncodeToString(sum[:])
+	return contenthash.Sum(content)
 }
 
 // FileFingerprint returns the stored mtime/hash for a vault-relative path.

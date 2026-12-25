@@ -2,7 +2,6 @@ package objectsvc
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,7 +11,6 @@ import (
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/config"
 	"github.com/aidanlsb/raven/internal/dates"
-	"github.com/aidanlsb/raven/internal/filelock"
 	"github.com/aidanlsb/raven/internal/model"
 	"github.com/aidanlsb/raven/internal/mutation"
 	"github.com/aidanlsb/raven/internal/pages"
@@ -46,11 +44,12 @@ func appendLine(
 	cfg *config.CaptureConfig,
 	isDailyNote bool,
 	targetObjectID string,
+	ifMatch string,
 ) (*appendResult, error) {
 	if err := ValidateAddContent(line); err != nil {
 		return nil, err
 	}
-	insertedLine, err := appendToFile(rt, destPath, line, cfg, isDailyNote, targetObjectID)
+	insertedLine, err := appendToFile(rt, destPath, line, cfg, isDailyNote, targetObjectID, ifMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +70,7 @@ func appendToFile(
 	cfg *config.CaptureConfig,
 	isDailyNote bool,
 	targetObjectID string,
+	ifMatch string,
 ) (int, error) {
 	if rt == nil {
 		return 0, svcerr.New(codes.ErrValidationFailed, "vault runtime is required")
@@ -83,10 +83,25 @@ func appendToFile(
 	}
 
 	if !fileExists {
+		if strings.TrimSpace(ifMatch) != "" {
+			return 0, addFileNotFoundError(destPath, nil)
+		}
 		if !isDailyNote {
 			return 0, addFileNotFoundError(destPath, nil)
 		}
+	}
 
+	// Serialize concurrent appends to this destination. The vault write lock
+	// plus the per-file sidecar lock cover heading/section RMW paths and the
+	// atomic rewrite below, so different writers targeting the same file
+	// cannot lose updates.
+	release, err := beginContentMutation(rt, destPath, ifMatch, false)
+	if err != nil {
+		return 0, err
+	}
+	defer release()
+
+	if !fileExists {
 		base := filepath.Base(destPath)
 		dateStr := strings.TrimSuffix(base, ".md")
 		t, err := time.Parse(dates.DateLayout, dateStr)
@@ -110,16 +125,6 @@ func appendToFile(
 		}
 	}
 
-	// Serialize concurrent appends to this destination. The lock covers the
-	// heading/section RMW paths (which use atomicfile.WriteFile) as well as
-	// the fast in-place append below, so different paths targeting the same
-	// file cannot lose writes.
-	release, err := acquireAppendLock(vaultPath, destPath)
-	if err != nil {
-		return 0, addFileWriteError(destPath, "failed to lock target file", "Close other writers and try again", err)
-	}
-	defer release()
-
 	if targetObjectID != "" && strings.Contains(targetObjectID, "#") {
 		return appendWithinObject(vaultPath, destPath, line, targetObjectID, rt.ParseOptions)
 	}
@@ -131,42 +136,24 @@ func appendToFile(
 	return appendAtEndOfFile(destPath, line)
 }
 
-// appendAtEndOfFile performs the fast in-place append. The caller must hold
-// the destination's append lock. We still take an exclusive flock on the
-// destination file descriptor so that external processes locking the file
-// directly are respected (this preserves prior behavior).
+// appendAtEndOfFile rewrites the destination atomically. The caller must hold
+// the vault write lock so concurrent readers never observe a half-written file.
 func appendAtEndOfFile(destPath, line string) (int, error) {
-	f, err := os.OpenFile(destPath, os.O_APPEND|os.O_RDWR, 0o644)
-	if err != nil {
-		return 0, addFileWriteError(destPath, "failed to open target file", "Check that the target file is writable", err)
-	}
-	defer f.Close()
-
-	if err := filelock.LockExclusive(f); err != nil {
-		return 0, addFileWriteError(destPath, "failed to lock target file", "Close other writers and try again", err)
-	}
-	defer func() {
-		_ = filelock.Unlock(f)
-	}()
-
-	if _, err := f.Seek(0, io.SeekStart); err != nil {
-		return 0, addFileReadError(destPath, "failed to seek target file", "Try again", err)
-	}
-	content, err := io.ReadAll(f)
+	content, err := os.ReadFile(destPath)
 	if err != nil {
 		return 0, addFileReadError(destPath, "failed to read target file", "Check that the target file is readable", err)
 	}
 	insertedLine := appendedLineNumber(content)
+	var next strings.Builder
+	next.Write(content)
 	if len(content) > 0 && content[len(content)-1] != '\n' {
-		if _, err := f.WriteString("\n"); err != nil {
-			return 0, addFileWriteError(destPath, "failed to write capture newline", "Check that the target file is writable", err)
-		}
+		next.WriteByte('\n')
 	}
-
-	if _, err := f.WriteString(line + "\n"); err != nil {
+	next.WriteString(line)
+	next.WriteByte('\n')
+	if err := atomicfile.WriteFile(destPath, []byte(next.String()), 0o644); err != nil {
 		return 0, addFileWriteError(destPath, "failed to write capture", "Check that the target file is writable", err)
 	}
-
 	return insertedLine, nil
 }
 

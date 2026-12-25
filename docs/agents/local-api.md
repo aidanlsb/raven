@@ -180,7 +180,9 @@ stays a GET shortcut because it has no paging arguments.
 Enriched `read` JSON includes `data.links`: each `[[wikilink]]` in `data.content`
 with UTF-8 byte and UTF-16 code-unit offsets, the raw text, the target as
 written, and identity-first resolution. Offsets are into that `content` string
-(including section slices). `--raw` omits `links`. `GET /v1/schema` is the vault
+(including section slices). `--raw` omits `links`. `read` JSON also includes
+`data.content_hash`. Pass optional `if-match` on a later mutation of that file;
+a mismatch returns `CONFLICT` and leaves the file unchanged. `GET /v1/schema` is the vault
 type/trait schema and does not describe command result shapes; command argument
 metadata stays on `GET /v1/commands`.
 

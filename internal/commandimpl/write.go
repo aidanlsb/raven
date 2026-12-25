@@ -51,6 +51,7 @@ func HandleWrite(_ context.Context, req commandexec.Request) commandexec.Result 
 		ReplaceBody: hasContent,
 		Content:     content,
 		FieldValues: allFieldValues,
+		IfMatch:     ifMatchArg(req.Args),
 	}
 	result, proj, failure := mutateResult(sess, func(rt *vaultruntime.Runtime) (*objectsvc.WriteResult, mutation.ChangeSet, error) {
 		result, err := objectsvc.Write(rt, writeReq)

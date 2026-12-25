@@ -247,6 +247,9 @@ func databaseNeedsRebuild(dbPath string) (bool, error) {
 		return false, fmt.Errorf("failed to open database for schema check: %w", err)
 	}
 	defer db.Close()
+	if err := configureDatabaseConnection(db); err != nil {
+		return false, err
+	}
 	return !isSchemaCompatible(db), nil
 }
 

@@ -16,6 +16,7 @@ import (
 type UnsetByReferenceRequest struct {
 	Reference string
 	Fields    []string
+	IfMatch   string
 }
 
 type UnsetByReferenceResult struct {
@@ -57,6 +58,7 @@ func UnsetByReference(rt *vaultruntime.Runtime, req UnsetByReferenceRequest) (*U
 		FilePath: resolved.FilePath,
 		ObjectID: resolved.ObjectID,
 		Fields:   req.Fields,
+		IfMatch:  req.IfMatch,
 	})
 	if err != nil {
 		return nil, err

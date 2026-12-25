@@ -21,6 +21,7 @@ type setObjectFileRequest struct {
 	// Preview validates and computes the resulting fields without writing the
 	// file, for dry-run callers.
 	Preview bool
+	IfMatch string
 }
 
 type setObjectFileResult struct {
@@ -41,6 +42,12 @@ func setObjectFile(rt *vaultruntime.Runtime, req setObjectFileRequest) (*setObje
 	if err := mutationguard.ValidateContentMutationFilePath(rt.VaultPath, rt.VaultCfg, req.FilePath); err != nil {
 		return nil, err
 	}
+
+	release, err := beginContentMutation(rt, req.FilePath, req.IfMatch, req.Preview)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 
 	content, err := os.ReadFile(req.FilePath)
 	if err != nil {

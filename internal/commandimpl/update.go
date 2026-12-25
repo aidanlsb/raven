@@ -47,6 +47,11 @@ func HandleUpdate(_ context.Context, req commandexec.Request) commandexec.Result
 		refs = []string{singleRef}
 		confirm = !req.Preview
 	}
+	if stdinMode {
+		if failure := rejectBulkIfMatch(req.Args, true); failure.Error != nil {
+			return failure.WithAttemptedIDs("trait_ids", refs)
+		}
+	}
 	if len(refs) == 0 {
 		message, suggestion := updateMissingBulkRefs(req.Caller)
 		return commandexec.Failure("MISSING_ARGUMENT", message, nil, suggestion)
@@ -67,6 +72,7 @@ func HandleUpdate(_ context.Context, req commandexec.Request) commandexec.Result
 		Value:     value,
 		Confirm:   confirm,
 		Bulk:      stdinMode,
+		IfMatch:   ifMatchArg(req.Args),
 	}
 
 	if !confirm {

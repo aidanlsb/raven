@@ -42,6 +42,7 @@ func HandleSectionCreate(_ context.Context, req commandexec.Request) commandexec
 		Placement:      sectionPlacementArg(req.Args),
 		Preview:        req.Preview,
 		FailOnIndexErr: true,
+		IfMatch:        ifMatchArg(req.Args),
 	}
 	result, warnings, failure := sectionWrite(sess, req.Preview, func(rt *vaultruntime.Runtime) (*sectionsvc.CreateResult, []string, mutation.ChangeSet, error) {
 		result, err := sectionsvc.Create(rt, createReq)
@@ -76,6 +77,7 @@ func HandleSectionMove(_ context.Context, req commandexec.Request) commandexec.R
 		Placement:      sectionPlacementArg(req.Args),
 		Preview:        req.Preview,
 		FailOnIndexErr: true,
+		IfMatch:        ifMatchArg(req.Args),
 	}
 	result, warnings, failure := sectionWrite(sess, req.Preview, func(rt *vaultruntime.Runtime) (*sectionsvc.MoveResult, []string, mutation.ChangeSet, error) {
 		result, err := sectionsvc.Move(rt, moveReq)
@@ -114,6 +116,7 @@ func HandleSectionDelete(_ context.Context, req commandexec.Request) commandexec
 		Reference:      reference,
 		Preview:        req.Preview,
 		FailOnIndexErr: true,
+		IfMatch:        ifMatchArg(req.Args),
 	}
 	result, postWarnings, failure := sectionWrite(sess, req.Preview, func(rt *vaultruntime.Runtime) (*sectionsvc.DeleteResult, []string, mutation.ChangeSet, error) {
 		result, err := sectionsvc.Delete(rt, deleteReq)
@@ -156,6 +159,7 @@ func HandleSectionRename(_ context.Context, req commandexec.Request) commandexec
 		NewHeadingText: newHeadingText,
 		Preview:        req.Preview,
 		FailOnIndexErr: true,
+		IfMatch:        ifMatchArg(req.Args),
 	}
 	result, warnings, failure := sectionWrite(sess, req.Preview, func(rt *vaultruntime.Runtime) (*sectionsvc.RenameResult, []string, mutation.ChangeSet, error) {
 		result, err := sectionsvc.Rename(rt, renameReq)

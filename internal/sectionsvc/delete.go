@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/aidanlsb/raven/internal/codes"
+	"github.com/aidanlsb/raven/internal/contenthash"
 	"github.com/aidanlsb/raven/internal/index"
 	"github.com/aidanlsb/raven/internal/model"
 	"github.com/aidanlsb/raven/internal/mutation"
@@ -19,6 +20,7 @@ type DeleteRequest struct {
 	Reference      string
 	Preview        bool
 	FailOnIndexErr bool
+	IfMatch        string
 }
 
 type DeleteResult struct {
@@ -37,7 +39,7 @@ type DeleteResult struct {
 // the deleted range are reported as backlinks and intentionally left unchanged:
 // Raven cannot infer a safe replacement target for a deleted section.
 func Delete(rt *vaultruntime.Runtime, req DeleteRequest) (*DeleteResult, error) {
-	unlock, err := lockSectionMutation(rt, req.Preview)
+	unlock, err := lockSectionMutation(rt, req.Preview, req.IfMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -52,6 +54,9 @@ func Delete(rt *vaultruntime.Runtime, req DeleteRequest) (*DeleteResult, error) 
 
 	state, target, err := loadResolvedSection(rt, reference)
 	if err != nil {
+		return nil, err
+	}
+	if err := contenthash.Check(state.filePath, req.IfMatch); err != nil {
 		return nil, err
 	}
 

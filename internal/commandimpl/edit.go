@@ -41,6 +41,7 @@ func HandleEdit(_ context.Context, req commandexec.Request) commandexec.Result {
 		Reference: reference,
 		Edits:     edits,
 		Preview:   req.Preview,
+		IfMatch:   ifMatchArg(req.Args),
 	}
 	if req.Preview {
 		result, err := editsvc.Run(sess.Runtime(), runReq)

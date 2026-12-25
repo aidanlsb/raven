@@ -60,6 +60,15 @@ var noRefreshFlag = FlagMeta{
 	Type:        FlagTypeBool,
 }
 
+// ifMatchFlag is the optional optimistic-concurrency guard for mutations of an
+// existing file. The hash comes from rvn read --json data.content_hash.
+var ifMatchFlag = FlagMeta{
+	Name:        "if-match",
+	Description: "Abort with CONFLICT if the current file hash does not match this content_hash from rvn read --json",
+	Type:        FlagTypeString,
+	Examples:    []string{"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+}
+
 // FlagType represents the type of a flag.
 type FlagType string
 

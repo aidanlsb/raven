@@ -3,6 +3,7 @@
 package mcp_test
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -343,6 +344,62 @@ func TestMCPIntegration_TrashEmpty(t *testing.T) {
 	}
 	v.AssertFileNotExists(".trash/people/freya.md")
 	v.AssertFileExists("people/loki.md")
+}
+
+func TestMCPIntegration_IfMatchConflict(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.PersonProjectSchema()).
+		Build()
+
+	binary := testutil.BuildCLI(t)
+	server := newTestServer(t, v.Path, binary)
+
+	created := server.callTool("new", map[string]interface{}{
+		"type":  "person",
+		"title": "Freya",
+	})
+	if created.IsError {
+		t.Fatalf("new failed: %s", created.Text)
+	}
+
+	read := server.callTool("read", map[string]interface{}{
+		"reference": "people/freya",
+		"raw":       true,
+	})
+	if read.IsError {
+		t.Fatalf("read failed: %s", read.Text)
+	}
+	if !strings.Contains(read.Text, `"content_hash"`) {
+		t.Fatalf("read missing content_hash: %s", read.Text)
+	}
+
+	var envelope struct {
+		Data struct {
+			ContentHash string `json:"content_hash"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(read.Text), &envelope); err != nil {
+		t.Fatalf("parse read: %v", err)
+	}
+
+	matched := server.callTool("set", map[string]interface{}{
+		"reference": "people/freya",
+		"field":     map[string]interface{}{"email": "freya@example.com"},
+		"if-match":  envelope.Data.ContentHash,
+	})
+	if matched.IsError {
+		t.Fatalf("matched set failed: %s", matched.Text)
+	}
+
+	stale := server.callTool("set", map[string]interface{}{
+		"reference": "people/freya",
+		"field":     map[string]interface{}{"email": "other@example.com"},
+		"if-match":  envelope.Data.ContentHash,
+	})
+	if !stale.IsError || !strings.Contains(stale.Text, "CONFLICT") {
+		t.Fatalf("stale set = %s, want CONFLICT", stale.Text)
+	}
 }
 
 // TestMCPIntegration_Search tests full-text search via MCP tool call.

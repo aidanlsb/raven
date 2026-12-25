@@ -58,6 +58,9 @@ func HandleReclassify(_ context.Context, req commandexec.Request) commandexec.Re
 	newTypeName := strings.TrimSpace(stringArg(req.Args, "new-type"))
 
 	if stdinMode {
+		if failure := rejectBulkIfMatch(req.Args, true); failure.Error != nil {
+			return failure.WithAttemptedIDs("references", references)
+		}
 		if len(references) == 0 {
 			return commandexec.Failure("MISSING_ARGUMENT", "no references provided via stdin", nil, "Pipe references to stdin, one per line")
 		}
@@ -76,6 +79,7 @@ func HandleReclassify(_ context.Context, req commandexec.Request) commandexec.Re
 			NoMove:      boolArg(req.Args, "no-move"),
 			UpdateRefs:  boolArgDefault(req.Args, "update-refs", true),
 			Force:       boolArg(req.Args, "force"),
+			IfMatch:     ifMatchArg(req.Args),
 		})
 		if err != nil {
 			return nil, mutation.ChangeSet{}, err
