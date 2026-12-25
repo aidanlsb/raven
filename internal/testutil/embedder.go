@@ -19,8 +19,7 @@ var embedderConcepts = [][]string{
 	{"travel", "flight", "trip"},
 }
 
-// FakeEmbedder is an Ollama-compatible embedding server with deterministic
-// vectors.
+// FakeEmbedder is a generic embedding server with deterministic vectors.
 type FakeEmbedder struct {
 	server *httptest.Server
 
@@ -29,20 +28,21 @@ type FakeEmbedder struct {
 	status int
 	reject string
 	dims   int
+	model  string
 }
 
 // NewFakeEmbedder starts a server that stops when the test ends.
 func NewFakeEmbedder(t *testing.T) *FakeEmbedder {
 	t.Helper()
-	f := &FakeEmbedder{dims: len(embedderConcepts) + 1}
+	f := &FakeEmbedder{dims: len(embedderConcepts) + 1, model: "fake-1"}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
 	return f
 }
 
 // VaultConfig returns raven.yaml content that points a vault at this server.
-func (f *FakeEmbedder) VaultConfig(model string) string {
-	return fmt.Sprintf("search:\n  embeddings:\n    provider: ollama\n    model: %s\n    endpoint: %s\n", model, f.server.URL)
+func (f *FakeEmbedder) VaultConfig() string {
+	return fmt.Sprintf("search:\n  embeddings:\n    endpoint: %s\n", f.server.URL)
 }
 
 // SetStatus makes every request fail with an HTTP status, or succeed when 0.
@@ -59,8 +59,15 @@ func (f *FakeEmbedder) RejectText(substr string) {
 	f.reject = substr
 }
 
+// SetModel changes the opaque identity string the server reports.
+func (f *FakeEmbedder) SetModel(model string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.model = model
+}
+
 // GrowVectors changes the vector length, as a provider does when it replaces a
-// model under the same name.
+// model under the same identity.
 func (f *FakeEmbedder) GrowVectors() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -81,9 +88,14 @@ func (f *FakeEmbedder) serve(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 
 	var request struct {
-		Input []string `json:"input"`
+		Input     []string `json:"input"`
+		InputType string   `json:"input_type"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || r.URL.Path != "/api/embed" {
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil || r.URL.Path != "/embeddings" {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	if request.InputType != "query" && request.InputType != "document" {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
@@ -91,16 +103,16 @@ func (f *FakeEmbedder) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "provider failure", f.status)
 		return
 	}
-	vectors := make([][]float32, len(request.Input))
+	data := make([]map[string]any, len(request.Input))
 	for i, text := range request.Input {
 		if f.reject != "" && strings.Contains(text, f.reject) {
 			http.Error(w, "input rejected", http.StatusBadRequest)
 			return
 		}
-		vectors[i] = f.vector(text)
+		data[i] = map[string]any{"index": i, "embedding": f.vector(text)}
 	}
 	f.texts = append(f.texts, request.Input...)
-	_ = json.NewEncoder(w).Encode(map[string]any{"embeddings": vectors})
+	_ = json.NewEncoder(w).Encode(map[string]any{"model": f.model, "data": data})
 }
 
 func (f *FakeEmbedder) vector(text string) []float32 {

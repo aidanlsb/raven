@@ -124,8 +124,10 @@ func renderVaultConfigShow(_ *cobra.Command, result commandexec.Result) error {
 	fmt.Printf("%s %s\n", ui.Hint("behavior:"), data.Deletion.Behavior)
 	fmt.Printf("%s %s\n", ui.Hint("trash_dir:"), data.Deletion.TrashDir)
 	if data.Embeddings != nil {
-		fmt.Printf("%s %s %s\n", ui.Hint("embeddings:"), data.Embeddings.Provider, data.Embeddings.Model)
 		fmt.Printf("%s %s\n", ui.Hint("embeddings endpoint:"), data.Embeddings.Endpoint)
+		if data.Embeddings.APIKeyEnv != "" {
+			fmt.Printf("%s %s\n", ui.Hint("embeddings api_key_env:"), data.Embeddings.APIKeyEnv)
+		}
 	}
 	fmt.Printf("%s %v\n", ui.Hint("queries:"), data.QueriesCount)
 

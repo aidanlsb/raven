@@ -37,6 +37,93 @@ type EmbeddingCoverage struct {
 	Missing  int
 }
 
+// DistinctChunkCount is the number of unique chunk texts in the index.
+func (d *Database) DistinctChunkCount() (int, error) {
+	var n int
+	if err := d.db.QueryRow(`SELECT COUNT(DISTINCT hash) FROM chunks`).Scan(&n); err != nil {
+		return 0, fmt.Errorf("count chunks: %w", err)
+	}
+	return n, nil
+}
+
+// HasEmbeddings reports whether any stored vector exists, for any model.
+func (d *Database) HasEmbeddings() (bool, error) {
+	var n int
+	if err := d.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM embeddings)`).Scan(&n); err != nil {
+		return false, fmt.Errorf("check embeddings: %w", err)
+	}
+	return n == 1, nil
+}
+
+// EmbeddingIdentity reports the stored vector identity. mixed is true when
+// stored rows disagree on model or dimension, so they cannot be compared.
+func (d *Database) EmbeddingIdentity() (model string, dims int, mixed bool, err error) {
+	rows, err := d.db.Query(`SELECT DISTINCT model, length(vector) FROM embeddings`)
+	if err != nil {
+		return "", 0, false, fmt.Errorf("read embedding identity: %w", err)
+	}
+	defer rows.Close()
+
+	count := 0
+	for rows.Next() {
+		var rowModel string
+		var blobLen int
+		if err := rows.Scan(&rowModel, &blobLen); err != nil {
+			return "", 0, false, err
+		}
+		count++
+		if count > 1 {
+			return "", 0, true, rows.Err()
+		}
+		model = rowModel
+		if blobLen%4 != 0 {
+			return "", 0, true, nil
+		}
+		dims = blobLen / 4
+	}
+	if err := rows.Err(); err != nil {
+		return "", 0, false, err
+	}
+	return model, dims, false, nil
+}
+
+// AnyChunk returns one indexed chunk, or ok=false when the vault has none.
+func (d *Database) AnyChunk() (PendingChunk, bool, error) {
+	var chunk PendingChunk
+	err := d.db.QueryRow(`SELECT hash, text FROM chunks ORDER BY id LIMIT 1`).Scan(&chunk.Hash, &chunk.Text)
+	if err == sql.ErrNoRows {
+		return PendingChunk{}, false, nil
+	}
+	if err != nil {
+		return PendingChunk{}, false, fmt.Errorf("read chunk: %w", err)
+	}
+	return chunk, true, nil
+}
+
+// AllChunks returns every distinct chunk text, whether or not it has a vector.
+func (d *Database) AllChunks() ([]PendingChunk, error) {
+	rows, err := d.db.Query(`
+		SELECT c.hash, MIN(c.text)
+		FROM chunks c
+		GROUP BY c.hash
+		ORDER BY MIN(c.id)
+	`)
+	if err != nil {
+		return nil, fmt.Errorf("list chunks: %w", err)
+	}
+	defer rows.Close()
+
+	var chunks []PendingChunk
+	for rows.Next() {
+		var chunk PendingChunk
+		if err := rows.Scan(&chunk.Hash, &chunk.Text); err != nil {
+			return nil, err
+		}
+		chunks = append(chunks, chunk)
+	}
+	return chunks, rows.Err()
+}
+
 // EmbeddingCoverage reports how much of the indexed text has a vector for model.
 func (d *Database) EmbeddingCoverage(model string) (EmbeddingCoverage, error) {
 	var total int

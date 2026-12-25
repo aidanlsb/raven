@@ -28,13 +28,12 @@ directories:
 auto_reindex: true
 
 # Search by meaning (optional). Without this block, search is keyword-only.
-# Run 'rvn reindex' after changing it. A hosted provider receives note text.
+# Run 'rvn reindex' after changing it. The endpoint receives note text.
+# Raven posts to <endpoint>/embeddings with input and input_type.
 # search:
 #   embeddings:
-#     provider: ollama        # "ollama" or "openai" (any OpenAI-compatible endpoint)
-#     model: nomic-embed-text
-#     query_prefix: "search_query: "        # required by nomic-embed-text
-#     document_prefix: "search_document: "  # required by nomic-embed-text
+#     endpoint: http://localhost:8080/v1
+#     api_key_env: EMBEDDING_API_KEY   # optional; name of the env var, not the key
 
 # Quick capture settings for 'rvn add'
 # capture:

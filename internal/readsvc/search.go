@@ -103,7 +103,7 @@ func Search(ctx context.Context, rt *vaultruntime.Runtime, req SearchRequest) (*
 	found, err := rt.DB.VectorSearch(index.VectorSearchRequest{
 		Query:      req.Query,
 		ObjectType: req.ObjectType,
-		Model:      embedding.ModelKey(*cfg),
+		Model:      prepared.model,
 		Vector:     prepared.queryVector,
 		Hybrid:     mode == SearchModeHybrid,
 		Limit:      req.Limit,
@@ -161,6 +161,7 @@ func (u *vectorUnavailable) asWarning() RefreshWarning {
 
 type preparedVectorSearch struct {
 	queryVector []float32
+	model       string
 	missing     int
 	unavailable *vectorUnavailable
 }
@@ -169,11 +170,35 @@ type preparedVectorSearch struct {
 // returned error is for index failures only; provider trouble is reported as
 // unavailable.
 func prepareVectorSearch(ctx context.Context, rt *vaultruntime.Runtime, cfg config.EmbeddingsConfig, req SearchRequest) (*preparedVectorSearch, error) {
-	coverage, err := rt.DB.EmbeddingCoverage(embedding.ModelKey(cfg))
+	hasEmbeddings, err := rt.DB.HasEmbeddings()
 	if err != nil {
 		return nil, err
 	}
-	missing := coverage.Missing
+
+	var (
+		queryVector []float32
+		model       string
+		missing     int
+		embedded    int
+	)
+	if hasEmbeddings {
+		queryVector, model, err = embedding.New(cfg).EmbedQuery(ctx, req.Query)
+		if err != nil {
+			return &preparedVectorSearch{unavailable: providerFailure(err)}, nil
+		}
+		coverage, err := rt.DB.EmbeddingCoverage(model)
+		if err != nil {
+			return nil, err
+		}
+		missing = coverage.Missing
+		embedded = coverage.Embedded
+	} else {
+		total, err := rt.DB.DistinctChunkCount()
+		if err != nil {
+			return nil, err
+		}
+		missing = total
+	}
 
 	if missing > 0 && missing <= maxSearchEmbeds && ShouldRefresh(rt, req.NoRefresh, nil) {
 		result, err := reindexsvc.EmbedMissing(ctx, rt.DB, cfg, nil)
@@ -182,29 +207,41 @@ func prepareVectorSearch(ctx context.Context, rt *vaultruntime.Runtime, cfg conf
 		}
 		if result != nil {
 			missing = result.Missing
-			coverage.Embedded = result.Cached + result.Embedded
+			embedded = result.Cached + result.Embedded
+			if result.Model != "" {
+				if model != "" && result.Model != model {
+					return &preparedVectorSearch{unavailable: &vectorUnavailable{
+						code:    codes.WarnEmbeddingsIncomplete,
+						message: "the embedding provider changed model identity while searching",
+						hint:    "Run 'rvn reindex --full' to embed the vault again",
+					}}, nil
+				}
+				model = result.Model
+			}
 		}
 	}
-	if coverage.Embedded == 0 && missing > 0 {
+	if embedded == 0 && missing > 0 {
 		return &preparedVectorSearch{unavailable: &vectorUnavailable{
 			code:    codes.WarnEmbeddingsIncomplete,
-			message: "the vault has no embeddings for the configured model",
+			message: "the vault has no embeddings for the current model",
 			hint:    "Run 'rvn reindex' to embed the vault",
 		}}, nil
 	}
 
-	vector, err := embedding.New(cfg).EmbedQuery(ctx, req.Query)
-	if err != nil {
-		return &preparedVectorSearch{unavailable: providerFailure(err)}, nil
+	if queryVector == nil {
+		queryVector, model, err = embedding.New(cfg).EmbedQuery(ctx, req.Query)
+		if err != nil {
+			return &preparedVectorSearch{unavailable: providerFailure(err)}, nil
+		}
 	}
-	return &preparedVectorSearch{queryVector: vector, missing: missing}, nil
+	return &preparedVectorSearch{queryVector: queryVector, model: model, missing: missing}, nil
 }
 
 func providerFailure(err error) *vectorUnavailable {
 	return &vectorUnavailable{
 		code:    codes.WarnEmbeddingsUnavailable,
 		message: fmt.Sprintf("could not embed text for semantic search: %v", err),
-		hint:    "Check that the provider in search.embeddings is running",
+		hint:    "Check that the endpoint in search.embeddings is running",
 		cause:   err,
 	}
 }

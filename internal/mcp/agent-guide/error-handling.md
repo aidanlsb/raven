@@ -99,15 +99,16 @@ without replacing the on-disk index.
 These apply only to vaults that use, or are asked to use, `search.embeddings`:
 
 - `EMBEDDINGS_NOT_CONFIGURED`: a search named `semantic` or `hybrid`, but the vault
-  has no provider. Retry with `mode` set to `keyword`, or without `mode`.
-- `EMBEDDING_FAILED`: the provider failed, or the vault has no embeddings yet. Read
+  has no `search.embeddings.endpoint`. Retry with `mode` set to `keyword`, or
+  without `mode`.
+- `EMBEDDING_FAILED`: the endpoint failed, or the vault has no embeddings yet. Read
   the suggestion. Use `mode` `keyword` if you need an answer now.
-- `EMBEDDINGS_UNAVAILABLE` warning: the provider failed. Search returned keyword
+- `EMBEDDINGS_UNAVAILABLE` warning: the endpoint failed. Search returned keyword
   matches only, or `reindex` left some text without embeddings.
 - `EMBEDDINGS_INCOMPLETE` warning: some text has no usable embedding, so matches by
-  meaning may be missing. Run `reindex`, or `reindex` with `full` if the warning
-  says so. `full` embeds the whole vault again, which can cost money, so ask the
-  user first.
+  meaning may be missing. This includes a provider model or dimension change.
+  Run `reindex`, or `reindex` with `full` if the warning says so. `full` embeds
+  the whole vault again, which can cost money, so ask the user first.
 
 ## 10. Trait update failures
 

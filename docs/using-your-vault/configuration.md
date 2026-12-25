@@ -328,36 +328,41 @@ keywords only.
 ```yaml
 search:
   embeddings:
-    provider: ollama
-    model: nomic-embed-text
-    query_prefix: "search_query: "
-    document_prefix: "search_document: "
+    endpoint: http://localhost:8080/v1
+    api_key_env: EMBEDDING_API_KEY
 ```
 
 | Key | Type | Default | Notes |
 |-----|------|---------|-------|
-| `provider` | string | required | `ollama`, or `openai` for any OpenAI-compatible endpoint |
-| `model` | string | required | Embedding model name |
-| `endpoint` | string | `http://localhost:11434` for `ollama`, `https://api.openai.com/v1` for `openai` | Base URL |
-| `api_key_env` | string | `OPENAI_API_KEY` for the default OpenAI endpoint, otherwise unset | Name of the environment variable that holds the API key. Do not put the key itself in `raven.yaml` |
-| `query_prefix` | string | unset | Text added before each search query |
-| `document_prefix` | string | unset | Text added before each piece of note text |
+| `endpoint` | string | required | Base URL of an embedding service. Raven posts to `<endpoint>/embeddings` |
+| `api_key_env` | string | unset | Name of the environment variable that holds the API key. Do not put the key itself in `raven.yaml`. Unset means Raven sends no `Authorization` header |
 
-Some models expect a prefix. `nomic-embed-text` needs the two shown above. Check
-the model's documentation.
+The endpoint must accept this request:
+
+```json
+{"input": ["..."], "input_type": "query"}
+```
+
+`input_type` is `query` for a search string and `document` for note text. The
+response must include an opaque `model` identity and one embedding per input:
+
+```json
+{"model": "example-embed", "data": [{"index": 0, "embedding": [0.01, 0.02]}]}
+```
+
+Raven stores that `model` string with each vector. If the provider later returns
+a different identity or a different vector length, Raven does not mix the old
+and new vectors. Run `rvn reindex` so the vault is embedded again.
 
 **Privacy.** Raven sends the text of your notes and your search queries to the
-endpoint. With Ollama on your own machine, that text stays there. A hosted
-provider receives all of it, so use Ollama for private vaults. Check this block
-before you open a vault that someone else configured, because it decides where
-note text and the named API key go.
+endpoint. A local endpoint keeps that text on your machine. A hosted endpoint
+receives all of it. Check this block before you open a vault that someone else
+configured, because it decides where note text and the named API key go.
 
 After you add or change this block, run `rvn reindex` to embed the vault. The
-first run can be slow. Later runs embed only new and changed text. Changing the
-provider, model, or `document_prefix` embeds the whole vault again.
+first run can be slow. Later runs embed only new and changed text.
 
-`rvn reindex --full` also discards every embedding and starts over. Use it if a
-provider changes its model without changing the name.
+`rvn reindex --full` also discards every embedding and starts over.
 
 Raven embeds the type, name, body, and the `string`, `enum`, and `ref` fields of
 each note. It leaves out other field types and keys the schema does not define.

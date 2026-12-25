@@ -16,7 +16,7 @@ func TestIntegration_SemanticSearch(t *testing.T) {
 	embedder := testutil.NewFakeEmbedder(t)
 	v := testutil.NewTestVault(t).
 		WithSchema(testutil.MinimalSchema()).
-		WithRavenYAML(embedder.VaultConfig("m1")).
+		WithRavenYAML(embedder.VaultConfig()).
 		WithFile("notes/money.md", "What each customer should cost.\n").
 		WithFile("notes/pets.md", "The cat sat.\n").
 		Build()

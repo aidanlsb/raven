@@ -20,13 +20,14 @@ func TestEmbeddingsConfig(t *testing.T) {
 	}{
 		{name: "unset", yaml: "auto_reindex: true\n", wantNil: true},
 		{name: "empty search block", yaml: "search: {}\n", wantNil: true},
-		{name: "ollama defaults", yaml: "search: {embeddings: {provider: ollama, model: m}}\n", wantEndpoint: "http://localhost:11434"},
-		{name: "openai defaults", yaml: "search: {embeddings: {provider: openai, model: m}}\n", wantEndpoint: "https://api.openai.com/v1", wantKeyEnv: "OPENAI_API_KEY"},
-		{name: "custom endpoint gets no implicit key", yaml: "search: {embeddings: {provider: openai, model: m, endpoint: 'http://localhost:8080/v1/'}}\n", wantEndpoint: "http://localhost:8080/v1"},
-		{name: "explicit key", yaml: "search: {embeddings: {provider: openai, model: m, endpoint: 'https://x.test', api_key_env: X_KEY}}\n", wantEndpoint: "https://x.test", wantKeyEnv: "X_KEY"},
-		{name: "unknown provider", yaml: "search: {embeddings: {provider: olama, model: m}}\n", wantErr: "search.embeddings.provider"},
-		{name: "missing model", yaml: "search: {embeddings: {provider: ollama}}\n", wantErr: "search.embeddings.model"},
-		{name: "bad endpoint", yaml: "search: {embeddings: {provider: ollama, model: m, endpoint: 'localhost:11434'}}\n", wantErr: "search.embeddings.endpoint"},
+		{name: "endpoint only", yaml: "search: {embeddings: {endpoint: 'http://localhost:8080/v1/'}}\n", wantEndpoint: "http://localhost:8080/v1"},
+		{name: "explicit key", yaml: "search: {embeddings: {endpoint: 'https://x.test', api_key_env: X_KEY}}\n", wantEndpoint: "https://x.test", wantKeyEnv: "X_KEY"},
+		{name: "missing endpoint", yaml: "search: {embeddings: {api_key_env: X_KEY}}\n", wantErr: "search.embeddings.endpoint"},
+		{name: "bad endpoint", yaml: "search: {embeddings: {endpoint: 'localhost:11434'}}\n", wantErr: "search.embeddings.endpoint"},
+		{name: "legacy provider", yaml: "search: {embeddings: {provider: example, endpoint: 'http://localhost:11434'}}\n", wantErr: "search.embeddings.provider"},
+		{name: "legacy model", yaml: "search: {embeddings: {model: m, endpoint: 'http://localhost:11434'}}\n", wantErr: "search.embeddings.model"},
+		{name: "legacy query prefix", yaml: "search: {embeddings: {endpoint: 'http://localhost:11434', query_prefix: 'q: '}}\n", wantErr: "search.embeddings.query_prefix"},
+		{name: "legacy document prefix", yaml: "search: {embeddings: {endpoint: 'http://localhost:11434', document_prefix: 'd: '}}\n", wantErr: "search.embeddings.document_prefix"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

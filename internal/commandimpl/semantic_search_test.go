@@ -22,7 +22,7 @@ func newSemanticVault(t *testing.T) (*testutil.TestVault, *testutil.FakeEmbedder
 	embedder := testutil.NewFakeEmbedder(t)
 	v := testutil.NewTestVault(t).
 		WithSchema(testutil.PersonProjectSchema()).
-		WithRavenYAML(embedder.VaultConfig("m1")).
+		WithRavenYAML(embedder.VaultConfig()).
 		WithFile("projects/plan.md", "---\ntype: project\ntitle: Plan\n---\n# Plan\n\n## Money\n\nWhat each customer should cost.\n\n## People\n\nWho to recruit first.\n").
 		WithFile("people/alice.md", "---\ntype: person\nname: Alice\n---\nBooks every flight early.\n").
 		WithFile("notes/pricing.md", "The word pricing appears here.\n").
@@ -256,7 +256,7 @@ func TestReindexReusesAndInvalidatesEmbeddings(t *testing.T) {
 		}, want: "cached=4 embedded=1 missing=0"},
 		{name: "full", args: map[string]any{"full": true}, want: "cached=0 embedded=5 missing=0"},
 		{name: "model changed, files unchanged", before: func() {
-			v.WriteFile("raven.yaml", embedder.VaultConfig("m2"))
+			embedder.SetModel("fake-2")
 		}, want: "cached=0 embedded=5 missing=0"},
 	}
 	for _, step := range steps {
@@ -267,8 +267,8 @@ func TestReindexReusesAndInvalidatesEmbeddings(t *testing.T) {
 			t.Fatalf("%s: %s, want %s", step.name, got, step.want)
 		}
 	}
-	if texts := embedder.TakeTexts(); len(texts) != 16 {
-		t.Fatalf("provider embedded %d texts in total, want 16", len(texts))
+	if texts := embedder.TakeTexts(); len(texts) != 18 {
+		t.Fatalf("provider embedded %d texts in total, want 18", len(texts))
 	}
 }
 
@@ -322,6 +322,19 @@ func TestSearchReportsChangedVectorLength(t *testing.T) {
 	if ids := searchIDs(t, result); len(ids) != 1 || warningCodes(result) != "EMBEDDINGS_INCOMPLETE" ||
 		!strings.Contains(result.Warnings[0].Ref, "--full") {
 		t.Fatalf("ids = %v warnings = %#v", ids, result.Warnings)
+	}
+}
+
+func TestSearchReembedsWhenProviderChangesModel(t *testing.T) {
+	t.Parallel()
+	v, embedder := newSemanticVault(t)
+	runReindex(t, v, nil)
+	embedder.SetModel("fake-2")
+
+	result := runSearch(t, v, map[string]any{"query": "fee", "mode": "semantic", "limit": 2})
+	ids := searchIDs(t, result)
+	if len(ids) != 2 || warningCodes(result) != "" {
+		t.Fatalf("ids = %v warnings = %q, want semantic matches after the model change", ids, warningCodes(result))
 	}
 }
 
