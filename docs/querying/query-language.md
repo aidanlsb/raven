@@ -23,6 +23,7 @@ Retrieval commands overlap. When several could work, this table picks the sharpe
 | Intent | Prefer | Alternatives / notes |
 |--------|--------|----------------------|
 | Find files mentioning a word | `rvn search "word"` | `rvn query 'type:<t> content("word")'` scopes the text match to a type/section/trait root; use it when you know the structure |
+| Find text inside a known set of notes | `rvn search "word" --filter '<rql>'` | The filter may be inline RQL or a saved query name and must return objects or sections. See [Search within query results](../using-your-vault/common-commands.md#search-within-query-results) |
 | Find notes about a topic in other words | `rvn search "question"` with `search.embeddings` configured | Hybrid by default; `--mode semantic` for meaning only. See [Search by meaning](../using-your-vault/common-commands.md#search-by-meaning) |
 | Find **real** todo/due traits (not prose) | `rvn query 'trait:todo'` | `rvn search "@todo"` matches the literal text `@todo` and cannot tell a real trait from a mention |
 | What links here (incoming refs) | `rvn backlinks <reference>` | `rvn query '... refd(...)'` for structured/bulk use; `rvn read <reference>` appends backlinks after content |

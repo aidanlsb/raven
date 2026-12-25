@@ -222,6 +222,17 @@ raven_invoke(command="search", args={"query":"\"team meeting\" NOT standup", "mo
 Use `keyword` for literal text, phrases, and boolean operators, because matches by
 meaning ignore that syntax. Check `data.mode` to see which search ran.
 
+To search only part of the vault, pass `filter` an RQL query or a saved query
+name. Search then covers only the text of what that query returns: a note and
+its sections for object results, a section and its subsections for section
+results. Results keep their usual shape. A trait or link query fails with
+`INVALID_INPUT`; wrap it in an object or section query instead.
+
+```text
+raven_invoke(command="search", args={"query":"pricing decisions", "filter":"type:meeting refs([[project/website]])"})
+raven_invoke(command="search", args={"query":"open risks", "filter":"section .title==Risks"})
+```
+
 If this returns relevant files, convert the follow-up to `query` so the result set is trait-aware and safe to mutate.
 
 ## Related topics

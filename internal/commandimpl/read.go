@@ -45,6 +45,7 @@ func HandleSearch(ctx context.Context, req commandexec.Request) commandexec.Resu
 		Query:      query,
 		ObjectType: searchType,
 		Mode:       stringArg(req.Args, "mode"),
+		Filter:     stringArg(req.Args, "filter"),
 		Limit:      limit,
 		Offset:     offset,
 		NoRefresh:  boolArg(req.Args, "no-refresh"),

@@ -47,7 +47,9 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
   `next_offset`); page with `--limit` / `--offset`. If the vault configures
   `search.embeddings.endpoint`, run `rvn embed` after `rvn reindex`, then search
   also matches by meaning; pass `--mode keyword` for phrases and boolean
-  operators, or `--mode semantic` for meaning only.
+  operators, or `--mode semantic` for meaning only. To search inside a known
+  set of notes, pass `--filter` an RQL query or saved query name, e.g.
+  `rvn search "pricing" --filter 'type:meeting refs([[project/website]])'`.
 - `rvn backlinks`/`rvn outlinks`: direct Raven-reference traversal by object or
   section ID. Use when you need the reference graph around one specific target.
 

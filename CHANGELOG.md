@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `rvn embed` refreshes `.raven/embeddings.db`. Incremental runs reuse vectors
   whose content hash and model already exist. `rvn embed --full` rebuilds that
   cache from scratch.
+- `rvn search --filter <query>` searches only the text of what an RQL query or
+  saved query returns. Object results cover the whole note, sections included;
+  section results cover the section and its subsections. Trait and link queries
+  fail with `INVALID_INPUT`. Works in keyword, semantic, and hybrid modes.
 - New error codes `EMBEDDINGS_NOT_CONFIGURED` and `EMBEDDING_FAILED`, and warning
   codes `EMBEDDINGS_UNAVAILABLE` and `EMBEDDINGS_INCOMPLETE`.
 - `rvn read --json` includes `data.content_hash`, the hex SHA-256 of the full
