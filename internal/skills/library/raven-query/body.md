@@ -44,7 +44,9 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
   matches literal prose too; use `rvn query 'trait:todo ...'` when you need real
   trait instances. Search supports prefix matching, phrases, and boolean
   operators. JSON includes the same paging fields as query (`total`, `has_more`,
-  `next_offset`); page with `--limit` / `--offset`.
+  `next_offset`); page with `--limit` / `--offset`. If the vault configures
+  `search.embeddings`, search also matches by meaning; pass `--mode keyword` for
+  phrases and boolean operators, or `--mode semantic` for meaning only.
 - `rvn backlinks`/`rvn outlinks`: direct Raven-reference traversal by object or
   section ID. Use when you need the reference graph around one specific target.
 

@@ -12,6 +12,7 @@ import (
 
 var reindexCmd = newExceptionLeafCommand("reindex", exceptionLeafOptions{
 	Prepare:     prepareReindexArgs,
+	Invoke:      invokeReindex,
 	RenderHuman: handleReindexResult,
 })
 
@@ -26,6 +27,21 @@ func prepareReindexArgs(cmd *cobra.Command, args []string) ([]string, bool, erro
 		}
 	}
 	return args, false, nil
+}
+
+func invokeReindex(_ *cobra.Command, commandID, vaultPath string, args map[string]interface{}) commandexec.Result {
+	req := commandexec.Request{
+		CommandID: commandID,
+		VaultPath: vaultPath,
+		Args:      args,
+		Preview:   boolValue(args["dry-run"]),
+	}
+	if !jsonOutput {
+		req.Progress = func(done, total int) {
+			fmt.Fprintf(os.Stderr, "Embedding text: %d/%d\n", done, total)
+		}
+	}
+	return executeCanonicalRequest(req)
 }
 
 func handleReindexResult(cmd *cobra.Command, result commandexec.Result) error {
@@ -72,6 +88,13 @@ func handleReindexResult(cmd *cobra.Command, result commandexec.Result) error {
 			ui.Hint(fmt.Sprintf("(%d resolved, %d unresolved)", intFromMap(data, "refs_resolved"), intFromMap(data, "refs_unresolved"))))
 	} else {
 		fmt.Printf("  %s references\n", ui.Bold.Render(fmt.Sprintf("%d", intFromMap(data, "references"))))
+	}
+
+	if embeddings, ok := data["embeddings"].(map[string]interface{}); ok {
+		fmt.Printf("  %s embeddings %s\n",
+			ui.Bold.Render(fmt.Sprintf("%d", intFromMap(embeddings, "cached")+intFromMap(embeddings, "embedded"))),
+			ui.Hint(fmt.Sprintf("(%d new, %d cached, %d missing)",
+				intFromMap(embeddings, "embedded"), intFromMap(embeddings, "cached"), intFromMap(embeddings, "missing"))))
 	}
 
 	if errorsRaw, ok := data["errors"].([]interface{}); ok && len(errorsRaw) > 0 {

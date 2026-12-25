@@ -32,4 +32,12 @@ type SearchMatch struct {
 
 	// Rank is the FTS5 BM25 ranking score (lower is better match).
 	Rank float64 `json:"rank"`
+
+	// Score is the relevance score of a semantic or hybrid search (higher is
+	// better). It is nil for keyword search.
+	Score *float64 `json:"score,omitempty"`
+
+	// SemanticOnly is true when only the vector search matched, so Rank is
+	// meaningless and Snippet has no match markers.
+	SemanticOnly bool `json:"semantic_only,omitempty"`
 }

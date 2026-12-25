@@ -2,6 +2,7 @@ package commandimpl
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -47,17 +48,33 @@ func HandleReindex(ctx context.Context, req commandexec.Request) commandexec.Res
 		Full:    boolArg(req.Args, "full"),
 		DryRun:  boolArg(req.Args, "dry-run"),
 		Context: ctx,
+
+		Embed:         true,
+		EmbedProgress: req.Progress,
 	})
 	if err != nil {
 		return commandexec.FromServiceError(err)
 	}
-	warnings := make([]commandexec.Warning, 0, len(result.WarningMessages))
+	warnings := make([]commandexec.Warning, 0, len(result.WarningMessages)+1)
 	for _, warning := range result.WarningMessages {
 		code := indexUpdateFailedWarningCode
 		if strings.Contains(warning, "unknown frontmatter key") {
 			code = codes.WarnUnknownField
 		}
 		warnings = append(warnings, commandexec.Warning{Code: code, Message: warning})
+	}
+	switch {
+	case result.EmbeddingWarning != "":
+		warnings = append(warnings, commandexec.Warning{
+			Code:    codes.WarnEmbeddingsUnavailable,
+			Message: result.EmbeddingWarning,
+			Ref:     "Keyword search still works. Check search.embeddings in raven.yaml, then run 'rvn reindex' to embed the rest",
+		})
+	case result.Embeddings != nil && result.Embeddings.Missing > 0:
+		warnings = append(warnings, commandexec.Warning{
+			Code:    codes.WarnEmbeddingsIncomplete,
+			Message: fmt.Sprintf("the embedding provider rejected %d text(s); semantic search cannot find them", result.Embeddings.Missing),
+		})
 	}
 	return commandexec.SuccessWithWarnings(result.Data(), warnings, &commandexec.Meta{QueryTimeMs: time.Since(start).Milliseconds()})
 }

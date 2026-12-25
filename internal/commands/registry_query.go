@@ -420,6 +420,22 @@ JSON includes total, returned, offset, limit, and has_more (plus next_offset
 when has_more is true), the same pagination contract as query. Page with
 --limit/--offset.
 
+Search by meaning: when raven.yaml sets search.embeddings, search is hybrid by
+default. It merges keyword matches with the notes and sections closest in
+meaning, so results can lack the query's words. Use --mode to choose:
+- keyword: full-text matches only. Use it for exact phrases, boolean operators,
+  and prefix queries, because semantic matches ignore that syntax.
+- semantic: the 100 closest notes and sections by meaning.
+- hybrid: both, merged by rank.
+
+A mode you name either runs or fails: EMBEDDINGS_NOT_CONFIGURED when the vault
+has no provider, EMBEDDING_FAILED when the provider fails or the vault has no
+embeddings yet. Without --mode, those failures fall back to keyword search with
+an EMBEDDINGS_UNAVAILABLE or EMBEDDINGS_INCOMPLETE warning. With
+embeddings configured, JSON reports the mode that ran. Semantic and hybrid items add score (higher is better); rank is
+null for items that only matched by meaning. Scores are not comparable between
+modes or models.
+
 In an interactive terminal, bare 'rvn search' launches Raven's picker over
 indexed files. Non-interactive use still requires a query string.` + barePickerInsertModeHelp,
 		Args: []ArgMeta{
@@ -430,9 +446,11 @@ indexed files. Non-interactive use still requires a query string.` + barePickerI
 			{Name: "limit", Short: "n", Description: "Maximum number of results", Type: FlagTypeInt, Default: "20"},
 			{Name: "offset", Description: "Number of matches to skip before returning results", Type: FlagTypeInt},
 			{Name: "type", Short: "t", Description: "Filter by object type", Type: FlagTypeString},
+			{Name: "mode", Description: "Search mode: keyword, semantic, or hybrid (default: hybrid when search.embeddings is configured, otherwise keyword)", Type: FlagTypeString, Examples: []string{"keyword", "semantic", "hybrid"}},
 		},
 		Examples: []string{
 			"rvn search \"meeting notes\" --json",
+			"rvn search \"how do we decide pricing\" --mode semantic --json",
 			"rvn search \"project*\" --type project --json",
 			"rvn search '\"world tree\"' --limit 5 --json",
 			"rvn search \"freya OR thor\" --limit 20 --offset 20 --json",

@@ -30,6 +30,13 @@ type DeletionInfo struct {
 	TrashDir string `json:"trash_dir"`
 }
 
+// EmbeddingsInfo is a view of the effective search.embeddings configuration.
+type EmbeddingsInfo struct {
+	Provider string `json:"provider"`
+	Model    string `json:"model"`
+	Endpoint string `json:"endpoint"`
+}
+
 // ShowResult contains the full vault configuration summary.
 type ShowResult struct {
 	ConfigPath             string          `json:"config_path"`
@@ -40,6 +47,7 @@ type ShowResult struct {
 	Directories            DirectoriesInfo `json:"directories"`
 	Capture                CaptureInfo     `json:"capture"`
 	Deletion               DeletionInfo    `json:"deletion"`
+	Embeddings             *EmbeddingsInfo `json:"embeddings,omitempty"`
 	QueriesCount           int             `json:"queries_count"`
 	ProtectedPrefixes      []string        `json:"protected_prefixes"`
 	ProtectedPrefixesCount int             `json:"protected_prefixes_count"`
@@ -127,6 +135,14 @@ func Show(rt *vaultruntime.Runtime) (*ShowResult, error) {
 	directories := showDirectories(cfg)
 	capture := cfg.GetCaptureConfig()
 	deletion := cfg.GetDeletionConfig()
+	var embeddings *EmbeddingsInfo
+	if embeddingsCfg := cfg.GetEmbeddingsConfig(); embeddingsCfg != nil {
+		embeddings = &EmbeddingsInfo{
+			Provider: embeddingsCfg.Provider,
+			Model:    embeddingsCfg.Model,
+			Endpoint: embeddingsCfg.Endpoint,
+		}
+	}
 	return &ShowResult{
 		ConfigPath:             configPath,
 		Exists:                 exists,
@@ -136,6 +152,7 @@ func Show(rt *vaultruntime.Runtime) (*ShowResult, error) {
 		Directories:            directories,
 		Capture:                CaptureInfo{Destination: capture.Destination, Heading: capture.Heading},
 		Deletion:               DeletionInfo{Behavior: deletion.Behavior, TrashDir: deletion.TrashDir},
+		Embeddings:             embeddings,
 		QueriesCount:           len(cfg.Queries),
 		ProtectedPrefixes:      protected,
 		ProtectedPrefixesCount: len(protected),

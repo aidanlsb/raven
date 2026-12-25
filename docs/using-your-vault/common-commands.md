@@ -159,6 +159,28 @@ Key flags:
 - `--type` / `-t`: filter results to a specific type
 - `--limit` / `-n`: maximum results (default 20)
 - `--offset`: number of matches to skip
+- `--mode`: `keyword`, `semantic`, or `hybrid`
+
+#### Search by meaning
+
+If `raven.yaml` sets [`search.embeddings`](configuration.md#search), search also
+finds notes that say the same thing in different words.
+
+```bash
+rvn search "how do we decide pricing"                  # Hybrid: keywords and meaning
+rvn search "how do we decide pricing" --mode semantic  # Meaning only
+rvn search '"team meeting"' --mode keyword             # Exact phrase only
+```
+
+Hybrid is the default once embeddings are configured. Use `--mode keyword` for
+the search syntax above. Matches by meaning ignore quotes, `NOT`, and `*`, so a
+hybrid search can return notes that the syntax excludes.
+
+If the embedding provider is down, a search without `--mode` falls back to
+keywords and warns you. A search with `--mode semantic` or `--mode hybrid` fails.
+
+A search embeds up to 64 new or changed pieces of text before it runs. For larger
+changes it warns with `EMBEDDINGS_INCOMPLETE`; run `rvn reindex` to catch up.
 
 ### `rvn backlinks`
 
@@ -626,7 +648,7 @@ Manual `rvn reindex` is still the right tool after:
 
 ```bash
 rvn reindex                                      # Incremental (changed files only)
-rvn reindex --full                               # Complete rebuild
+rvn reindex --full                               # Complete rebuild, including embeddings
 rvn reindex --dry-run                            # Show what would be reindexed
 ```
 

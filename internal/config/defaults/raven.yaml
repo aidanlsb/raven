@@ -27,6 +27,15 @@ directories:
 # will automatically update the index. Disable if you prefer manual reindexing.
 auto_reindex: true
 
+# Search by meaning (optional). Without this block, search is keyword-only.
+# Run 'rvn reindex' after changing it. A hosted provider receives note text.
+# search:
+#   embeddings:
+#     provider: ollama        # "ollama" or "openai" (any OpenAI-compatible endpoint)
+#     model: nomic-embed-text
+#     query_prefix: "search_query: "        # required by nomic-embed-text
+#     document_prefix: "search_document: "  # required by nomic-embed-text
+
 # Quick capture settings for 'rvn add'
 # capture:
 #   destination: daily      # "daily" (default) or a file path like "inbox.md"

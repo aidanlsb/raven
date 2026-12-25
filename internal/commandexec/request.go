@@ -27,4 +27,7 @@ type Request struct {
 	Preview        bool           `json:"preview,omitempty"`
 	Confirm        bool           `json:"confirm,omitempty"`
 	Stdin          []byte         `json:"-"`
+
+	// Progress, when set, receives updates from long-running work.
+	Progress func(done, total int) `json:"-"`
 }

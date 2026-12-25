@@ -320,6 +320,48 @@ entry back to its mirrored path after an explicit `--confirm`, and
 available if `behavior` is later changed to `permanent`. The configured trash
 directory is always excluded from managed content indexing.
 
+### `search`
+
+`search.embeddings` turns on search by meaning. Without it, `rvn search` matches
+keywords only.
+
+```yaml
+search:
+  embeddings:
+    provider: ollama
+    model: nomic-embed-text
+    query_prefix: "search_query: "
+    document_prefix: "search_document: "
+```
+
+| Key | Type | Default | Notes |
+|-----|------|---------|-------|
+| `provider` | string | required | `ollama`, or `openai` for any OpenAI-compatible endpoint |
+| `model` | string | required | Embedding model name |
+| `endpoint` | string | `http://localhost:11434` for `ollama`, `https://api.openai.com/v1` for `openai` | Base URL |
+| `api_key_env` | string | `OPENAI_API_KEY` for the default OpenAI endpoint, otherwise unset | Name of the environment variable that holds the API key. Do not put the key itself in `raven.yaml` |
+| `query_prefix` | string | unset | Text added before each search query |
+| `document_prefix` | string | unset | Text added before each piece of note text |
+
+Some models expect a prefix. `nomic-embed-text` needs the two shown above. Check
+the model's documentation.
+
+**Privacy.** Raven sends the text of your notes and your search queries to the
+endpoint. With Ollama on your own machine, that text stays there. A hosted
+provider receives all of it, so use Ollama for private vaults. Check this block
+before you open a vault that someone else configured, because it decides where
+note text and the named API key go.
+
+After you add or change this block, run `rvn reindex` to embed the vault. The
+first run can be slow. Later runs embed only new and changed text. Changing the
+provider, model, or `document_prefix` embeds the whole vault again.
+
+`rvn reindex --full` also discards every embedding and starts over. Use it if a
+provider changes its model without changing the name.
+
+Raven embeds the type, name, body, and the `string`, `enum`, and `ref` fields of
+each note. It leaves out other field types and keys the schema does not define.
+
 ### `queries`
 
 Saved query registry used by `rvn query <name>`.
