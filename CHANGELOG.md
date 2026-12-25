@@ -7,22 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [v0.4.0] - 2026-12-24
-
-### Added
-- `rvn read --json` includes `data.content_hash`, the hex SHA-256 of the full
-  file. Mutations of an existing file accept optional `--if-match <hash>`
-  (`if-match` in MCP and `rvn api`). A mismatch returns `CONFLICT` with
-  `current_hash` and leaves the file unchanged. `--if-match` is optional, so
-  interactive CLI use is unchanged.
-- Markdown writes use a same-directory temp file, sync, and rename. Concurrent
-  `rvn` writers serialize on a short vault/file lock so read-modify-write
-  updates are not lost.
-
-### Changed
-- `.raven/index.db` and `.raven/embeddings.db` keep SQLite WAL mode and a
-  busy timeout so concurrent `rvn` processes wait instead of failing with
-  `SQLITE_BUSY`.
+## [v0.4.0] - 2026-12-25
 
 ### Added
 - `rvn search` can find notes by meaning. Set `search.embeddings.endpoint` in
@@ -35,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cache from scratch.
 - New error codes `EMBEDDINGS_NOT_CONFIGURED` and `EMBEDDING_FAILED`, and warning
   codes `EMBEDDINGS_UNAVAILABLE` and `EMBEDDINGS_INCOMPLETE`.
+- `rvn read --json` includes `data.content_hash`, the hex SHA-256 of the full
+  file. Mutations of an existing file accept optional `--if-match <hash>`
+  (`if-match` in MCP and `rvn api`). A mismatch returns `CONFLICT` with
+  `current_hash` and leaves the file unchanged. `--if-match` is optional, so
+  interactive CLI use is unchanged.
+- Markdown writes use a same-directory temp file, sync, and rename. Concurrent
+  `rvn` writers serialize on a short vault/file lock so read-modify-write
+  updates are not lost.
 
 ### Changed
 - The index version is now 19. Raven rebuilds `.raven/index.db` the first time
@@ -48,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and stores the provider's opaque `model` identity with each vector. A change of
   model identity or vector length requires `rvn embed`; incompatible vectors are
   never mixed.
+- `.raven/index.db` and `.raven/embeddings.db` keep SQLite WAL mode and a
+  busy timeout so concurrent `rvn` processes wait instead of failing with
+  `SQLITE_BUSY`.
 
 ## [v0.3.1] - 2026-12-23
 
