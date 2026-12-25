@@ -131,6 +131,58 @@ func TestDatabaseConfiguresSQLiteConcurrency(t *testing.T) {
 		t.Fatalf("busy_timeout = %d, want %d", busyTimeout, sqliteBusyTimeoutMillis)
 	}
 }
+
+func TestDatabaseFileUsesWALAndBusyTimeout(t *testing.T) {
+	t.Parallel()
+
+	vaultDir := t.TempDir()
+	db, err := Open(vaultDir)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer db.Close()
+
+	var journalMode string
+	if err := db.DB().QueryRow("PRAGMA journal_mode").Scan(&journalMode); err != nil {
+		t.Fatalf("read journal_mode: %v", err)
+	}
+	if journalMode != "wal" {
+		t.Fatalf("journal_mode = %q, want wal", journalMode)
+	}
+	var busyTimeout int
+	if err := db.DB().QueryRow("PRAGMA busy_timeout").Scan(&busyTimeout); err != nil {
+		t.Fatalf("read busy_timeout: %v", err)
+	}
+	if busyTimeout != sqliteBusyTimeoutMillis {
+		t.Fatalf("busy_timeout = %d, want %d", busyTimeout, sqliteBusyTimeoutMillis)
+	}
+}
+
+func TestEmbeddingsFileUsesWALAndBusyTimeout(t *testing.T) {
+	t.Parallel()
+
+	vaultDir := t.TempDir()
+	store, err := OpenEmbeddings(vaultDir, true)
+	if err != nil {
+		t.Fatalf("OpenEmbeddings: %v", err)
+	}
+	defer store.Close()
+
+	var journalMode string
+	if err := store.db.QueryRow("PRAGMA journal_mode").Scan(&journalMode); err != nil {
+		t.Fatalf("read journal_mode: %v", err)
+	}
+	if journalMode != "wal" {
+		t.Fatalf("journal_mode = %q, want wal", journalMode)
+	}
+	var busyTimeout int
+	if err := store.db.QueryRow("PRAGMA busy_timeout").Scan(&busyTimeout); err != nil {
+		t.Fatalf("read busy_timeout: %v", err)
+	}
+	if busyTimeout != sqliteBusyTimeoutMillis {
+		t.Fatalf("busy_timeout = %d, want %d", busyTimeout, sqliteBusyTimeoutMillis)
+	}
+}
 func TestOpenWithRebuildLock(t *testing.T) {
 	t.Parallel()
 	vaultDir := t.TempDir()

@@ -113,6 +113,44 @@ func assertPathMissing(t *testing.T, path string) {
 	}
 }
 
+func TestWriteFileConcurrentReadersSeeCompleteContent(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "note.md")
+	first := []byte("version-one\n")
+	second := []byte("version-two-complete\n")
+	if err := WriteFile(path, first, 0o644); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 50; i++ {
+			payload := first
+			if i%2 == 1 {
+				payload = second
+			}
+			if err := WriteFile(path, payload, 0o644); err != nil {
+				t.Errorf("WriteFile: %v", err)
+				return
+			}
+		}
+	}()
+
+	for i := 0; i < 100; i++ {
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		if string(got) != string(first) && string(got) != string(second) {
+			t.Fatalf("reader saw incomplete content %q", got)
+		}
+	}
+	<-done
+}
+
 func TestWriteFile(t *testing.T) {
 	t.Parallel()
 

@@ -87,7 +87,7 @@ func AddBulk(rt *vaultruntime.Runtime, req AddBulkRequest) (*AddBulkPreview, *Ad
 		}
 
 		result := BulkResult{ID: id}
-		appendResult, appendErr := appendLine(rt, filePath, req.Line, captureCfg, false, targetObjectID)
+		appendResult, appendErr := appendLine(rt, filePath, req.Line, captureCfg, false, targetObjectID, "")
 		if appendErr != nil {
 			result.Status = "error"
 			result.Reason = fmt.Sprintf("append failed: %v", appendErr)

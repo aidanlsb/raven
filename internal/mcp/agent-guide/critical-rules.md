@@ -34,6 +34,7 @@ Why:
   by default, requires `confirm=true`, and never touches live vault objects.
 - `new` applies schema and templates.
 - `edit` is for content markdown only; use `vault config`, `schema`, and `template` for control-plane files.
+- When concurrent writers are possible, pass `if-match` from `read` `content_hash`. `CONFLICT` means re-read and retry; the failed write did not change the file.
 
 Single-object `delete` applies immediately in JSON/MCP. Interactive terminals
 preview then prompt; without a TTY the human CLI returns `CONFIRMATION_REQUIRED`

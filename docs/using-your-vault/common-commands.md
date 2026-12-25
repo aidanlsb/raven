@@ -78,6 +78,10 @@ when resolved). Offsets match `content` exactly, including section slices.
 Wikilinks inside code are omitted, as they are when indexing. `--raw` and
 `--sections` do not include `links`. Human terminal output is unchanged.
 
+JSON also includes `data.content_hash`, the hex SHA-256 of the full file
+bytes. Pass that value as `--if-match` on a later mutation of the same file.
+`--raw` and `--sections` include the same hash.
+
 Section references (`file#slug`) limit output to that section's subtree: the section itself plus any nested child sections. Use `--sections` first to discover a file's section IDs.
 
 ### `rvn open`
@@ -234,6 +238,8 @@ rvn edit project/website --edits-json '{"edits":[{"old_str":"draft","new_str":"p
 Key flags:
 - `--dry-run`: preview the edit without writing (default is to apply)
 - `--edits-json`: multiple ordered replacements in one call
+- `--if-match`: abort with `CONFLICT` if the file hash no longer matches
+  `content_hash` from `rvn read --json`
 
 ### `rvn set`
 
@@ -253,6 +259,11 @@ rvn set project/website --field status=published --dry-run   # Preview without w
 > `--field` or `--fields-json`.
 
 Single-object updates apply immediately; pass `--dry-run` to preview the result without writing. Use `--fields-json` when you need exact type control, such as preserving the string `"true"` instead of coercing it to a boolean.
+
+Pass `--if-match <content_hash>` to abort with `CONFLICT` when the file changed
+since the last `rvn read --json`. The same optional flag works on `unset`,
+`update`, `edit`, `write`, `add`, `delete`, `reclassify`, and `section`
+mutations of an existing file. Bulk `--stdin` writes do not accept `--if-match`.
 
 For bulk field updates, pipe IDs from a query:
 
@@ -323,6 +334,8 @@ Key flags:
 - `--fields-json`: set fields as a JSON object
 - `--content`: set the markdown body
 - `--object-path`: explicit object path (defaults to slugified title)
+- `--if-match`: when replacing an existing object, abort with `CONFLICT` if
+  the file hash does not match
 
 ---
 

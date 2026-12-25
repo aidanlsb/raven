@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/aidanlsb/raven/internal/codes"
+	"github.com/aidanlsb/raven/internal/contenthash"
 	"github.com/aidanlsb/raven/internal/model"
 	"github.com/aidanlsb/raven/internal/mutation"
 	"github.com/aidanlsb/raven/internal/paths"
@@ -17,6 +18,7 @@ type RenameRequest struct {
 	NewHeadingText string
 	Preview        bool
 	FailOnIndexErr bool
+	IfMatch        string
 }
 
 type RenameResult struct {
@@ -35,7 +37,7 @@ type RenameResult struct {
 // NewHeadingText is plain heading text. The heading level is preserved and the
 // new slug is derived using the same rules the parser applies to headings.
 func Rename(rt *vaultruntime.Runtime, req RenameRequest) (*RenameResult, error) {
-	unlock, err := lockSectionMutation(rt, req.Preview)
+	unlock, err := lockSectionMutation(rt, req.Preview, req.IfMatch)
 	if err != nil {
 		return nil, err
 	}
@@ -54,6 +56,9 @@ func Rename(rt *vaultruntime.Runtime, req RenameRequest) (*RenameResult, error) 
 
 	state, target, err := loadResolvedSection(rt, reference)
 	if err != nil {
+		return nil, err
+	}
+	if err := contenthash.Check(state.filePath, req.IfMatch); err != nil {
 		return nil, err
 	}
 	oldSectionID := target.ID

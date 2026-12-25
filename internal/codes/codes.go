@@ -40,8 +40,11 @@ const (
 	ErrFileRead         ErrorCode = "FILE_READ_ERROR"
 	ErrFileWrite        ErrorCode = "FILE_WRITE_ERROR"
 	ErrFileOutsideVault ErrorCode = "FILE_OUTSIDE_VAULT"
-	ErrDatabase         ErrorCode = "DATABASE_ERROR"
-	ErrDatabaseVersion  ErrorCode = "DATABASE_VERSION_MISMATCH"
+	// ErrConflict signals an optional --if-match check that did not match the
+	// current file hash. Callers should re-read and retry with current_hash.
+	ErrConflict        ErrorCode = "CONFLICT"
+	ErrDatabase        ErrorCode = "DATABASE_ERROR"
+	ErrDatabaseVersion ErrorCode = "DATABASE_VERSION_MISMATCH"
 
 	// Validation/input errors.
 	ErrValidationFailed     ErrorCode = "VALIDATION_FAILED"
@@ -147,7 +150,7 @@ var knownErrorCodes = map[ErrorCode]struct{}{
 	ErrVaultNotFound: {}, ErrVaultNotSpecified: {}, ErrVaultResolution: {}, ErrVaultAmbiguous: {}, ErrConfigInvalid: {},
 	ErrSchemaNotFound: {}, ErrSchemaInvalid: {}, ErrSchemaMismatch: {}, ErrTypeNotFound: {}, ErrTraitNotFound: {}, ErrTraitExists: {}, ErrFieldNotFound: {}, ErrDataIntegrityBlock: {}, ErrConfirmationRequired: {},
 	ErrObjectNotFound: {}, ErrObjectExists: {}, ErrObjectInvalid: {}, ErrRefNotFound: {}, ErrRefInvalid: {}, ErrRefAmbiguous: {},
-	ErrFileNotFound: {}, ErrFileExists: {}, ErrFileRead: {}, ErrFileWrite: {}, ErrFileOutsideVault: {}, ErrDatabase: {}, ErrDatabaseVersion: {},
+	ErrFileNotFound: {}, ErrFileExists: {}, ErrFileRead: {}, ErrFileWrite: {}, ErrFileOutsideVault: {}, ErrConflict: {}, ErrDatabase: {}, ErrDatabaseVersion: {},
 	ErrValidationFailed: {}, ErrRequiredFieldMissing: {}, ErrInvalidValue: {}, ErrUnknownField: {}, ErrInvalidInput: {}, ErrInvalidLine: {}, ErrInvalidArgs: {}, ErrMissingArgument: {}, ErrCommandNotFound: {}, ErrCommandNotInvokable: {}, ErrCommandNotAllowed: {}, ErrDuplicateName: {}, ErrPrefixNotFound: {}, ErrStringNotFound: {}, ErrMultipleMatches: {}, ErrNotFound: {},
 	ErrQueryNotFound: {}, ErrQueryInvalid: {}, ErrQueryFailed: {},
 	ErrSkillNotFound: {}, ErrSkillNotInstalled: {}, ErrSkillTargetUnsupported: {}, ErrSkillRenderFailed: {}, ErrSkillPathUnresolved: {}, ErrSkillReceiptInvalid: {},

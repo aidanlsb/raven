@@ -15,6 +15,7 @@ type DeleteByReferenceRequest struct {
 	Behavior  string
 	TrashDir  string
 	Preview   bool
+	IfMatch   string
 }
 
 type DeleteByReferenceResult struct {
@@ -34,6 +35,16 @@ func DeleteByReference(rt *vaultruntime.Runtime, req DeleteByReferenceRequest) (
 	if err != nil {
 		return nil, err
 	}
+	if req.Preview && strings.TrimSpace(req.IfMatch) == "" {
+		return preview, nil
+	}
+
+	release, err := beginContentMutation(rt, target.FilePath, req.IfMatch, req.Preview)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	if req.Preview {
 		return preview, nil
 	}

@@ -105,33 +105,36 @@ func SearchPayload(query, mode string, matches []model.SearchMatch, total, offse
 // can rely on the keys existing even when empty. Links locate [[wikilinks]] in
 // Content with UTF-8 byte and UTF-16 code-unit offsets.
 type ReadContentResult struct {
-	ObjectID   string              `json:"object_id"`
-	Path       string              `json:"path"`
-	Content    string              `json:"content"`
-	LineCount  int                 `json:"line_count"`
-	References []ReadReference     `json:"references"`
-	Backlinks  []ReadBacklinkGroup `json:"backlinks"`
-	Links      []ReadLink          `json:"links"`
+	ObjectID    string              `json:"object_id"`
+	Path        string              `json:"path"`
+	Content     string              `json:"content"`
+	ContentHash string              `json:"content_hash"`
+	LineCount   int                 `json:"line_count"`
+	References  []ReadReference     `json:"references"`
+	Backlinks   []ReadBacklinkGroup `json:"backlinks"`
+	Links       []ReadLink          `json:"links"`
 }
 
 // ReadRawResult is the success payload for a raw or line-range `read`. The
 // range and structured-line fields are omitted for a full-file raw read, and
 // the line-range fields are omitted unless an explicit range was requested.
 type ReadRawResult struct {
-	ObjectID  string     `json:"object_id"`
-	Path      string     `json:"path"`
-	Content   string     `json:"content"`
-	LineCount int        `json:"line_count"`
-	StartLine int        `json:"start_line,omitempty"`
-	EndLine   int        `json:"end_line,omitempty"`
-	Lines     []ReadLine `json:"lines,omitempty"`
+	ObjectID    string     `json:"object_id"`
+	Path        string     `json:"path"`
+	Content     string     `json:"content"`
+	ContentHash string     `json:"content_hash"`
+	LineCount   int        `json:"line_count"`
+	StartLine   int        `json:"start_line,omitempty"`
+	EndLine     int        `json:"end_line,omitempty"`
+	Lines       []ReadLine `json:"lines,omitempty"`
 }
 
 // ReadSectionsResult is the success payload for `read --sections`.
 type ReadSectionsResult struct {
-	ObjectID string            `json:"object_id"`
-	Path     string            `json:"path"`
-	Sections []ReadSectionItem `json:"sections"`
+	ObjectID    string            `json:"object_id"`
+	Path        string            `json:"path"`
+	ContentHash string            `json:"content_hash"`
+	Sections    []ReadSectionItem `json:"sections"`
 }
 
 // ReadSectionItem is one heading-derived section in a `read --sections`
@@ -155,23 +158,25 @@ func (r *ReadResult) ContentPayload() ReadContentResult {
 		links = []ReadLink{}
 	}
 	return ReadContentResult{
-		ObjectID:   r.ObjectID,
-		Path:       r.Path,
-		Content:    r.Content,
-		LineCount:  r.LineCount,
-		References: r.References,
-		Backlinks:  r.Backlinks,
-		Links:      links,
+		ObjectID:    r.ObjectID,
+		Path:        r.Path,
+		Content:     r.Content,
+		ContentHash: r.ContentHash,
+		LineCount:   r.LineCount,
+		References:  r.References,
+		Backlinks:   r.Backlinks,
+		Links:       links,
 	}
 }
 
 // RawPayload is the raw/line-range read envelope.
 func (r *ReadResult) RawPayload() ReadRawResult {
 	payload := ReadRawResult{
-		ObjectID:  r.ObjectID,
-		Path:      r.Path,
-		Content:   r.Content,
-		LineCount: r.LineCount,
+		ObjectID:    r.ObjectID,
+		Path:        r.Path,
+		Content:     r.Content,
+		ContentHash: r.ContentHash,
+		LineCount:   r.LineCount,
 	}
 	if r.StartLine > 0 {
 		payload.StartLine = r.StartLine
@@ -198,7 +203,7 @@ func (r *SectionsResult) SectionsPayload() ReadSectionsResult {
 			ParentSectionID: section.ParentSectionID,
 		})
 	}
-	return ReadSectionsResult{ObjectID: r.ObjectID, Path: r.Path, Sections: sections}
+	return ReadSectionsResult{ObjectID: r.ObjectID, Path: r.Path, ContentHash: r.ContentHash, Sections: sections}
 }
 
 // ObjectsResult is the success payload for `objects`.

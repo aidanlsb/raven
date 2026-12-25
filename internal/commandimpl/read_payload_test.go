@@ -108,7 +108,7 @@ func TestHandleReadTypedContentResult(t *testing.T) {
 	}
 
 	wire := marshalToMap(t, payload)
-	assertKeys(t, wire, []string{"object_id", "path", "content", "line_count", "references", "backlinks", "links"})
+	assertKeys(t, wire, []string{"object_id", "path", "content", "content_hash", "line_count", "references", "backlinks", "links"})
 	if len(payload.Links) == 0 {
 		t.Fatalf("links = %#v, want structured wikilink spans", payload.Links)
 	}
@@ -142,7 +142,7 @@ func TestHandleReadTypedRawResult(t *testing.T) {
 	}
 
 	wire := marshalToMap(t, payload)
-	assertKeys(t, wire, []string{"object_id", "path", "content", "line_count", "start_line", "end_line", "lines"})
+	assertKeys(t, wire, []string{"object_id", "path", "content", "content_hash", "line_count", "start_line", "end_line", "lines"})
 }
 
 func TestHandleReadTypedRawResultFullFile(t *testing.T) {
@@ -161,7 +161,7 @@ func TestHandleReadTypedRawResultFullFile(t *testing.T) {
 
 	// A full-file raw read omits the range and structured-line fields.
 	wire := marshalToMap(t, payload)
-	assertKeys(t, wire, []string{"object_id", "path", "content", "line_count"})
+	assertKeys(t, wire, []string{"object_id", "path", "content", "content_hash", "line_count"})
 }
 
 func TestHandleReadTypedSectionsResult(t *testing.T) {
@@ -182,7 +182,7 @@ func TestHandleReadTypedSectionsResult(t *testing.T) {
 	}
 
 	wire := marshalToMap(t, payload)
-	assertKeys(t, wire, []string{"object_id", "path", "sections"})
+	assertKeys(t, wire, []string{"object_id", "path", "content_hash", "sections"})
 	item := wire["sections"].([]interface{})[0].(map[string]interface{})
 	// Line bounds and parent pointer are omitted when unset, so assert the
 	// always-present keys individually rather than an exact key set.

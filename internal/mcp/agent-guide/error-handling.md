@@ -49,6 +49,12 @@ If a write fails because the path is excluded, treat that as a vault-management
 boundary. Excluded files are not Raven-managed; ask whether to change
 `raven.yaml` `exclude` before retrying as a Raven content mutation.
 
+## 4a. Optimistic concurrency conflicts
+
+`CONFLICT` means `--if-match` / `if-match` did not match the current file hash.
+The file was not modified. Read `error.details.current_hash`, re-read the file,
+and retry with the new hash. Do not retry the same stale hash.
+
 ## 5. Vault targeting failures
 
 - `VAULT_AMBIGUOUS`: the call has no per-call `vault`/`vault_path`, session

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/aidanlsb/raven/internal/codes"
+	"github.com/aidanlsb/raven/internal/contenthash"
 	"github.com/aidanlsb/raven/internal/model"
 	"github.com/aidanlsb/raven/internal/parser"
 	"github.com/aidanlsb/raven/internal/refresolve"
@@ -39,9 +40,10 @@ type ReadBacklinkGroup struct {
 }
 
 type ReadResult struct {
-	ObjectID string
-	Path     string
-	Content  string
+	ObjectID    string
+	Path        string
+	Content     string
+	ContentHash string
 
 	LineCount int
 	StartLine int
@@ -120,10 +122,11 @@ func Read(rt *vaultruntime.Runtime, req ReadRequest) (*ReadResult, error) {
 	}
 
 	result := &ReadResult{
-		ObjectID:  resolved.ObjectID,
-		Path:      relPath,
-		Content:   content,
-		LineCount: lineCount,
+		ObjectID:    resolved.ObjectID,
+		Path:        relPath,
+		Content:     content,
+		ContentHash: contenthash.Sum(contentBytes),
+		LineCount:   lineCount,
 	}
 
 	explicitRange := req.StartLine > 0 || req.EndLine > 0

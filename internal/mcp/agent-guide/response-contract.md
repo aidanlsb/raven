@@ -53,6 +53,9 @@ Offsets stay valid when `read` returns a section subtree. Wikilinks in fenced,
 indented, or inline code are omitted, matching the document parser. `--raw` and
 `--sections` do not include `links`.
 
+`read` JSON also includes `data.content_hash`, the hex SHA-256 of the full file
+bytes. Use it with optional `if-match` on a later mutation of that file.
+
 ## Compact invoke flow
 
 1. `raven_discover` to fetch the authoritative command catalog.

@@ -18,6 +18,7 @@ type SetByReferenceRequest struct {
 	// Preview validates and computes the resulting fields without writing the
 	// file, for dry-run callers.
 	Preview bool
+	IfMatch string
 }
 
 type SetByReferenceResult struct {
@@ -62,6 +63,7 @@ func SetByReference(rt *vaultruntime.Runtime, req SetByReferenceRequest) (*SetBy
 		TypedUpdates:  req.TypedUpdates,
 		AllowedFields: map[string]bool{"alias": true},
 		Preview:       req.Preview,
+		IfMatch:       req.IfMatch,
 	})
 	if err != nil {
 		return nil, err

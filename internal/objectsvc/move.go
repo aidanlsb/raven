@@ -95,6 +95,11 @@ func MoveFile(rt *vaultruntime.Runtime, req MoveFileRequest) (*MoveFileResult, e
 	if err := requireRuntime(rt); err != nil {
 		return nil, err
 	}
+	release, err := beginContentMutation(rt, req.SourceFile, "", req.Preview)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	if strings.TrimSpace(req.SourceFile) == "" || strings.TrimSpace(req.DestinationFile) == "" {
 		return nil, svcerr.New(codes.ErrInvalidInput, "source and destination files are required")
 	}

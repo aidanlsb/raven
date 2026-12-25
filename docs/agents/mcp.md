@@ -559,6 +559,9 @@ first invocation:
 }
 ```
 
+Pass optional `if-match` with `content_hash` from `read` to abort with
+`CONFLICT` if the file changed. Omit it for ordinary single-writer use.
+
 Pass `dry-run` to preview a single-object write without applying it:
 
 ```json

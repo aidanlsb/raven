@@ -31,6 +31,7 @@ type WriteRequest struct {
 	FieldValues map[string]fieldvalue.FieldValue
 	TemplateID  string
 	CreateOnly  bool
+	IfMatch     string
 }
 
 type WriteResult struct {
@@ -74,11 +75,21 @@ func Write(rt *vaultruntime.Runtime, req WriteRequest) (*WriteResult, error) {
 		return nil, err
 	}
 
+	release, err := beginContentMutation(rt, plan.filePath, req.IfMatch, false)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+
 	if pages.Exists(rt.VaultPath, plan.resolvedTargetPath) {
 		if req.CreateOnly {
 			return nil, svcerr.New(codes.ErrFileExists, fmt.Sprintf("file already exists: %s.md", plan.resolvedSlugPath)).WithSuggestion("Choose a different title, or use `rvn open <reference>` to open the existing object")
 		}
 		return writeExistingObject(rt, req, plan, fieldValues)
+	}
+	if strings.TrimSpace(req.IfMatch) != "" {
+		return nil, svcerr.New(codes.ErrFileNotFound, fmt.Sprintf("file does not exist: %s", plan.relPath)).
+			WithSuggestion("Re-read the file and retry with the current content_hash")
 	}
 	return writeNewObject(rt, req, typeDef, targetPath, fieldValues)
 }

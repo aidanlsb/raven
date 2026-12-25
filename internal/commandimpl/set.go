@@ -89,6 +89,9 @@ func HandleSet(_ context.Context, req commandexec.Request) commandexec.Result {
 	allUpdates := mergeFieldInputs(updates, typedUpdates)
 
 	if stdinMode {
+		if failure := rejectBulkIfMatch(req.Args, true); failure.Error != nil {
+			return failure.WithAttemptedIDs("references", references)
+		}
 		if len(references) == 0 {
 			message, suggestion := setMissingBulkReferences(req.Caller)
 			return commandexec.Failure("MISSING_ARGUMENT", message, nil, suggestion)
@@ -113,6 +116,7 @@ func HandleSet(_ context.Context, req commandexec.Request) commandexec.Result {
 		Reference:    reference,
 		TypedUpdates: allUpdates,
 		Preview:      req.Preview,
+		IfMatch:      ifMatchArg(req.Args),
 	}
 	if req.Preview {
 		serviceResult, err := objectsvc.SetByReference(sess.Runtime(), setReq)
@@ -172,6 +176,7 @@ func HandleUnset(_ context.Context, req commandexec.Request) commandexec.Result 
 		result, err := objectsvc.UnsetByReference(rt, objectsvc.UnsetByReferenceRequest{
 			Reference: reference,
 			Fields:    fields,
+			IfMatch:   ifMatchArg(req.Args),
 		})
 		if err != nil {
 			return nil, mutation.ChangeSet{}, err

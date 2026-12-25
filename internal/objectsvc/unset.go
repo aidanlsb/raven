@@ -17,6 +17,7 @@ type unsetObjectFileRequest struct {
 	FilePath string
 	ObjectID string
 	Fields   []string
+	IfMatch  string
 }
 
 type unsetObjectFileResult struct {
@@ -38,6 +39,12 @@ func unsetObjectFile(rt *vaultruntime.Runtime, req unsetObjectFileRequest) (*uns
 	if err := mutationguard.ValidateContentMutationFilePath(rt.VaultPath, rt.VaultCfg, req.FilePath); err != nil {
 		return nil, err
 	}
+
+	release, err := beginContentMutation(rt, req.FilePath, req.IfMatch, false)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 
 	content, err := os.ReadFile(req.FilePath)
 	if err != nil {

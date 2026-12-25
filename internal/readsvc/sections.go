@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/aidanlsb/raven/internal/contenthash"
 	"github.com/aidanlsb/raven/internal/model"
 	"github.com/aidanlsb/raven/internal/parser"
 	"github.com/aidanlsb/raven/internal/refresolve"
@@ -17,6 +18,7 @@ type SectionsResult struct {
 	ObjectID     string
 	FileObjectID string
 	Path         string
+	ContentHash  string
 	Sections     []model.Section
 }
 
@@ -100,6 +102,7 @@ func ReadSections(rt *vaultruntime.Runtime, reference string) (*SectionsResult, 
 		ObjectID:     resolved.ObjectID,
 		FileObjectID: resolved.FileObjectID,
 		Path:         relPath,
+		ContentHash:  contenthash.Sum(contentBytes),
 		Sections:     sections,
 	}, nil
 }
