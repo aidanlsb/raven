@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/commandexec"
@@ -244,6 +247,12 @@ func TestReindexReusesAndInvalidatesEmbeddings(t *testing.T) {
 		{name: "unchanged", want: "cached=5 embedded=0 missing=0"},
 		{name: "one section edited", before: func() {
 			v.WriteFile("projects/plan.md", "---\ntype: project\ntitle: Plan\n---\n# Plan\n\n## Money\n\nA new fee.\n\n## People\n\nWho to recruit first.\n")
+			// Reindex compares whole seconds, so an edit in the same second as
+			// the first run would look unchanged.
+			later := time.Now().Add(2 * time.Second)
+			if err := os.Chtimes(filepath.Join(v.Path, "projects/plan.md"), later, later); err != nil {
+				t.Fatal(err)
+			}
 		}, want: "cached=4 embedded=1 missing=0"},
 		{name: "full", args: map[string]any{"full": true}, want: "cached=0 embedded=5 missing=0"},
 		{name: "model changed, files unchanged", before: func() {
