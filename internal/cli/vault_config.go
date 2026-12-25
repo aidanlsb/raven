@@ -128,6 +128,11 @@ func renderVaultConfigShow(_ *cobra.Command, result commandexec.Result) error {
 		if data.Embeddings.APIKeyEnv != "" {
 			fmt.Printf("%s %s\n", ui.Hint("embeddings api_key_env:"), data.Embeddings.APIKeyEnv)
 		}
+		state := "absent"
+		if data.Embeddings.DatabasePresent {
+			state = "present"
+		}
+		fmt.Printf("%s %s %s\n", ui.Hint("embeddings db:"), data.Embeddings.Database, ui.Hint("("+state+")"))
 	}
 	fmt.Printf("%s %v\n", ui.Hint("queries:"), data.QueriesCount)
 

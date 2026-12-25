@@ -1,6 +1,8 @@
 package vaultconfigsvc
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/aidanlsb/raven/internal/codes"
@@ -32,8 +34,10 @@ type DeletionInfo struct {
 
 // EmbeddingsInfo is a view of the effective search.embeddings configuration.
 type EmbeddingsInfo struct {
-	Endpoint  string `json:"endpoint"`
-	APIKeyEnv string `json:"api_key_env,omitempty"`
+	Endpoint        string `json:"endpoint"`
+	APIKeyEnv       string `json:"api_key_env,omitempty"`
+	Database        string `json:"database"`
+	DatabasePresent bool   `json:"database_present"`
 }
 
 // ShowResult contains the full vault configuration summary.
@@ -137,8 +141,10 @@ func Show(rt *vaultruntime.Runtime) (*ShowResult, error) {
 	var embeddings *EmbeddingsInfo
 	if embeddingsCfg := cfg.GetEmbeddingsConfig(); embeddingsCfg != nil {
 		embeddings = &EmbeddingsInfo{
-			Endpoint:  embeddingsCfg.Endpoint,
-			APIKeyEnv: embeddingsCfg.APIKeyEnv,
+			Endpoint:        embeddingsCfg.Endpoint,
+			APIKeyEnv:       embeddingsCfg.APIKeyEnv,
+			Database:        ".raven/embeddings.db",
+			DatabasePresent: embeddingsDatabasePresent(rt.VaultPath),
 		}
 	}
 	return &ShowResult{
@@ -159,6 +165,11 @@ func Show(rt *vaultruntime.Runtime) (*ShowResult, error) {
 		ProtectedPrefixesUsed:  len(protected) > 0,
 		ExcludeUsed:            len(exclude) > 0,
 	}, nil
+}
+
+func embeddingsDatabasePresent(vaultPath string) bool {
+	_, err := os.Stat(filepath.Join(vaultPath, ".raven", "embeddings.db"))
+	return err == nil
 }
 
 // GetDirectories returns the directories configuration view and metadata.

@@ -211,8 +211,8 @@ Text mentions instead of real traits:
 raven_invoke(command="search", args={"query":"@todo pricing"})
 ```
 
-If the vault configures `search.embeddings.endpoint`, search also matches by
-meaning. Pass `mode` to choose:
+If the vault configures `search.embeddings.endpoint`, run `embed` after
+`reindex`, then search also matches by meaning. Pass `mode` to choose:
 
 ```text
 raven_invoke(command="search", args={"query":"how do we decide pricing", "mode":"semantic"})

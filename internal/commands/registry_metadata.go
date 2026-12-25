@@ -92,7 +92,7 @@ func defaultCategoryForCommandID(commandID string) Category {
 		return CategoryContent
 	case "read", "open", "daily", "date":
 		return CategoryNavigation
-	case "check", "reindex", "version":
+	case "check", "reindex", "embed", "version":
 		return CategoryMaintenance
 	}
 	if commandID == "schema" || strings.HasPrefix(commandID, "schema_") ||

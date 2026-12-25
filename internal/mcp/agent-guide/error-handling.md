@@ -104,10 +104,10 @@ These apply only to vaults that use, or are asked to use, `search.embeddings`:
 - `EMBEDDING_FAILED`: the endpoint failed, or the vault has no embeddings yet. Read
   the suggestion. Use `mode` `keyword` if you need an answer now.
 - `EMBEDDINGS_UNAVAILABLE` warning: the endpoint failed. Search returned keyword
-  matches only, or `reindex` left some text without embeddings.
+  matches only, or `embed` left some text without embeddings.
 - `EMBEDDINGS_INCOMPLETE` warning: some text has no usable embedding, so matches by
   meaning may be missing. This includes a provider model or dimension change.
-  Run `reindex`, or `reindex` with `full` if the warning says so. `full` embeds
+  Run `embed`, or `embed` with `full` if the warning says so. `full` embeds
   the whole vault again, which can cost money, so ask the user first.
 
 ## 10. Trait update failures

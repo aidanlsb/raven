@@ -100,7 +100,7 @@ Use this loop each time you modify `schema.yaml`:
 1. change schema via CLI or manual edit
 2. run `rvn schema validate`
 3. run `rvn check`
-4. run `rvn reindex --full` after major schema changes (if you use `search.embeddings`, this embeds the whole vault again)
+4. run `rvn reindex --full` after major schema changes (if you use `search.embeddings`, run `rvn embed` afterward)
 
 This catches type/field/trait issues early and keeps the index aligned with the schema.
 

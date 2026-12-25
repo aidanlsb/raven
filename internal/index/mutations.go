@@ -83,11 +83,6 @@ func (d *Database) ClearAllData() error {
 	if err := deleteAllFilePathData(tx); err != nil {
 		return err
 	}
-	// Vectors are keyed by content hash, so clearing the file-path tables does
-	// not reach them.
-	if _, err := tx.Exec("DELETE FROM embeddings"); err != nil {
-		return err
-	}
 	if err := resetRevision(tx); err != nil {
 		return err
 	}

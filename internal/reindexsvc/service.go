@@ -14,12 +14,6 @@ type RunRequest struct {
 	Full    bool
 	DryRun  bool
 	Context context.Context
-
-	// Embed also embeds text that has no vector, when the vault configures an
-	// embedding provider. Automatic refreshes leave it unset so that ordinary
-	// reads and writes never wait on the provider.
-	Embed         bool
-	EmbedProgress EmbedProgress
 }
 
 type RunResult struct {
@@ -46,12 +40,6 @@ type RunResult struct {
 	WarningMessages []string
 
 	Revision index.Revision
-
-	// Embeddings is nil when the run did not embed.
-	Embeddings *EmbedResult
-	// EmbeddingWarning is set when the provider failed. The index is complete
-	// for keyword search.
-	EmbeddingWarning string
 }
 
 func (r *RunResult) Data() map[string]interface{} {
@@ -80,9 +68,6 @@ func (r *RunResult) Data() map[string]interface{} {
 		data["refs_resolved"] = r.RefsResolved
 		data["refs_unresolved"] = r.RefsUnresolved
 	}
-	if r.Embeddings != nil {
-		data["embeddings"] = r.Embeddings.Map()
-	}
 	return data
 }
 
@@ -101,18 +86,5 @@ func Run(rt *vaultruntime.Runtime, req RunRequest) (*RunResult, error) {
 	if err != nil {
 		return nil, err
 	}
-	result, err := apply(prep, plan)
-	if err != nil {
-		return nil, err
-	}
-
-	cfg := rt.VaultCfg.GetEmbeddingsConfig()
-	if req.Embed && !req.DryRun && cfg != nil {
-		ctx := prep.ctx
-		prep.Close()
-		if err := embedAfterRun(ctx, prep.vaultPath, *cfg, req.EmbedProgress, result); err != nil {
-			return nil, err
-		}
-	}
-	return result, nil
+	return apply(prep, plan)
 }

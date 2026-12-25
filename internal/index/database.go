@@ -17,12 +17,22 @@ import (
 // Database is the SQLite database handle.
 type Database struct {
 	db                      *sql.DB
+	vaultPath               string
 	dailyDirectory          string
 	autoResolveRefs         bool
 	lock                    *indexLock
 	resolverMu              sync.Mutex
 	referenceResolverCache  *referenceResolverCache
 	referenceResolverBuilds int
+}
+
+// VaultPath is the vault this index belongs to. It is empty for in-memory
+// databases.
+func (d *Database) VaultPath() string {
+	if d == nil {
+		return ""
+	}
+	return d.vaultPath
 }
 
 var (
@@ -100,7 +110,7 @@ func openDatabase(vaultPath string, allowIncompatible bool) (*Database, error) {
 		return nil, ErrIndexRebuildRequired
 	}
 
-	d := &Database{db: db, dailyDirectory: "daily", autoResolveRefs: true}
+	d := &Database{db: db, vaultPath: vaultPath, dailyDirectory: "daily", autoResolveRefs: true}
 	if err := d.initialize(isNewDB); err != nil {
 		db.Close()
 		return nil, err

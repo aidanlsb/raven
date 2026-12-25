@@ -28,7 +28,7 @@ directories:
 auto_reindex: true
 
 # Search by meaning (optional). Without this block, search is keyword-only.
-# Run 'rvn reindex' after changing it. The endpoint receives note text.
+# Run 'rvn reindex' and then 'rvn embed' after changing it. The endpoint receives note text.
 # Raven posts to <endpoint>/embeddings with input and input_type.
 # search:
 #   embeddings:

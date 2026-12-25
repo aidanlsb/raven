@@ -1,7 +1,7 @@
 id: raven-maintenance
 title: Raven Maintenance
-version: 5
-summary: Vault health checks, reindexing, and data import.
+version: 6
+summary: Vault health checks, reindexing, embedding refresh, and data import.
 entry: body.md
 references:
   - references/check-workflow.md
@@ -12,6 +12,7 @@ coverage:
     - check fix
     - check create-missing
     - reindex
+    - embed
     - import
     - vault stats
 execution:

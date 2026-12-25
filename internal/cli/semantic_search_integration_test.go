@@ -10,7 +10,7 @@ import (
 )
 
 // TestIntegration_SemanticSearch runs the real binary against a fake embedding
-// server: reindex, hybrid search, and both provider-failure paths.
+// server: reindex, embed, hybrid search, and both provider-failure paths.
 func TestIntegration_SemanticSearch(t *testing.T) {
 	t.Parallel()
 	embedder := testutil.NewFakeEmbedder(t)
@@ -22,6 +22,7 @@ func TestIntegration_SemanticSearch(t *testing.T) {
 		Build()
 
 	v.RunCLI("reindex").MustSucceed(t)
+	v.RunCLI("embed").MustSucceed(t)
 
 	result := v.RunCLI("search", "pricing")
 	result.MustSucceed(t)

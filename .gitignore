@@ -33,5 +33,5 @@ coverage.out
 .env
 .env.local
 
-# Raven index (derived, not source of truth)
+# Raven index and embeddings cache (derived, not source of truth)
 .raven/
