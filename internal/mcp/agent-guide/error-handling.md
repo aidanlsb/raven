@@ -115,6 +115,7 @@ These apply only to vaults that use, or are asked to use, `search.embeddings`:
   meaning may be missing. This includes a provider model or dimension change.
   Run `embed`, or `embed` with `full` if the warning says so. `full` embeds
   the whole vault again, which can cost money, so ask the user first.
+  `concurrency` defaults to 2 and must be at least 1.
 
 ## 10. Trait update failures
 

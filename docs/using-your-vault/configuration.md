@@ -363,6 +363,9 @@ configured, because it decides where note text and the named API key go.
 After you add or change this block, run `rvn reindex` and then `rvn embed`. The
 first embed can be slow. Later `rvn embed` runs reuse vectors whose content hash
 and model already exist, and send only new or changed text to the endpoint.
+`rvn embed` sorts pending texts by length before batching, and `--concurrency`
+(default 2, minimum 1) overlaps embedding requests. Writes to
+`.raven/embeddings.db` stay serialized.
 
 `rvn embed --full` discards `.raven/embeddings.db` and embeds the whole vault
 again. `rvn reindex --full` rebuilds the index and leaves cached vectors in

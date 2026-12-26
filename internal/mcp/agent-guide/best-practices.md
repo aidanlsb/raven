@@ -9,7 +9,8 @@
   Use `raven_invoke(command="reindex")` when `auto_reindex` is false, a
   `DATABASE_OUTDATED` warning remains, or `check` reports `stale_index`.
   When `search.embeddings` is configured, run `embed` after reindex to refresh
-  `.raven/embeddings.db`.
+  `.raven/embeddings.db`. Pass `concurrency` to bound overlapping batches
+  (default 2, minimum 1).
 
 3. Prefer explicit, schema-safe writes.
 - Use `raven_invoke` with commands like `new`, `write`, `set`, `edit`, `move`, `section_create`, `section_move`, `section_rename`, `section_delete`, and `delete`.

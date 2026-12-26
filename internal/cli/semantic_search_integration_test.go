@@ -43,3 +43,18 @@ func TestIntegration_SemanticSearch(t *testing.T) {
 	}
 	v.RunCLI("search", "customer", "--mode", "semantic").MustFail(t, "EMBEDDING_FAILED")
 }
+
+func TestIntegration_EmbedConcurrencyFlag(t *testing.T) {
+	t.Parallel()
+	embedder := testutil.NewFakeEmbedder(t)
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.MinimalSchema()).
+		WithRavenYAML(embedder.VaultConfig()).
+		WithFile("notes/money.md", "What each customer should cost.\n").
+		Build()
+
+	v.RunCLI("reindex").MustSucceed(t)
+	v.RunCLI("embed", "--concurrency", "0").MustFail(t, "INVALID_INPUT")
+	v.RunCLI("embed", "--concurrency", "-1").MustFail(t, "INVALID_INPUT")
+	v.RunCLI("embed", "--concurrency", "2").MustSucceed(t)
+}

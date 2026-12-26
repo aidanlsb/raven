@@ -62,6 +62,7 @@ configured, refresh vectors separately:
 
 - Incremental embed (reuse cached hashes): `rvn embed --json`
 - Rebuild `.raven/embeddings.db`: `rvn embed --full --json`
+- Overlap embedding batches: `rvn embed --concurrency 4 --json` (`concurrency` defaults to 2 and must be at least 1)
 
 ## Data import
 

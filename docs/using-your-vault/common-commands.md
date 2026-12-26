@@ -694,11 +694,14 @@ Reindex never contacts an embedding endpoint and never writes
 Refresh semantic-search vectors in `.raven/embeddings.db`. Run this after
 `rvn reindex` when `raven.yaml` sets `search.embeddings`. Incremental embed
 reuses vectors whose content hash and model already exist, embeds only new or
-changed text, and prunes stale rows.
+changed text, and prunes stale rows. Pending texts are sorted by length before
+batching so a local transformer is not padded across short and long notes.
+`--concurrency` (default 2) bounds how many batches are requested at once.
 
 ```bash
 rvn embed                                        # Embed missing or changed text
 rvn embed --full                                 # Rebuild .raven/embeddings.db
+rvn embed --concurrency 4                        # Request up to 4 batches at once
 ```
 
 Applied Raven mutations are guarded by a disposable changed-file journal at

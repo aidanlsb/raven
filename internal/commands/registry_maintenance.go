@@ -149,6 +149,12 @@ embed writes vectors for the new identity instead of mixing incompatible ones.
 Use --full to discard .raven/embeddings.db and embed the whole vault again.
 That can be slow on a local endpoint and costs money on a hosted one.
 
+Pending texts are sorted by length before they are sliced into batches, so a
+local transformer is not padded to the longest note in a mixed batch.
+--concurrency (default 2, minimum 1) bounds how many batches are requested at
+once. The first batch still runs alone so a model or dimension change can
+restart cleanly. Writes to .raven/embeddings.db stay on one writer.
+
 embed does not rebuild .raven/index.db. Run rvn reindex first when the index
 is stale. Batches are saved as they finish, so running embed again resumes an
 interrupted pass. If the provider fails, the command still succeeds with an
@@ -160,9 +166,11 @@ does not create .raven/embeddings.db until embed runs.`,
 		Examples: []string{
 			"rvn embed --json",
 			"rvn embed --full --json",
+			"rvn embed --concurrency 4 --json",
 		},
 		Flags: []FlagMeta{
 			{Name: "full", Description: "Rebuild .raven/embeddings.db from scratch", Type: FlagTypeBool},
+			{Name: "concurrency", Description: "Maximum number of embedding batches to request at once (default 2, minimum 1)", Type: FlagTypeInt, Default: "2"},
 		},
 		UseCases: []string{
 			"Embed new or changed vault text for semantic search",

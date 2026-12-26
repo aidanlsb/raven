@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // embedderConcepts gives the fake embedder synonyms: words in one group share a
@@ -23,12 +24,19 @@ var embedderConcepts = [][]string{
 type FakeEmbedder struct {
 	server *httptest.Server
 
-	mu     sync.Mutex
-	texts  []string
-	status int
-	reject string
-	dims   int
-	model  string
+	mu            sync.Mutex
+	texts         []string
+	batches       [][]string
+	status        int
+	reject        string
+	dims          int
+	model         string
+	delay         time.Duration
+	failAfter     int
+	requests      int
+	inFlight      int
+	maxConcurrent int
+	cancelled     int
 }
 
 // NewFakeEmbedder starts a server that stops when the test ends.
@@ -80,13 +88,50 @@ func (f *FakeEmbedder) TakeTexts() []string {
 	defer f.mu.Unlock()
 	texts := f.texts
 	f.texts = nil
+	f.batches = nil
 	return texts
 }
 
-func (f *FakeEmbedder) serve(w http.ResponseWriter, r *http.Request) {
+// TakeBatches returns each successful request's input since the last call.
+func (f *FakeEmbedder) TakeBatches() [][]string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	batches := f.batches
+	f.batches = nil
+	f.texts = nil
+	return batches
+}
 
+// SetDelay slows every request so concurrent callers can overlap.
+func (f *FakeEmbedder) SetDelay(delay time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.delay = delay
+}
+
+// FailAfter makes later requests fail with HTTP 500 after n successful ones.
+// Zero disables the limit.
+func (f *FakeEmbedder) FailAfter(n int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failAfter = n
+}
+
+// MaxConcurrent is the peak number of overlapping requests seen so far.
+func (f *FakeEmbedder) MaxConcurrent() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.maxConcurrent
+}
+
+// Cancelled is the number of requests that stopped because the client hung up.
+func (f *FakeEmbedder) Cancelled() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.cancelled
+}
+
+func (f *FakeEmbedder) serve(w http.ResponseWriter, r *http.Request) {
 	var request struct {
 		Input     []string `json:"input"`
 		InputType string   `json:"input_type"`
@@ -99,25 +144,70 @@ func (f *FakeEmbedder) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if f.status != 0 {
-		http.Error(w, "provider failure", f.status)
+
+	f.mu.Lock()
+	f.inFlight++
+	if f.inFlight > f.maxConcurrent {
+		f.maxConcurrent = f.inFlight
+	}
+	delay := f.delay
+	status := f.status
+	reject := f.reject
+	failAfter := f.failAfter
+	dims := f.dims
+	f.mu.Unlock()
+	defer func() {
+		f.mu.Lock()
+		f.inFlight--
+		f.mu.Unlock()
+	}()
+
+	f.mu.Lock()
+	f.requests++
+	reqNum := f.requests
+	if status == 0 && failAfter > 0 && reqNum > failAfter {
+		status = http.StatusInternalServerError
+	}
+	f.mu.Unlock()
+
+	if status != 0 {
+		http.Error(w, "provider failure", status)
 		return
 	}
+
+	if delay > 0 {
+		timer := time.NewTimer(delay)
+		select {
+		case <-r.Context().Done():
+			timer.Stop()
+			f.mu.Lock()
+			f.cancelled++
+			f.mu.Unlock()
+			return
+		case <-timer.C:
+		}
+	}
+
 	data := make([]map[string]any, len(request.Input))
 	for i, text := range request.Input {
-		if f.reject != "" && strings.Contains(text, f.reject) {
+		if reject != "" && strings.Contains(text, reject) {
 			http.Error(w, "input rejected", http.StatusBadRequest)
 			return
 		}
-		data[i] = map[string]any{"index": i, "embedding": f.vector(text)}
+		data[i] = map[string]any{"index": i, "embedding": embedderVector(text, dims)}
 	}
+
+	f.mu.Lock()
 	f.texts = append(f.texts, request.Input...)
-	_ = json.NewEncoder(w).Encode(map[string]any{"model": f.model, "data": data})
+	f.batches = append(f.batches, append([]string(nil), request.Input...))
+	model := f.model
+	f.mu.Unlock()
+	_ = json.NewEncoder(w).Encode(map[string]any{"model": model, "data": data})
 }
 
-func (f *FakeEmbedder) vector(text string) []float32 {
-	vector := make([]float32, f.dims)
-	vector[f.dims-1] = 0.1 // keeps texts with no known concept non-zero
+func embedderVector(text string, dims int) []float32 {
+	vector := make([]float32, dims)
+	vector[dims-1] = 0.1 // keeps texts with no known concept non-zero
 	words := strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
 		return (r < 'a' || r > 'z') && (r < '0' || r > '9')
 	})

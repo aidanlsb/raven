@@ -73,10 +73,19 @@ func HandleEmbed(ctx context.Context, req commandexec.Request) commandexec.Resul
 	defer sess.Close()
 	rt := sess.Runtime()
 
+	concurrency := 0
+	if n, ok := intArg(req.Args, "concurrency"); ok {
+		if n < 1 {
+			return commandexec.Failure(codes.ErrInvalidInput, "--concurrency must be at least 1", nil, "Pass --concurrency 1 or higher")
+		}
+		concurrency = n
+	}
+
 	start := time.Now()
 	result, err := embedsvc.Run(ctx, rt, embedsvc.RunRequest{
-		Full:     boolArg(req.Args, "full"),
-		Progress: req.Progress,
+		Full:        boolArg(req.Args, "full"),
+		Concurrency: concurrency,
+		Progress:    req.Progress,
 	})
 	if err != nil {
 		return commandexec.FromServiceError(err)

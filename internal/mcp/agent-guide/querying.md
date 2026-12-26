@@ -212,7 +212,8 @@ raven_invoke(command="search", args={"query":"@todo pricing"})
 ```
 
 If the vault configures `search.embeddings.endpoint`, run `embed` after
-`reindex` to enable semantic search. Pass `mode` to choose:
+`reindex` to enable semantic search. `embed` accepts `full` and `concurrency`
+(default 2, minimum 1). Pass `mode` to choose:
 
 ```text
 raven_invoke(command="search", args={"query":"how do we decide pricing", "mode":"semantic"})

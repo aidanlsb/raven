@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `rvn embed --concurrency` (MCP and `rvn api`: `concurrency`) bounds how many
+  embedding batches are requested at once. The default is 2, and values below 1
+  fail with `INVALID_INPUT`. The first batch still runs alone so a model or
+  dimension change can restart cleanly. Writes to `.raven/embeddings.db` stay
+  on one writer.
+
+### Changed
+- `rvn embed` sorts pending texts by length, with a deterministic hash
+  tie-break, before slicing them into batches. Local transformer providers
+  then pad a batch to similar-length notes instead of mixing short and long
+  text.
+
 ## [v0.4.0] - 2026-12-25
 
 ### Added
