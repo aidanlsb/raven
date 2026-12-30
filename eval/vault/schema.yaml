@@ -1,0 +1,79 @@
+version: 1
+
+types:
+  person:
+    description: People at Northline Studio
+    default_path: person/
+    name_field: name
+    fields:
+      name: { type: string, required: true }
+      email: { type: string }
+      role: { type: string }
+      team: { type: string }
+      status: { type: enum, values: [active, departed], default: active }
+
+  project:
+    description: Delivery work
+    default_path: project/
+    name_field: title
+    fields:
+      title: { type: string, required: true }
+      status: { type: enum, values: [active, paused, completed, abandoned], default: active }
+      owner: { type: ref, target: person }
+      started: { type: date }
+
+  meeting:
+    description: Working sessions
+    default_path: meeting/
+    name_field: title
+    fields:
+      title: { type: string, required: true }
+      date: { type: date }
+      project: { type: ref, target: project }
+      attendees: { type: "ref[]", target: person }
+
+  decision:
+    description: Recorded choices
+    default_path: decision/
+    name_field: title
+    fields:
+      title: { type: string, required: true }
+      status: { type: enum, values: [proposed, accepted, superseded, rejected] }
+      date: { type: date }
+      project: { type: ref, target: project }
+      supersedes: { type: ref, target: decision }
+      decided_by: { type: ref, target: person }
+
+  issue:
+    description: Tracked problems and work items
+    default_path: issue/
+    name_field: title
+    fields:
+      title: { type: string, required: true }
+      status: { type: enum, values: [open, blocked, closed] }
+      project: { type: ref, target: project }
+      assignee: { type: ref, target: person }
+      severity: { type: enum, values: [low, medium, high, critical] }
+
+  doc:
+    description: Specs, runbooks, and policies
+    default_path: doc/
+    name_field: title
+    fields:
+      title: { type: string, required: true }
+      project: { type: ref, target: project }
+      kind: { type: enum, values: [spec, runbook, policy, notes] }
+
+traits:
+  due:
+    type: date
+  todo:
+    type: enum
+    values: [todo, done]
+    default: todo
+  priority:
+    type: enum
+    values: [low, medium, high]
+    default: medium
+  highlight:
+    type: boolean

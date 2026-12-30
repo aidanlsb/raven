@@ -299,6 +299,7 @@ where they're stored via `directories.daily` in `raven.yaml`. See the
 - [Import](docs/vault-management/import.md)
 - [MCP Reference](docs/agents/mcp.md)
 - [Local HTTP API](docs/agents/local-api.md): companion UIs attach to `rvn api` and poll `GET /v1/revision` for vault changes. There is no event stream.
+- [Agent eval suite](docs/agents/eval.md): fixture vault and runner for agent correctness and cost.
 
 You can also browse the docs from the CLI:
 

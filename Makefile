@@ -1,4 +1,4 @@
-.PHONY: all build test test-integration test-all vuln lint fmt check clean install hooks-install hooks-uninstall release-preflight release-next release-auto release-changelog release-tag release
+.PHONY: all build test test-integration test-all vuln lint fmt check clean install hooks-install hooks-uninstall release-preflight release-next release-auto release-changelog release-tag release eval eval-check
 
 COVERAGE_DIR := .tmp/coverage
 COVERAGE_PROFILE := $(COVERAGE_DIR)/unit.out
@@ -31,6 +31,15 @@ test-integration:
 
 # Run all tests (unit + integration)
 test-all: test test-integration
+
+# Validate the agent eval fixture and cases. Does not call a model.
+eval-check:
+	go run ./eval/cmd/eval --check
+
+# Run the agent eval suite. Needs a chat model; not part of CI or make test.
+# Usage: make eval EVAL_ARGS='--modes files,keyword --judge'
+eval: build
+	go run ./eval/cmd/eval $(EVAL_ARGS)
 
 # Scan source and dependencies for reachable known vulnerabilities
 vuln:

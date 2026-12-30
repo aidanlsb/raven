@@ -1,0 +1,15 @@
+directories:
+  daily: daily/
+  type: type/
+  page: page/
+  template: templates/
+
+auto_reindex: true
+
+queries:
+  active-projects:
+    query: type:project .status==active
+    description: Active projects
+  open-issues:
+    query: type:issue .status==open
+    description: Open issues

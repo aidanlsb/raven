@@ -82,3 +82,6 @@ sections:
       local-api:
         title: Local HTTP API
         path: local-api.md
+      eval:
+        title: Agent eval suite
+        path: eval.md
