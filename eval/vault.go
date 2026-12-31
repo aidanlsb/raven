@@ -48,6 +48,9 @@ func CopyVault(src, dest string) error {
 		if rel == "." {
 			return os.MkdirAll(dest, 0o755)
 		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("symlink in vault copy: %s", rel)
+		}
 		base := info.Name()
 		if info.IsDir() && (base == ".raven" || base == ".trash" || base == ".git") {
 			return filepath.SkipDir

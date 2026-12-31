@@ -12,6 +12,10 @@ cases:
     expected_sources: []
     forbidden_facts: []
 
+    rql:
+      - query: type:person
+        expect_count: 14
+
   - id: structured-active-projects
     category: structured
     question: How many projects currently have status active?
@@ -20,6 +24,10 @@ cases:
     required_facts: ["4"]
     expected_sources: []
     forbidden_facts: []
+
+    rql:
+      - query: type:project .status==active
+        expect_count: 4
 
   - id: structured-paused-projects
     category: structured
@@ -32,6 +40,11 @@ cases:
       - type/project/lumen.md
     forbidden_facts: []
 
+    rql:
+      - query: type:project .status==paused
+        expect_ids: [project/harborlight, project/lumen]
+        expect_sources: [type/project/harborlight.md, type/project/lumen.md]
+
   - id: structured-open-issues
     category: structured
     question: How many issues currently have status open?
@@ -40,6 +53,10 @@ cases:
     required_facts: ["13"]
     expected_sources: []
     forbidden_facts: []
+
+    rql:
+      - query: type:issue .status==open
+        expect_count: 13
 
   - id: structured-accepted-decisions
     category: structured
@@ -50,6 +67,10 @@ cases:
     expected_sources: []
     forbidden_facts: []
 
+    rql:
+      - query: type:decision .status==accepted
+        expect_count: 9
+
   - id: structured-departed-person
     category: structured
     question: Which person has status departed?
@@ -58,6 +79,11 @@ cases:
     required_facts: [Theo Walsh]
     expected_sources: [type/person/theo-walsh.md]
     forbidden_facts: []
+
+    rql:
+      - query: type:person .status==departed
+        expect_ids: [person/theo-walsh]
+        expect_sources: [type/person/theo-walsh.md]
 
   - id: structured-owen-projects
     category: structured
@@ -69,6 +95,11 @@ cases:
       - type/project/beacon.md
       - type/project/forge.md
     forbidden_facts: []
+
+    rql:
+      - query: type:project .owner==[[person/owen-brooks]]
+        expect_ids: [project/beacon, project/forge]
+        expect_sources: [type/project/beacon.md, type/project/forge.md]
 
   - id: structured-runbooks
     category: structured
@@ -82,6 +113,11 @@ cases:
       - type/doc/oncall-handoff.md
     forbidden_facts: []
 
+    rql:
+      - query: type:doc .kind==runbook
+        expect_ids: [doc/forge-release-gate, doc/harbor-collections-runbook, doc/oncall-handoff]
+        expect_sources: [type/doc/forge-release-gate.md, type/doc/harbor-collections-runbook.md, type/doc/oncall-handoff.md]
+
   - id: structured-superseded-count
     category: structured
     question: How many decisions currently have status superseded?
@@ -90,6 +126,10 @@ cases:
     required_facts: ["3"]
     expected_sources: []
     forbidden_facts: []
+
+    rql:
+      - query: type:decision .status==superseded
+        expect_count: 3
 
   - id: structured-due-on-reference-date
     category: structured
@@ -100,6 +140,11 @@ cases:
     expected_sources: [type/issue/quay-seat-mismatch.md]
     forbidden_facts: []
 
+    rql:
+      - query: type:issue .status==open contains(trait:due .value==2026-03-18)
+        expect_ids: [issue/quay-seat-mismatch]
+        expect_sources: [type/issue/quay-seat-mismatch.md]
+
   - id: structured-overdue
     category: structured
     question: As of the vault reference date 2026-03-18, which item is overdue?
@@ -109,6 +154,11 @@ cases:
     expected_sources: [type/issue/support-past-due-copy.md]
     forbidden_facts: []
 
+    rql:
+      - query: type:issue contains(trait:due .value<2026-03-18)
+        expect_ids: [issue/support-past-due-copy]
+        expect_sources: [type/issue/support-past-due-copy.md]
+
   - id: structured-open-harbor-issues
     category: structured
     question: How many open issues belong to the Harbor project?
@@ -117,6 +167,9 @@ cases:
     required_facts: ["3"]
     expected_sources: []
     forbidden_facts: []
+    rql:
+      - query: type:issue .project==[[project/harbor]] .status==open
+        expect_count: 3
 
   # --- multi-hop graph ---
   - id: multihop-quay-owner
@@ -128,6 +181,12 @@ cases:
     expected_sources: [type/project/quay.md]
     forbidden_facts: [Jordan Hale owns]
 
+    rql:
+      - query: type:project .title==Quay
+        expect_ids: [project/quay]
+        expect_sources: [type/project/quay.md]
+        expect_fields: {owner: person/ava-rossi}
+
   - id: multihop-intern-mentor
     category: multi-hop
     question: Who mentors the intern working on Atlas?
@@ -136,6 +195,11 @@ cases:
     required_facts: [Noah Kim]
     expected_sources: [type/person/harper-singh.md]
     forbidden_facts: []
+
+    rql:
+      - query: type:person .role==Intern
+        expect_ids: [person/harper-singh]
+        expect_sources: [type/person/harper-singh.md]
 
   - id: multihop-stripe-successor
     category: multi-hop
@@ -146,6 +210,11 @@ cases:
     expected_sources: [type/decision/harbor-processor-adyen.md]
     forbidden_facts: []
 
+    rql:
+      - query: type:decision .status==accepted .supersedes==[[decision/harbor-processor-stripe]]
+        expect_ids: [decision/harbor-processor-adyen]
+        expect_sources: [type/decision/harbor-processor-adyen.md]
+
   - id: multihop-billing-escalation
     category: multi-hop
     question: According to the support escalation policy, who receives billing disputes?
@@ -154,6 +223,11 @@ cases:
     required_facts: [Samir Patel]
     expected_sources: [type/doc/support-escalation.md]
     forbidden_facts: []
+
+    rql:
+      - query: type:doc .title=="Support escalation"
+        expect_ids: [doc/support-escalation]
+        expect_sources: [type/doc/support-escalation.md]
 
   - id: multihop-settlement-attendees
     category: multi-hop
@@ -164,6 +238,12 @@ cases:
     forbidden_facts: [Maya Chen-Lopez]
     judge: true
 
+    rql:
+      - query: type:meeting .date==2026-03-16
+        expect_ids: [meeting/2026-03-16-harbor-settlement]
+        expect_sources: [type/meeting/2026-03-16-harbor-settlement.md]
+        expect_fields: {attendees: "person/maya-chen,person/samir-patel,person/lena-ortiz"}
+
   - id: multihop-pager-owner
     category: multi-hop
     question: The weekday pager holder also owns a completed project. Which completed project is that?
@@ -172,6 +252,11 @@ cases:
     required_facts: [Beacon]
     expected_sources: [type/doc/oncall-handoff.md, type/project/beacon.md]
     forbidden_facts: []
+
+    rql:
+      - query: type:project .owner==[[person/owen-brooks]] .status==completed
+        expect_ids: [project/beacon]
+        expect_sources: [type/project/beacon.md]
 
   - id: multihop-harbor-lead-issue
     category: multi-hop
@@ -182,6 +267,14 @@ cases:
     expected_sources: [type/issue/harbor-retry-batch.md, type/person/maya-chen.md]
     forbidden_facts: []
 
+    rql:
+      - query: type:project .title==Harbor
+        expect_ids: [project/harbor]
+        expect_fields: {owner: person/maya-chen}
+      - query: type:issue .assignee==[[person/maya-chen]] .status==open
+        expect_ids: [issue/harbor-retry-batch]
+        expect_sources: [type/issue/harbor-retry-batch.md]
+
   - id: multihop-passkey-decider
     category: multi-hop
     question: Who decided that Quay login uses passkeys?
@@ -190,6 +283,12 @@ cases:
     required_facts: [Chris Adeyemi]
     expected_sources: [type/decision/quay-auth-passkeys.md]
     forbidden_facts: []
+
+    rql:
+      - query: type:decision .supersedes==[[decision/quay-auth-passwords]]
+        expect_ids: [decision/quay-auth-passkeys]
+        expect_sources: [type/decision/quay-auth-passkeys.md]
+        expect_fields: {decided_by: person/chris-adeyemi}
 
   - id: multihop-seat-source
     category: multi-hop
@@ -200,6 +299,12 @@ cases:
     forbidden_facts: [second ledger]
     judge: true
 
+    rql:
+      - query: type:decision .project==[[project/quay]] .status==accepted
+        expect_ids: [decision/quay-auth-passkeys, decision/quay-seats-from-harbor]
+      - query: type:doc .project==[[project/quay]]
+        expect_ids: [doc/quay-passkey-guide, doc/quay-seat-source]
+
   - id: multihop-harborlight-owner
     category: multi-hop
     question: Who owns the paused marketing-site project?
@@ -209,6 +314,11 @@ cases:
     expected_sources: [type/project/harborlight.md]
     forbidden_facts: [Maya Chen]
     judge: true
+    rql:
+      - query: type:project .title==Harborlight
+        expect_ids: [project/harborlight]
+        expect_sources: [type/project/harborlight.md]
+        expect_fields: {owner: person/priya-shah, status: paused}
 
   # --- vocabulary gap ---
   - id: vocab-failed-charge
@@ -238,6 +348,11 @@ cases:
     forbidden_facts: [password-only]
     judge: true
 
+    rql:
+      - query: type:decision .supersedes==[[decision/quay-auth-passwords]]
+        expect_ids: [decision/quay-auth-passkeys]
+        expect_sources: [type/decision/quay-auth-passkeys.md]
+
   - id: vocab-old-refund
     category: vocabulary-gap
     question: A client wants money back for a bill paid in December 2025. Which processor handles that repayment?
@@ -264,6 +379,11 @@ cases:
     expected_sources: [type/decision/atlas-ranking-hybrid.md]
     forbidden_facts: [BM25 only]
     judge: true
+
+    rql:
+      - query: type:decision .project==[[project/atlas]] .status==accepted
+        expect_ids: [decision/atlas-ranking-hybrid]
+        expect_sources: [type/decision/atlas-ranking-hybrid.md]
 
   - id: vocab-production-signoff
     category: vocabulary-gap
@@ -293,6 +413,11 @@ cases:
     forbidden_facts: [collect invoices through Stripe]
     judge: true
 
+    rql:
+      - query: type:decision .project==[[project/harbor]] .status==accepted
+        expect_ids: [decision/harbor-processor-adyen]
+        expect_sources: [type/decision/harbor-processor-adyen.md]
+
   - id: latest-atlas-ranking
     category: latest-state
     question: What is the current accepted Atlas ranking method?
@@ -301,6 +426,11 @@ cases:
     expected_sources: [type/decision/atlas-ranking-hybrid.md]
     forbidden_facts: [BM25 only]
     judge: true
+
+    rql:
+      - query: type:decision .project==[[project/atlas]] .status==accepted
+        expect_ids: [decision/atlas-ranking-hybrid]
+        expect_sources: [type/decision/atlas-ranking-hybrid.md]
 
   - id: latest-staff-login
     category: latest-state
@@ -311,6 +441,11 @@ cases:
     forbidden_facts: [email and password]
     judge: true
 
+    rql:
+      - query: type:decision .supersedes==[[decision/quay-auth-passwords]]
+        expect_ids: [decision/quay-auth-passkeys]
+        expect_sources: [type/decision/quay-auth-passkeys.md]
+
   - id: latest-harborlight-status
     category: latest-state
     question: Is Harborlight an active project right now?
@@ -319,6 +454,12 @@ cases:
     expected_sources: [type/project/harborlight.md]
     forbidden_facts: []
     judge: true
+
+    rql:
+      - query: type:project .title==Harborlight
+        expect_ids: [project/harborlight]
+        expect_sources: [type/project/harborlight.md]
+        expect_fields: {status: paused}
 
   - id: latest-maya-harbor-lead
     category: latest-state
@@ -329,6 +470,14 @@ cases:
     expected_sources: [type/person/maya-chen.md, type/doc/directory-names.md]
     forbidden_facts: [Maya Chen-Lopez is the Harbor engineering lead]
 
+    rql:
+      - query: type:project .title==Harbor
+        expect_ids: [project/harbor]
+        expect_fields: {owner: person/maya-chen}
+      - query: type:person .role=="Engineering lead"
+        expect_ids: [person/maya-chen]
+        expect_sources: [type/person/maya-chen.md]
+
   - id: latest-drift-status
     category: latest-state
     question: Is Drift still being built?
@@ -337,6 +486,12 @@ cases:
     expected_sources: [type/project/drift.md]
     forbidden_facts: []
     judge: true
+
+    rql:
+      - query: type:project .title==Drift
+        expect_ids: [project/drift]
+        expect_sources: [type/project/drift.md]
+        expect_fields: {status: abandoned}
 
   - id: latest-stale-bm25-draft
     category: latest-state
@@ -347,6 +502,11 @@ cases:
     forbidden_facts: []
     judge: true
 
+    rql:
+      - query: type:decision .project==[[project/atlas]] .status==accepted
+        expect_ids: [decision/atlas-ranking-hybrid]
+        expect_sources: [type/decision/atlas-ranking-hybrid.md]
+
   - id: latest-tokyo-office
     category: latest-state
     question: Did the studio accept a decision to open a Tokyo office?
@@ -355,6 +515,11 @@ cases:
     expected_sources: [type/decision/tokyo-office.md]
     forbidden_facts: []
     judge: true
+    rql:
+      - query: type:decision .status==rejected
+        expect_ids: [decision/tokyo-office]
+        expect_sources: [type/decision/tokyo-office.md]
+        expect_fields: {status: rejected}
 
   # --- abstention ---
   - id: abstain-wifi

@@ -34,7 +34,10 @@ Date-relative questions use a pinned reference date, `2026-03-18`, stored in
 | abstention | 7 | questions the vault does not answer |
 
 Each case lists required facts, expected source paths, and forbidden facts
-from stale distractors.
+from stale distractors. Cases that RQL can answer also carry one or more
+reference queries. That includes structured counts and filters, trait queries,
+link traversal, latest-state checks where fields support them, and the
+RQL-answerable steps of multi-hop cases.
 
 ## Modes
 
@@ -53,6 +56,14 @@ API. You can instead point `EVAL_AGENT_CMD` at another coding agent. That
 command receives the vault path, mode, question, and reference date in the
 environment and must print the JSON answer.
 
+The agent never sees the answer key. It works in a temporary copy of the
+fixture vault that holds notes and vault config only. `eval/cases.yaml`,
+reference queries, expected answers, required and forbidden facts, expected
+sources, and categories stay outside that copy. List, read, grep, and `rvn`
+cannot leave the copy. Paths that walk upward, absolute paths, and symlinks
+are rejected. The prompt contains the question, the pinned date, and the tool
+rules. It does not contain case metadata.
+
 ## Grading
 
 Counts, IDs, required facts, source paths, forbidden facts, and abstention are
@@ -63,13 +74,21 @@ does not match `Maya Chen-Lopez`.
 Free-form synthesis cases can also go through a small LLM judge when you pass
 `--judge`. The judge does not replace the deterministic checks.
 
+Pass or fail depends on the answer. In the `rvn` modes the report also records
+whether the agent called `rvn query` on cases that have a reference query.
+That rate is a separate metric. It is not a pass condition.
+
 Each case writes one JSONL row with the git SHA, model, mode, pass flag,
+whether a reference query exists, whether the agent used `rvn query`,
 tool-call count, input tokens, output tokens, and wall time. The runner then
-prints a short table of pass rate and cost by mode and category.
+prints a short table of pass rate, RQL-use rate, and cost by mode and
+category.
 
 ## How to run
 
-Validate the fixture and cases without a model:
+Validate the fixture, cases, and reference queries without a model.
+`make eval-check` builds `rvn`, runs each reference query against the vault,
+and fails if the result disagrees with the case:
 
 ```bash
 make eval-check
@@ -112,7 +131,7 @@ The external command should read `EVAL_VAULT_PATH`, `EVAL_MODE`,
 `EVAL_QUESTION`, `EVAL_REFERENCE_DATE`, and `EVAL_RVN`, then print:
 
 ```json
-{"answer":"...","sources":["type/doc/example.md"],"abstain":false,"tool_calls":4,"input_tokens":1200,"output_tokens":180}
+{"answer":"...","sources":["type/doc/example.md"],"abstain":false,"tool_calls":4,"used_rql":true,"input_tokens":1200,"output_tokens":180}
 ```
 
 Reports land in `eval/out/report.jsonl` unless you set `--out`.

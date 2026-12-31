@@ -15,6 +15,7 @@ const maxAgentTurns = 12
 type AgentResult struct {
 	Answer       AgentAnswer
 	ToolCalls    int
+	QueryCalls   int
 	InputTokens  int
 	OutputTokens int
 	Raw          string
@@ -40,14 +41,16 @@ func (r *Runner) Answer(c Case) (AgentResult, error) {
 	return r.answerLoop(c)
 }
 
-func (r *Runner) systemPrompt() string {
+// AgentPrompt is the only text the agent under evaluation receives besides
+// tool results. It contains the question, the pinned date, and tool rules.
+func AgentPrompt(question, referenceDay, mode string) (system, user string) {
 	var b strings.Builder
 	b.WriteString("You answer questions about a Raven vault. ")
 	b.WriteString("Today is ")
-	b.WriteString(r.ReferenceDay)
-	b.WriteString(". Treat that as the current date for due, overdue, and latest-state questions.\n")
+	b.WriteString(referenceDay)
+	b.WriteString(". Treat that as the current date for due and overdue questions.\n")
 	b.WriteString("Use the tools to inspect the vault. Do not invent facts.\n")
-	switch r.Tools.Mode {
+	switch mode {
 	case ModeFiles:
 		b.WriteString("Mode: files only. You may list, read, and grep Markdown files. rvn is not available.\n")
 	case ModeKeyword:
@@ -59,13 +62,14 @@ func (r *Runner) systemPrompt() string {
 	b.WriteString(`{"answer":"...","sources":["type/doc/example.md"],"abstain":false}` + "\n")
 	b.WriteString("If the vault does not contain the answer, set abstain to true and say the vault does not record it.\n")
 	b.WriteString("Cite vault-relative source paths. Prefer current accepted decisions over superseded ones.\n")
-	return b.String()
+	return b.String(), question
 }
 
 func (r *Runner) answerLoop(c Case) (AgentResult, error) {
+	system, user := AgentPrompt(c.Question, r.ReferenceDay, r.Tools.Mode)
 	messages := []ChatMessage{
-		{Role: "system", Content: r.systemPrompt()},
-		{Role: "user", Content: c.Question},
+		{Role: "system", Content: system},
+		{Role: "user", Content: user},
 	}
 	tools := r.Tools.Specs()
 	var result AgentResult
@@ -84,6 +88,9 @@ func (r *Runner) answerLoop(c Case) (AgentResult, error) {
 		messages = append(messages, msg)
 		for _, call := range msg.ToolCalls {
 			result.ToolCalls++
+			if call.Function.Name == "rvn_query" {
+				result.QueryCalls++
+			}
 			args := map[string]any{}
 			if strings.TrimSpace(call.Function.Arguments) != "" {
 				_ = json.Unmarshal([]byte(call.Function.Arguments), &args)
@@ -110,7 +117,6 @@ func (r *Runner) answerExternal(c Case) (AgentResult, error) {
 		"EVAL_QUESTION="+c.Question,
 		"EVAL_REFERENCE_DATE="+r.ReferenceDay,
 		"EVAL_RVN="+r.Tools.RvnPath,
-		"EVAL_CASE_ID="+c.ID,
 	)
 	cmd.Dir = r.Tools.VaultPath
 	out, err := cmd.Output()
@@ -124,12 +130,18 @@ func (r *Runner) answerExternal(c Case) (AgentResult, error) {
 	raw := strings.TrimSpace(string(out))
 	result := AgentResult{Raw: raw, Answer: parseAgentAnswer(raw)}
 	var extra struct {
-		ToolCalls    int `json:"tool_calls"`
-		InputTokens  int `json:"input_tokens"`
-		OutputTokens int `json:"output_tokens"`
+		ToolCalls    int  `json:"tool_calls"`
+		QueryCalls   int  `json:"query_calls"`
+		UsedRQL      bool `json:"used_rql"`
+		InputTokens  int  `json:"input_tokens"`
+		OutputTokens int  `json:"output_tokens"`
 	}
 	_ = json.Unmarshal([]byte(extractJSON(raw)), &extra)
 	result.ToolCalls = extra.ToolCalls
+	result.QueryCalls = extra.QueryCalls
+	if extra.UsedRQL && result.QueryCalls == 0 {
+		result.QueryCalls = 1
+	}
 	result.InputTokens = extra.InputTokens
 	result.OutputTokens = extra.OutputTokens
 	return result, nil

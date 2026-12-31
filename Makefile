@@ -32,8 +32,8 @@ test-integration:
 # Run all tests (unit + integration)
 test-all: test test-integration
 
-# Validate the agent eval fixture and cases. Does not call a model.
-eval-check:
+# Validate the agent eval fixture, cases, and reference RQL. Does not call a model.
+eval-check: build
 	go run ./eval/cmd/eval --check
 
 # Run the agent eval suite. Needs a chat model; not part of CI or make test.

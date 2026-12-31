@@ -22,9 +22,17 @@ func TestFixtureVaultSizeAndSources(t *testing.T) {
 		CasesPath:         filepath.Join(root, "eval", "cases.yaml"),
 		ReferenceDatePath: filepath.Join(root, "eval", "REFERENCE_DATE"),
 	}
+	if rvn := filepath.Join(root, "rvn"); fileExists(rvn) {
+		opts.RvnPath = rvn
+	}
 	if err := Check(opts); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func TestCopyVaultSkipsIndex(t *testing.T) {

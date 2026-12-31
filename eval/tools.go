@@ -160,19 +160,64 @@ func (t Toolset) resolve(rel string) (string, error) {
 	if rel == "" {
 		rel = "."
 	}
-	clean := filepath.Clean(rel)
-	if filepath.IsAbs(clean) {
+	if filepath.IsAbs(rel) {
 		return "", fmt.Errorf("path must be vault-relative")
 	}
-	full := filepath.Join(t.VaultPath, clean)
-	relToVault, err := filepath.Rel(t.VaultPath, full)
+	clean := filepath.Clean(rel)
+	if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(os.PathSeparator)) {
+		return "", fmt.Errorf("path escapes the vault")
+	}
+	vaultRoot, err := filepath.Abs(t.VaultPath)
 	if err != nil {
 		return "", err
 	}
-	if strings.HasPrefix(relToVault, "..") {
+	full := filepath.Join(vaultRoot, clean)
+	relToVault, err := filepath.Rel(vaultRoot, full)
+	if err != nil {
+		return "", err
+	}
+	if relToVault == ".." || strings.HasPrefix(relToVault, ".."+string(os.PathSeparator)) {
 		return "", fmt.Errorf("path escapes the vault")
 	}
+	if err := rejectSymlinkPath(vaultRoot, full); err != nil {
+		return "", err
+	}
 	return full, nil
+}
+
+func rejectSymlinkPath(vaultRoot, full string) error {
+	rel, err := filepath.Rel(vaultRoot, full)
+	if err != nil {
+		return err
+	}
+	current := vaultRoot
+	if err := rejectIfSymlink(current); err != nil {
+		return err
+	}
+	if rel == "." {
+		return nil
+	}
+	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
+		current = filepath.Join(current, part)
+		if err := rejectIfSymlink(current); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func rejectIfSymlink(path string) error {
+	info, err := os.Lstat(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("symlinks are not allowed")
+	}
+	return nil
 }
 
 func (t Toolset) listDir(rel string) (string, error) {
@@ -189,6 +234,13 @@ func (t Toolset) listDir(rel string) (string, error) {
 		name := e.Name()
 		if name == ".raven" || name == ".trash" {
 			continue
+		}
+		info, infoErr := e.Info()
+		if infoErr != nil {
+			return "", infoErr
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("symlinks are not allowed")
 		}
 		if e.IsDir() {
 			name += "/"
@@ -231,6 +283,9 @@ func (t Toolset) grep(pattern, rel string) (string, error) {
 		if walkErr != nil {
 			return walkErr
 		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("symlinks are not allowed")
+		}
 		if info.IsDir() {
 			name := info.Name()
 			if name == ".raven" || name == ".trash" || name == ".git" {
@@ -270,7 +325,14 @@ func (t Toolset) grep(pattern, rel string) (string, error) {
 }
 
 func (t Toolset) runRvn(args ...string) (string, error) {
+	for i, arg := range args {
+		if arg == "--vault-path" && i+1 < len(args) && args[i+1] != t.VaultPath {
+			return "", fmt.Errorf("rvn is pinned to the evaluation vault")
+		}
+	}
 	cmd := exec.Command(t.RvnPath, args...)
+	cmd.Dir = t.VaultPath
+	cmd.Env = append(os.Environ(), "PWD="+t.VaultPath)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out

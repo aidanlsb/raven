@@ -50,6 +50,11 @@ func Check(opts Options) error {
 			}
 		}
 	}
+	if strings.TrimSpace(opts.RvnPath) != "" {
+		if err := CheckReferenceQueries(opts, cases); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -162,6 +167,8 @@ func runMode(opts Options, cases []Case, refDate, mode string) ([]Record, error)
 		result, err := runner.Answer(c)
 		rec.WallMS = time.Since(start).Milliseconds()
 		rec.ToolCalls = result.ToolCalls
+		rec.HasRQL = len(c.RQL) > 0
+		rec.UsedRQL = result.QueryCalls > 0
 		rec.InputTokens = result.InputTokens
 		rec.OutputTokens = result.OutputTokens
 		rec.Answer = result.Answer.Answer

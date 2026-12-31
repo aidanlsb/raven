@@ -10,8 +10,8 @@ import (
 func TestSummarizeAndJSONL(t *testing.T) {
 	t.Parallel()
 	records := []Record{
-		{GitSHA: "abc", Model: "m", Mode: ModeFiles, CaseID: "a", Category: CategoryStructured, Pass: true, ToolCalls: 2, InputTokens: 10, OutputTokens: 4, WallMS: 100},
-		{GitSHA: "abc", Model: "m", Mode: ModeFiles, CaseID: "b", Category: CategoryAbstention, Pass: false, ToolCalls: 1, InputTokens: 8, OutputTokens: 3, WallMS: 50},
+		{GitSHA: "abc", Model: "m", Mode: ModeKeyword, CaseID: "a", Category: CategoryStructured, Pass: true, HasRQL: true, UsedRQL: true, ToolCalls: 2, InputTokens: 10, OutputTokens: 4, WallMS: 100},
+		{GitSHA: "abc", Model: "m", Mode: ModeKeyword, CaseID: "b", Category: CategoryAbstention, Pass: false, ToolCalls: 1, InputTokens: 8, OutputTokens: 3, WallMS: 50},
 		{GitSHA: "abc", Model: "m", Mode: ModeSemantic, Skipped: true, SkipReason: "no embeddings endpoint configured"},
 	}
 	path := filepath.Join(t.TempDir(), "report.jsonl")
@@ -23,7 +23,10 @@ func TestSummarizeAndJSONL(t *testing.T) {
 		t.Fatalf("modes = %d", len(sum.Modes))
 	}
 	if sum.Modes[0].Passed != 1 || sum.Modes[0].Cases != 2 {
-		t.Fatalf("files summary = %+v", sum.Modes[0])
+		t.Fatalf("keyword summary = %+v", sum.Modes[0])
+	}
+	if sum.Modes[0].RQLUsed != 1 || sum.Modes[0].RQLCases != 1 {
+		t.Fatalf("rql summary = %+v", sum.Modes[0])
 	}
 	if !sum.Modes[1].Skipped {
 		t.Fatal("semantic should be skipped")
@@ -31,7 +34,7 @@ func TestSummarizeAndJSONL(t *testing.T) {
 	var buf bytes.Buffer
 	WriteSummary(&buf, sum)
 	out := buf.String()
-	if !strings.Contains(out, "files") || !strings.Contains(out, "skipped") {
+	if !strings.Contains(out, "keyword") || !strings.Contains(out, "skipped") || !strings.Contains(out, "rql") {
 		t.Fatalf("summary = %s", out)
 	}
 }

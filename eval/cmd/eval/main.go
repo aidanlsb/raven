@@ -55,6 +55,9 @@ func run(args []string) error {
 	}
 
 	if *checkOnly {
+		if _, err := os.Stat(opts.RvnPath); err != nil {
+			return fmt.Errorf("rvn binary not found at %s; run make build", opts.RvnPath)
+		}
 		if err := eval.Check(opts); err != nil {
 			return err
 		}
@@ -63,7 +66,13 @@ func run(args []string) error {
 			return err
 		}
 		n, _ := eval.CountNotes(opts.VaultSrc)
-		fmt.Printf("eval check ok: %d notes, %d cases\n", n, len(cases))
+		rqlCases := 0
+		for _, c := range cases {
+			if len(c.RQL) > 0 {
+				rqlCases++
+			}
+		}
+		fmt.Printf("eval check ok: %d notes, %d cases, %d with reference RQL\n", n, len(cases), rqlCases)
 		for cat, count := range eval.CategoryCounts(cases) {
 			fmt.Printf("  %s: %d\n", cat, count)
 		}
