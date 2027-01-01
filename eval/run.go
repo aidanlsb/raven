@@ -95,6 +95,19 @@ func Run(opts Options) ([]Record, error) {
 		progress = os.Stderr
 	}
 
+	pinDir, err := os.MkdirTemp("", "raven-eval-pin-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(pinDir)
+	pinBin := ""
+	if strings.TrimSpace(opts.RvnPath) != "" {
+		pinBin, err = buildRvnPin(pinDir)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	var report *os.File
 	var records []Record
 	done := map[string]bool{}
@@ -110,7 +123,7 @@ func Run(opts Options) ([]Record, error) {
 	}
 
 	for _, mode := range modes {
-		modeRecords, err := runMode(opts, cases, refDate, mode, done, report, progress)
+		modeRecords, err := runMode(opts, cases, refDate, mode, done, report, progress, pinBin)
 		records = append(records, modeRecords...)
 		if err != nil {
 			return records, err
@@ -124,7 +137,7 @@ func Run(opts Options) ([]Record, error) {
 	return records, nil
 }
 
-func runMode(opts Options, cases []Case, refDate, mode string, done map[string]bool, report *os.File, progress io.Writer) ([]Record, error) {
+func runMode(opts Options, cases []Case, refDate, mode string, done map[string]bool, report *os.File, progress io.Writer, pinBin string) ([]Record, error) {
 	work, err := os.MkdirTemp("", "raven-eval-*")
 	if err != nil {
 		return nil, err
@@ -151,13 +164,29 @@ func runMode(opts Options, cases []Case, refDate, mode string, done map[string]b
 		}
 	}
 
+	rvnPath := opts.RvnPath
+	var agentEnv []string
+	if mode != ModeFiles {
+		if pinBin == "" {
+			return nil, fmt.Errorf("rvn pin wrapper is required in %s mode", mode)
+		}
+		pin, err := setupVaultPin(work, opts.RvnPath, vault, pinBin)
+		if err != nil {
+			return nil, err
+		}
+		rvnPath = pin.wrapper
+		agentEnv = pin.env
+	}
+
 	runner := &Runner{
 		ExternalCmd:  opts.ExternalCmd,
 		ReferenceDay: refDate,
+		Env:          agentEnv,
 		Tools: Toolset{
 			Mode:      mode,
 			VaultPath: vault,
-			RvnPath:   opts.RvnPath,
+			RvnPath:   rvnPath,
+			Env:       agentEnv,
 		},
 	}
 

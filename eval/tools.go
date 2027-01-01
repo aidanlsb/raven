@@ -29,6 +29,7 @@ type Toolset struct {
 	Mode      string
 	VaultPath string
 	RvnPath   string
+	Env       []string
 }
 
 // Specs returns the tool schemas for this mode.
@@ -340,7 +341,11 @@ func (t Toolset) runRvn(args ...string) (string, error) {
 	}
 	cmd := exec.Command(t.RvnPath, args...)
 	cmd.Dir = t.VaultPath
-	cmd.Env = append(os.Environ(), "PWD="+t.VaultPath)
+	baseEnv := t.Env
+	if len(baseEnv) == 0 {
+		baseEnv = os.Environ()
+	}
+	cmd.Env = append(baseEnv, "PWD="+t.VaultPath)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out

@@ -26,7 +26,7 @@ type Record struct {
 	Sources      []string `json:"sources,omitempty"`
 	Abstain      bool     `json:"abstain,omitempty"`
 	Reasons      []string `json:"reasons,omitempty"`
-	HasRQL       bool     `json:"has_rql,omitempty"`
+	HasRQL       bool     `json:"has_rql"`
 	UsedRQL      *bool    `json:"used_rql"`
 	ToolCalls    *int     `json:"tool_calls"`
 	InputTokens  *int     `json:"input_tokens"`
