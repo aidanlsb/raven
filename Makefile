@@ -36,8 +36,8 @@ test-all: test test-integration
 eval-check: build
 	go run ./eval/cmd/eval --check
 
-# Run the agent eval suite. Needs a chat model; not part of CI or make test.
-# Usage: make eval EVAL_ARGS='--modes files,keyword --judge'
+# Run the agent eval suite. Needs EVAL_AGENT_CMD; not part of CI or make test.
+# Usage: make eval EVAL_ARGS='--modes files,keyword'
 eval: build
 	go run ./eval/cmd/eval $(EVAL_ARGS)
 

@@ -16,6 +16,14 @@ const (
 	ModeSemantic = "semantic"
 )
 
+// ToolSpec describes one vault tool. External agents bring their own tools;
+// the eval tests still use this surface to check isolation.
+type ToolSpec struct {
+	Name        string
+	Description string
+	Parameters  map[string]any
+}
+
 // Toolset is the mode-limited tool surface given to the agent.
 type Toolset struct {
 	Mode      string

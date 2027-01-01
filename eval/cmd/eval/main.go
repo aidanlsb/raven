@@ -22,7 +22,6 @@ func run(args []string) error {
 	checkOnly := fs.Bool("check", false, "validate the fixture vault and cases; do not call a model")
 	out := fs.String("out", "", "JSONL report path (default eval/out/report.jsonl)")
 	modes := fs.String("modes", "files,keyword,semantic", "comma-separated modes: files, keyword, semantic")
-	judge := fs.Bool("judge", false, "run the optional LLM judge on free-form cases")
 	rvnPath := fs.String("rvn", "", "path to the rvn binary")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -33,17 +32,15 @@ func run(args []string) error {
 		return err
 	}
 	opts := eval.Options{
-		RepoRoot:            root,
-		VaultSrc:            filepath.Join(root, "eval", "vault"),
-		CasesPath:           filepath.Join(root, "eval", "cases.yaml"),
-		ReferenceDatePath:   filepath.Join(root, "eval", "REFERENCE_DATE"),
-		OutPath:             *out,
-		Modes:               splitModes(*modes),
-		Judge:               *judge || os.Getenv("EVAL_JUDGE") == "1",
-		ExternalCmd:         os.Getenv("EVAL_AGENT_CMD"),
-		EmbeddingsEndpoint:  firstEnv("EVAL_EMBEDDINGS_ENDPOINT", "EMBEDDING_ENDPOINT"),
-		EmbeddingsAPIKeyEnv: os.Getenv("EVAL_EMBEDDINGS_API_KEY_ENV"),
-		Model:               firstEnv("EVAL_LLM_MODEL", "OPENAI_MODEL"),
+		RepoRoot:           root,
+		VaultSrc:           filepath.Join(root, "eval", "vault"),
+		CasesPath:          filepath.Join(root, "eval", "cases.yaml"),
+		ReferenceDatePath:  filepath.Join(root, "eval", "REFERENCE_DATE"),
+		OutPath:            *out,
+		Modes:              splitModes(*modes),
+		ExternalCmd:        os.Getenv("EVAL_AGENT_CMD"),
+		EmbeddingsEndpoint: strings.TrimSpace(os.Getenv("EVAL_EMBEDDINGS_ENDPOINT")),
+		Model:              strings.TrimSpace(os.Getenv("EVAL_AGENT_NAME")),
 	}
 	if opts.OutPath == "" {
 		opts.OutPath = filepath.Join(root, "eval", "out", "report.jsonl")
@@ -79,16 +76,8 @@ func run(args []string) error {
 		return nil
 	}
 
-	if opts.ExternalCmd == "" {
-		base := firstEnv("EVAL_LLM_BASE_URL", "OPENAI_BASE_URL")
-		if base == "" {
-			base = "https://api.openai.com/v1"
-		}
-		key := firstEnv("EVAL_LLM_API_KEY", "OPENAI_API_KEY")
-		if opts.Model == "" || key == "" {
-			return fmt.Errorf("set EVAL_LLM_MODEL and EVAL_LLM_API_KEY (or OPENAI_API_KEY), or set EVAL_AGENT_CMD")
-		}
-		opts.LLM = &eval.LLM{BaseURL: base, APIKey: key, Model: opts.Model}
+	if strings.TrimSpace(opts.ExternalCmd) == "" {
+		return fmt.Errorf("set EVAL_AGENT_CMD to a local agent command")
 	}
 
 	if _, err := os.Stat(opts.RvnPath); err != nil {
@@ -114,15 +103,6 @@ func splitModes(s string) []string {
 		}
 	}
 	return out
-}
-
-func firstEnv(keys ...string) string {
-	for _, key := range keys {
-		if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-			return v
-		}
-	}
-	return ""
 }
 
 func findRepoRoot() (string, error) {

@@ -5,7 +5,7 @@ that costs. It also compares three retrieval setups so you can see whether
 semantic search earns its place.
 
 The suite lives under `eval/`. `make test` checks the fixture and grader. The
-model run is `make eval`, which CI does not call.
+agent run is `make eval`, which CI does not call.
 
 ## What it contains
 
@@ -48,13 +48,11 @@ The runner copies the vault and asks the same questions in three modes:
 2. **keyword.** The agent may also call `rvn query`, `rvn search --mode keyword`,
    `rvn read`, `rvn backlinks`, `rvn outlinks`, and `rvn objects`.
 3. **semantic.** Same `rvn` tools, with search left on its default hybrid mode.
-   This mode needs an embeddings endpoint. If none is set, the runner skips it
-   and records the skip.
+   Semantic search uses Magpie. Set `EVAL_EMBEDDINGS_ENDPOINT` if Magpie is not
+   at `http://127.0.0.1:8182/v1`. The suite sends no API key.
 
-The built-in agent is a tool-calling loop against an OpenAI-compatible chat
-API. You can instead point `EVAL_AGENT_CMD` at another coding agent. That
-command receives the vault path, mode, question, and reference date in the
-environment and must print the JSON answer.
+The agent under test is always a local command in `EVAL_AGENT_CMD`. That
+command handles its own auth. The eval suite does not take an API key.
 
 The agent never sees the answer key. It works in a temporary copy of the
 fixture vault that holds notes and vault config only. `eval/cases.yaml`,
@@ -64,29 +62,68 @@ cannot leave the copy. Paths that walk upward, absolute paths, and symlinks
 are rejected. The prompt contains the question, the pinned date, and the tool
 rules. It does not contain case metadata.
 
+## Agent command contract
+
+`EVAL_AGENT_CMD` runs once per question, with the working directory set to the
+temporary vault. The runner sets:
+
+| Variable | Meaning |
+|---|---|
+| `EVAL_VAULT_PATH` | Absolute path of the temporary vault copy |
+| `EVAL_QUESTION` | The plain-language question |
+| `EVAL_REFERENCE_DATE` | Pinned date, `2026-03-18` |
+| `EVAL_MODE` | `files`, `keyword`, or `semantic` |
+| `EVAL_PROMPT` | Question, date, and tool rules, with no answer key |
+| `EVAL_RVN` | Path to `rvn`, or empty in files mode |
+
+The command must print JSON on stdout:
+
+```json
+{"answer":"...","sources":["type/doc/example.md"],"abstain":false}
+```
+
+Optional fields are recorded when the CLI reports them: `tool_calls`,
+`query_calls`, `used_rql`, `input_tokens`, and `output_tokens`. If a field is
+missing, the report stores `null`. The runner does not guess.
+
+Example wrappers:
+
+```bash
+# A small local script that already speaks the contract
+export EVAL_AGENT_CMD='python3 eval/wrappers/echo_agent.py'
+
+# Claude Code, if the CLI is installed and already signed in
+export EVAL_AGENT_CMD='claude -p "$EVAL_PROMPT"'
+
+# Codex, if the CLI is installed and already signed in
+export EVAL_AGENT_CMD='codex exec "$EVAL_PROMPT"'
+```
+
+Those CLIs often print prose rather than the JSON contract. Wrap them so the
+last step extracts or asks for the JSON object. A wrapper may add the optional
+stat fields when the CLI reports them.
+
 ## Grading
 
 Counts, IDs, required facts, source paths, forbidden facts, and abstention are
 graded with deterministic checks. A count must appear as its own integer, so
 `14` does not satisfy `4`. Name checks use word boundaries, so `Maya Chen`
-does not match `Maya Chen-Lopez`.
-
-Free-form synthesis cases can also go through a small LLM judge when you pass
-`--judge`. The judge does not replace the deterministic checks.
+does not match `Maya Chen-Lopez`. There is no LLM judge.
 
 Pass or fail depends on the answer. In the `rvn` modes the report also records
-whether the agent called `rvn query` on cases that have a reference query.
-That rate is a separate metric. It is not a pass condition.
+whether the agent called `rvn query` on cases that have a reference query,
+when the agent reports that fact. That rate is a separate metric. It is not a
+pass condition.
 
-Each case writes one JSONL row with the git SHA, model, mode, pass flag,
+Each case writes one JSONL row with the git SHA, agent name, mode, pass flag,
 whether a reference query exists, whether the agent used `rvn query`,
-tool-call count, input tokens, output tokens, and wall time. The runner then
-prints a short table of pass rate, RQL-use rate, and cost by mode and
-category.
+tool-call count, input tokens, output tokens, and wall time. Missing stats are
+`null`. The runner then prints a short table of pass rate, RQL-use rate, and
+cost by mode and category.
 
 ## How to run
 
-Validate the fixture, cases, and reference queries without a model.
+Validate the fixture, cases, and reference queries without an agent.
 `make eval-check` builds `rvn`, runs each reference query against the vault,
 and fails if the result disagrees with the case:
 
@@ -94,44 +131,27 @@ and fails if the result disagrees with the case:
 make eval-check
 ```
 
-Build `rvn`, set a chat model, and run the suite:
+Build `rvn`, set a local agent command, and run the suite:
 
 ```bash
 make build
-export EVAL_LLM_MODEL=gpt-4.1-mini
-export EVAL_LLM_API_KEY=...
-# optional:
-# export EVAL_LLM_BASE_URL=https://api.openai.com/v1
+export EVAL_AGENT_CMD='python3 my_agent.py'
+# optional: export EVAL_AGENT_NAME=my-agent
 make eval
 ```
 
-To include semantic mode, point the runner at an embeddings endpoint that
-speaks Raven's `/embeddings` contract:
+To include semantic mode, start Magpie and leave the default endpoint, or set
+it:
 
 ```bash
-export EVAL_EMBEDDINGS_ENDPOINT=http://localhost:8080/v1
-# optional: export EVAL_EMBEDDINGS_API_KEY_ENV=EMBEDDING_API_KEY
+export EVAL_EMBEDDINGS_ENDPOINT=http://127.0.0.1:8182/v1
 make eval
 ```
 
 Useful flags, passed through `EVAL_ARGS`:
 
 ```bash
-make eval EVAL_ARGS='--modes files,keyword --judge --out eval/out/report.jsonl'
-```
-
-To drive a different agent:
-
-```bash
-export EVAL_AGENT_CMD='python3 my_agent.py'
-make eval
-```
-
-The external command should read `EVAL_VAULT_PATH`, `EVAL_MODE`,
-`EVAL_QUESTION`, `EVAL_REFERENCE_DATE`, and `EVAL_RVN`, then print:
-
-```json
-{"answer":"...","sources":["type/doc/example.md"],"abstain":false,"tool_calls":4,"used_rql":true,"input_tokens":1200,"output_tokens":180}
+make eval EVAL_ARGS='--modes files,keyword --out eval/out/report.jsonl'
 ```
 
 Reports land in `eval/out/report.jsonl` unless you set `--out`.

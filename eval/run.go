@@ -9,22 +9,21 @@ import (
 	"time"
 )
 
+const defaultMagpieEndpoint = "http://127.0.0.1:8182/v1"
+
 // Options controls one eval run.
 type Options struct {
-	RepoRoot            string
-	VaultSrc            string
-	CasesPath           string
-	ReferenceDatePath   string
-	RvnPath             string
-	OutPath             string
-	Modes               []string
-	LLM                 *LLM
-	Judge               bool
-	ExternalCmd         string
-	EmbeddingsEndpoint  string
-	EmbeddingsAPIKeyEnv string
-	Model               string
-	GitSHA              string
+	RepoRoot           string
+	VaultSrc           string
+	CasesPath          string
+	ReferenceDatePath  string
+	RvnPath            string
+	OutPath            string
+	Modes              []string
+	ExternalCmd        string
+	EmbeddingsEndpoint string
+	Model              string
+	GitSHA             string
 }
 
 // Check validates the fixture and cases without calling a model.
@@ -60,6 +59,9 @@ func Check(opts Options) error {
 
 // Run executes the selected modes and writes a JSONL report.
 func Run(opts Options) ([]Record, error) {
+	if strings.TrimSpace(opts.ExternalCmd) == "" {
+		return nil, fmt.Errorf("EVAL_AGENT_CMD is required")
+	}
 	if err := Check(opts); err != nil {
 		return nil, err
 	}
@@ -75,11 +77,10 @@ func Run(opts Options) ([]Record, error) {
 		opts.GitSHA = gitSHA(opts.RepoRoot)
 	}
 	if opts.Model == "" {
-		if opts.LLM != nil {
-			opts.Model = opts.LLM.Model
-		} else if opts.ExternalCmd != "" {
-			opts.Model = "external"
-		}
+		opts.Model = "external"
+	}
+	if strings.TrimSpace(opts.EmbeddingsEndpoint) == "" {
+		opts.EmbeddingsEndpoint = defaultMagpieEndpoint
 	}
 	modes := opts.Modes
 	if len(modes) == 0 {
@@ -88,16 +89,6 @@ func Run(opts Options) ([]Record, error) {
 
 	var records []Record
 	for _, mode := range modes {
-		if mode == ModeSemantic && strings.TrimSpace(opts.EmbeddingsEndpoint) == "" {
-			records = append(records, Record{
-				GitSHA:     opts.GitSHA,
-				Model:      opts.Model,
-				Mode:       mode,
-				Skipped:    true,
-				SkipReason: "no embeddings endpoint configured",
-			})
-			continue
-		}
 		modeRecords, err := runMode(opts, cases, refDate, mode)
 		if err != nil {
 			return records, err
@@ -131,7 +122,7 @@ func runMode(opts Options, cases []Case, refDate, mode string) ([]Record, error)
 		}
 	}
 	if mode == ModeSemantic {
-		if err := WriteEmbeddingsConfig(vault, opts.EmbeddingsEndpoint, opts.EmbeddingsAPIKeyEnv); err != nil {
+		if err := WriteEmbeddingsConfig(vault, opts.EmbeddingsEndpoint); err != nil {
 			return nil, err
 		}
 		if err := runRvn(opts.RvnPath, "reindex", "--vault-path", vault, "--json"); err != nil {
@@ -143,10 +134,8 @@ func runMode(opts Options, cases []Case, refDate, mode string) ([]Record, error)
 	}
 
 	runner := &Runner{
-		LLM:          opts.LLM,
 		ExternalCmd:  opts.ExternalCmd,
 		ReferenceDay: refDate,
-		Model:        opts.Model,
 		Tools: Toolset{
 			Mode:      mode,
 			VaultPath: vault,
@@ -163,12 +152,12 @@ func runMode(opts Options, cases []Case, refDate, mode string) ([]Record, error)
 			Mode:     mode,
 			CaseID:   c.ID,
 			Category: c.Category,
+			HasRQL:   len(c.RQL) > 0,
 		}
 		result, err := runner.Answer(c)
 		rec.WallMS = time.Since(start).Milliseconds()
 		rec.ToolCalls = result.ToolCalls
-		rec.HasRQL = len(c.RQL) > 0
-		rec.UsedRQL = result.QueryCalls > 0
+		rec.UsedRQL = result.UsedRQL
 		rec.InputTokens = result.InputTokens
 		rec.OutputTokens = result.OutputTokens
 		rec.Answer = result.Answer.Answer
@@ -182,20 +171,6 @@ func runMode(opts Options, cases []Case, refDate, mode string) ([]Record, error)
 		grade := Grade(c, result.Answer)
 		rec.Pass = grade.Pass
 		rec.Reasons = grade.Reasons
-		if opts.Judge && c.Judge && opts.LLM != nil {
-			pass, usage, judgeErr := Judge(opts.LLM, c, result.Answer)
-			rec.InputTokens += usage.InputTokens
-			rec.OutputTokens += usage.OutputTokens
-			if judgeErr != nil {
-				rec.Error = judgeErr.Error()
-			} else {
-				rec.JudgePass = &pass
-				if grade.Pass && !pass {
-					rec.Pass = false
-					rec.Reasons = append(rec.Reasons, "judge failed")
-				}
-			}
-		}
 		records = append(records, rec)
 	}
 	return records, nil

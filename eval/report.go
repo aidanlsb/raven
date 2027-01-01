@@ -22,12 +22,11 @@ type Record struct {
 	Sources      []string `json:"sources,omitempty"`
 	Abstain      bool     `json:"abstain,omitempty"`
 	Reasons      []string `json:"reasons,omitempty"`
-	JudgePass    *bool    `json:"judge_pass,omitempty"`
 	HasRQL       bool     `json:"has_rql,omitempty"`
-	UsedRQL      bool     `json:"used_rql,omitempty"`
-	ToolCalls    int      `json:"tool_calls"`
-	InputTokens  int      `json:"input_tokens"`
-	OutputTokens int      `json:"output_tokens"`
+	UsedRQL      *bool    `json:"used_rql"`
+	ToolCalls    *int     `json:"tool_calls"`
+	InputTokens  *int     `json:"input_tokens"`
+	OutputTokens *int     `json:"output_tokens"`
 	WallMS       int64    `json:"wall_ms"`
 	Error        string   `json:"error,omitempty"`
 }
@@ -104,9 +103,15 @@ func Summarize(records []Record) Summary {
 		if rec.Pass {
 			ms.Passed++
 		}
-		ms.ToolCalls += rec.ToolCalls
-		ms.InputTokens += rec.InputTokens
-		ms.OutputTokens += rec.OutputTokens
+		if rec.ToolCalls != nil {
+			ms.ToolCalls += *rec.ToolCalls
+		}
+		if rec.InputTokens != nil {
+			ms.InputTokens += *rec.InputTokens
+		}
+		if rec.OutputTokens != nil {
+			ms.OutputTokens += *rec.OutputTokens
+		}
 		ms.WallMS += rec.WallMS
 		cat := ms.ByCategory[rec.Category]
 		cat.Cases++
@@ -116,7 +121,7 @@ func Summarize(records []Record) Summary {
 		if rec.HasRQL {
 			ms.RQLCases++
 			cat.RQLCases++
-			if rec.UsedRQL {
+			if rec.UsedRQL != nil && *rec.UsedRQL {
 				ms.RQLUsed++
 				cat.RQLUsed++
 			}

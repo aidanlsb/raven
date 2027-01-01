@@ -81,8 +81,8 @@ func copyFile(src, dest string) error {
 	return err
 }
 
-// WriteEmbeddingsConfig appends search.embeddings to the copied vault config.
-func WriteEmbeddingsConfig(vaultPath, endpoint, apiKeyEnv string) error {
+// WriteEmbeddingsConfig appends a Magpie embeddings endpoint to the copied vault.
+func WriteEmbeddingsConfig(vaultPath, endpoint string) error {
 	path := filepath.Join(vaultPath, "raven.yaml")
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -96,11 +96,6 @@ func WriteEmbeddingsConfig(vaultPath, endpoint, apiKeyEnv string) error {
 	b.WriteString("\nsearch:\n  embeddings:\n    endpoint: ")
 	b.WriteString(endpoint)
 	b.WriteByte('\n')
-	if apiKeyEnv != "" {
-		b.WriteString("    api_key_env: ")
-		b.WriteString(apiKeyEnv)
-		b.WriteByte('\n')
-	}
 	return os.WriteFile(path, []byte(b.String()), 0o644)
 }
 

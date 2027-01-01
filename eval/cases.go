@@ -36,7 +36,6 @@ type Case struct {
 	ExpectedSources []string   `yaml:"expected_sources"`
 	ForbiddenFacts  []string   `yaml:"forbidden_facts"`
 	Abstain         bool       `yaml:"abstain"`
-	Judge           bool       `yaml:"judge"`
 	RQL             []RQLCheck `yaml:"rql"`
 }
 

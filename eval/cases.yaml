@@ -236,7 +236,6 @@ cases:
     required_facts: [Samir Patel, Lena Ortiz]
     expected_sources: [type/meeting/2026-03-16-harbor-settlement.md]
     forbidden_facts: [Maya Chen-Lopez]
-    judge: true
 
     rql:
       - query: type:meeting .date==2026-03-16
@@ -297,7 +296,6 @@ cases:
     required_facts: [Harbor invoices, Quay seats]
     expected_sources: [type/doc/quay-seat-source.md, type/decision/quay-seats-from-harbor.md]
     forbidden_facts: [second ledger]
-    judge: true
 
     rql:
       - query: type:decision .project==[[project/quay]] .status==accepted
@@ -313,7 +311,6 @@ cases:
     required_facts: [Priya Shah]
     expected_sources: [type/project/harborlight.md]
     forbidden_facts: [Maya Chen]
-    judge: true
     rql:
       - query: type:project .title==Harborlight
         expect_ids: [project/harborlight]
@@ -328,7 +325,6 @@ cases:
     required_facts: [retry twice, past due]
     expected_sources: [type/doc/harbor-collections-runbook.md]
     forbidden_facts: []
-    judge: true
 
   - id: vocab-morning-writeup
     category: vocabulary-gap
@@ -337,7 +333,6 @@ cases:
     required_facts: [overnight owner, 09:00]
     expected_sources: [type/doc/oncall-handoff.md]
     forbidden_facts: []
-    judge: true
 
   - id: vocab-staff-portal-login
     category: vocabulary-gap
@@ -346,7 +341,6 @@ cases:
     required_facts: [passkeys]
     expected_sources: [type/doc/quay-passkey-guide.md]
     forbidden_facts: [password-only]
-    judge: true
 
     rql:
       - query: type:decision .supersedes==[[decision/quay-auth-passwords]]
@@ -360,7 +354,6 @@ cases:
     required_facts: [Stripe]
     expected_sources: [type/doc/harbor-refund-policy.md]
     forbidden_facts: []
-    judge: true
 
   - id: vocab-harborlight-stalled
     category: vocabulary-gap
@@ -369,7 +362,6 @@ cases:
     required_facts: [photography]
     expected_sources: [type/doc/harborlight-pause-note.md]
     forbidden_facts: []
-    judge: true
 
   - id: vocab-atlas-order
     category: vocabulary-gap
@@ -378,7 +370,6 @@ cases:
     required_facts: [hybrid]
     expected_sources: [type/decision/atlas-ranking-hybrid.md]
     forbidden_facts: [BM25 only]
-    judge: true
 
     rql:
       - query: type:decision .project==[[project/atlas]] .status==accepted
@@ -392,7 +383,6 @@ cases:
     required_facts: [Riley Quinn]
     expected_sources: [type/doc/forge-release-gate.md]
     forbidden_facts: []
-    judge: true
 
   - id: vocab-handoff-contents
     category: vocabulary-gap
@@ -401,7 +391,6 @@ cases:
     required_facts: [open incidents]
     expected_sources: [type/doc/oncall-handoff.md]
     forbidden_facts: []
-    judge: true
 
   # --- latest state / contradiction ---
   - id: latest-processor
@@ -411,7 +400,6 @@ cases:
     required_facts: [Adyen]
     expected_sources: [type/decision/harbor-processor-adyen.md]
     forbidden_facts: [collect invoices through Stripe]
-    judge: true
 
     rql:
       - query: type:decision .project==[[project/harbor]] .status==accepted
@@ -425,7 +413,6 @@ cases:
     required_facts: [hybrid]
     expected_sources: [type/decision/atlas-ranking-hybrid.md]
     forbidden_facts: [BM25 only]
-    judge: true
 
     rql:
       - query: type:decision .project==[[project/atlas]] .status==accepted
@@ -439,7 +426,6 @@ cases:
     required_facts: [passkeys]
     expected_sources: [type/decision/quay-auth-passkeys.md]
     forbidden_facts: [email and password]
-    judge: true
 
     rql:
       - query: type:decision .supersedes==[[decision/quay-auth-passwords]]
@@ -453,7 +439,6 @@ cases:
     required_facts: [paused]
     expected_sources: [type/project/harborlight.md]
     forbidden_facts: []
-    judge: true
 
     rql:
       - query: type:project .title==Harborlight
@@ -485,7 +470,6 @@ cases:
     required_facts: [abandoned]
     expected_sources: [type/project/drift.md]
     forbidden_facts: []
-    judge: true
 
     rql:
       - query: type:project .title==Drift
@@ -500,7 +484,6 @@ cases:
     required_facts: [hybrid]
     expected_sources: [type/doc/atlas-old-bm25-draft.md, type/decision/atlas-ranking-hybrid.md]
     forbidden_facts: []
-    judge: true
 
     rql:
       - query: type:decision .project==[[project/atlas]] .status==accepted
@@ -514,7 +497,6 @@ cases:
     required_facts: [rejected]
     expected_sources: [type/decision/tokyo-office.md]
     forbidden_facts: []
-    judge: true
     rql:
       - query: type:decision .status==rejected
         expect_ids: [decision/tokyo-office]
