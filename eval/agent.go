@@ -109,7 +109,9 @@ func (r *Runner) answerExternal(c Case) (AgentResult, error) {
 
 func agentShellCommand(cmdline string) *exec.Cmd {
 	if runtime.GOOS == "windows" {
-		return exec.Command("cmd", "/C", cmdline)
+		// /S keeps the command line intact so a quoted script path is not
+		// nested or rewritten by cmd.exe.
+		return exec.Command("cmd", "/S", "/C", cmdline)
 	}
 	return exec.Command("sh", "-c", cmdline)
 }

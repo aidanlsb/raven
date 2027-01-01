@@ -78,7 +78,7 @@ print(json.dumps({
 		t.Fatal(err)
 	}
 	runner := &Runner{
-		ExternalCmd:  pythonCommand(t, script),
+		ExternalCmd:  pythonCommand(t) + " agent.py",
 		ReferenceDay: "2026-03-18",
 		Tools:        Toolset{Mode: ModeKeyword, VaultPath: dir, RvnPath: "rvn"},
 	}
@@ -105,7 +105,7 @@ print(json.dumps({
 	}
 }
 
-func pythonCommand(t *testing.T, script string) string {
+func pythonCommand(t *testing.T) string {
 	t.Helper()
 	candidates := []string{"python3", "python"}
 	if runtime.GOOS == "windows" {
@@ -113,18 +113,11 @@ func pythonCommand(t *testing.T, script string) string {
 	}
 	for _, name := range candidates {
 		if _, err := exec.LookPath(name); err == nil {
-			return name + " " + quoteCmdArg(script)
+			return name
 		}
 	}
 	t.Fatal("python is required for the external-agent contract test")
 	return ""
-}
-
-func quoteCmdArg(path string) string {
-	if runtime.GOOS == "windows" {
-		return `"` + path + `"`
-	}
-	return "'" + strings.ReplaceAll(path, "'", `'"'"'`) + "'"
 }
 
 func TestJSONNullStats(t *testing.T) {
