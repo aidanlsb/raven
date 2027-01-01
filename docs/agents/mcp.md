@@ -2,6 +2,18 @@
 
 Raven speaks MCP through `rvn mcp serve`.
 
+The server implements MCP `2026-07-28`. Requests carry the protocol version and
+client capabilities in `params._meta`. `server/discover` reports the supported
+version, capabilities, and server identity. List and read results include
+`ttlMs` and `cacheScope`. Tools are returned in a stable order:
+`raven_discover`, `raven_describe`, `raven_invoke`.
+
+Clients that still open with the older `initialize` handshake continue to work.
+Raven answers `initialize` for protocol versions `2024-11-05`, `2025-03-26`,
+`2025-06-18`, and `2025-11-25`, and then serves those clients with the
+handshake-era message shapes. That compatibility path is protocol negotiation.
+The three-tool Raven surface is the same on both paths.
+
 There are exactly three tools:
 - `raven_discover`
 - `raven_describe`

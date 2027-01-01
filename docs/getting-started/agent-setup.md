@@ -147,6 +147,9 @@ If you run the server manually, use:
 rvn mcp serve --vault-path /path/to/vault
 ```
 
+The server speaks MCP `2026-07-28` and still accepts older clients that begin
+with `initialize`. Protocol details are in [MCP reference](../agents/mcp.md).
+
 To remove Raven from a client config again:
 
 ```bash

@@ -68,6 +68,207 @@ func TestMCPIntegration_ToolsList(t *testing.T) {
 	}
 }
 
+func modernMCPMeta() map[string]interface{} {
+	return map[string]interface{}{
+		"io.modelcontextprotocol/protocolVersion":    "2026-07-28",
+		"io.modelcontextprotocol/clientInfo":         map[string]interface{}{"name": "raven-integration", "version": "0.0.0"},
+		"io.modelcontextprotocol/clientCapabilities": map[string]interface{}{},
+	}
+}
+
+func TestMCPIntegration_ModernDiscoverAndCacheableLists(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.MinimalSchema()).
+		Build()
+
+	binary := testutil.BuildCLI(t)
+	metaJSON, err := json.Marshal(modernMCPMeta())
+	if err != nil {
+		t.Fatalf("marshal modern meta: %v", err)
+	}
+
+	requests := strings.Join([]string{
+		fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":%s}}`, metaJSON),
+		fmt.Sprintf(`{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"_meta":%s}}`, metaJSON),
+		fmt.Sprintf(`{"jsonrpc":"2.0","id":3,"method":"resources/list","params":{"_meta":%s}}`, metaJSON),
+		fmt.Sprintf(`{"jsonrpc":"2.0","id":4,"method":"resources/read","params":{"uri":"raven://guide/index","_meta":%s}}`, metaJSON),
+		fmt.Sprintf(`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"raven_discover","arguments":{},"_meta":%s}}`, metaJSON),
+	}, "\n") + "\n"
+
+	cmd := testutil.CLICommand(t, binary, "--vault-path", v.Path, "mcp", "serve")
+	cmd.Stdin = strings.NewReader(requests)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("mcp serve command failed: %v\nstderr: %s\nstdout: %s", err, stderr.String(), stdout.String())
+	}
+
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(lines) != 5 {
+		t.Fatalf("expected 5 JSON-RPC responses, got %d\nstdout: %s", len(lines), stdout.String())
+	}
+
+	assertModernResult := func(t *testing.T, raw string, wantTTL float64, wantScope string) map[string]interface{} {
+		t.Helper()
+		var resp struct {
+			Result map[string]interface{} `json:"result"`
+			Error  *mcp.RPCError          `json:"error,omitempty"`
+		}
+		if err := json.Unmarshal([]byte(raw), &resp); err != nil {
+			t.Fatalf("parse response: %v\nraw: %s", err, raw)
+		}
+		if resp.Error != nil {
+			t.Fatalf("rpc error: %+v\nraw: %s", resp.Error, raw)
+		}
+		if resp.Result["resultType"] != "complete" {
+			t.Fatalf("resultType = %#v, want complete\nraw: %s", resp.Result["resultType"], raw)
+		}
+		if wantScope != "" {
+			if resp.Result["ttlMs"] != wantTTL || resp.Result["cacheScope"] != wantScope {
+				t.Fatalf("cache hints ttlMs=%#v cacheScope=%#v, want %v %q\nraw: %s", resp.Result["ttlMs"], resp.Result["cacheScope"], wantTTL, wantScope, raw)
+			}
+		}
+		meta, _ := resp.Result["_meta"].(map[string]interface{})
+		serverInfo, _ := meta["io.modelcontextprotocol/serverInfo"].(map[string]interface{})
+		if serverInfo["name"] != "raven-mcp" {
+			t.Fatalf("missing serverInfo in result _meta: %#v", resp.Result["_meta"])
+		}
+		return resp.Result
+	}
+
+	discover := assertModernResult(t, lines[0], 3600000, "public")
+	versions, _ := discover["supportedVersions"].([]interface{})
+	if len(versions) != 1 || versions[0] != "2026-07-28" {
+		t.Fatalf("supportedVersions = %#v", discover["supportedVersions"])
+	}
+
+	toolsResult := assertModernResult(t, lines[1], 3600000, "public")
+	tools, _ := toolsResult["tools"].([]interface{})
+	if len(tools) != 3 {
+		t.Fatalf("expected 3 tools, got %d", len(tools))
+	}
+	wantOrder := []string{"raven_discover", "raven_describe", "raven_invoke"}
+	for i, want := range wantOrder {
+		tool, _ := tools[i].(map[string]interface{})
+		if tool["name"] != want {
+			t.Fatalf("tools[%d] = %#v, want %q", i, tool["name"], want)
+		}
+	}
+
+	assertModernResult(t, lines[2], 0, "private")
+	assertModernResult(t, lines[3], 0, "private")
+
+	callResult := assertModernResult(t, lines[4], 0, "")
+	content, _ := callResult["content"].([]interface{})
+	if len(content) == 0 {
+		t.Fatalf("tools/call missing content: %#v", callResult)
+	}
+}
+
+func TestMCPIntegration_LegacyInitializeThenCall(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.MinimalSchema()).
+		Build()
+	binary := testutil.BuildCLI(t)
+
+	requests := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"legacy-client","version":"1.0.0"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"raven_discover","arguments":{}}}`,
+	}, "\n") + "\n"
+
+	cmd := testutil.CLICommand(t, binary, "--vault-path", v.Path, "mcp", "serve")
+	cmd.Stdin = strings.NewReader(requests)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("mcp serve command failed: %v\nstderr: %s\nstdout: %s", err, stderr.String(), stdout.String())
+	}
+
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	if len(lines) != 3 {
+		t.Fatalf("expected 3 JSON-RPC responses, got %d\nstdout: %s", len(lines), stdout.String())
+	}
+
+	var initResp struct {
+		Result map[string]interface{} `json:"result"`
+		Error  *mcp.RPCError          `json:"error,omitempty"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &initResp); err != nil {
+		t.Fatalf("parse initialize: %v", err)
+	}
+	if initResp.Error != nil {
+		t.Fatalf("initialize error: %+v", initResp.Error)
+	}
+	if initResp.Result["protocolVersion"] != "2025-11-25" {
+		t.Fatalf("initialize protocolVersion = %#v, want 2025-11-25", initResp.Result["protocolVersion"])
+	}
+
+	var listResp struct {
+		Result map[string]interface{} `json:"result"`
+		Error  *mcp.RPCError          `json:"error,omitempty"`
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &listResp); err != nil {
+		t.Fatalf("parse tools/list: %v", err)
+	}
+	if listResp.Error != nil {
+		t.Fatalf("tools/list error: %+v", listResp.Error)
+	}
+	if listResp.Result["resultType"] != nil {
+		t.Fatalf("legacy tools/list should omit resultType, got %#v", listResp.Result["resultType"])
+	}
+
+	var callResp struct {
+		Result mcp.ToolResult `json:"result"`
+		Error  *mcp.RPCError  `json:"error,omitempty"`
+	}
+	if err := json.Unmarshal([]byte(lines[2]), &callResp); err != nil {
+		t.Fatalf("parse tools/call: %v", err)
+	}
+	if callResp.Error != nil {
+		t.Fatalf("tools/call error: %+v", callResp.Error)
+	}
+	if callResp.Result.IsError {
+		t.Fatalf("legacy raven_discover failed: %+v", callResp.Result)
+	}
+}
+
+func TestMCPIntegration_UnsupportedModernVersion(t *testing.T) {
+	t.Parallel()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.MinimalSchema()).
+		Build()
+	binary := testutil.BuildCLI(t)
+
+	request := `{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2025-11-25","io.modelcontextprotocol/clientCapabilities":{}}}}` + "\n"
+	cmd := testutil.CLICommand(t, binary, "--vault-path", v.Path, "mcp", "serve")
+	cmd.Stdin = strings.NewReader(request)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("mcp serve command failed: %v\nstderr: %s\nstdout: %s", err, stderr.String(), stdout.String())
+	}
+
+	var resp struct {
+		Error *mcp.RPCError `json:"error"`
+	}
+	if err := json.Unmarshal(bytes.TrimSpace(stdout.Bytes()), &resp); err != nil {
+		t.Fatalf("parse error response: %v\nstdout: %s", err, stdout.String())
+	}
+	if resp.Error == nil || resp.Error.Code != -32022 {
+		t.Fatalf("expected UnsupportedProtocolVersionError -32022, got %+v\nstdout: %s", resp.Error, stdout.String())
+	}
+}
+
 // TestMCPIntegration_ServeRejectsLegacyToolNames ensures the live `rvn mcp serve`
 // JSON-RPC path only accepts compact tools and rejects legacy names.
 func TestMCPIntegration_ServeRejectsLegacyToolNames(t *testing.T) {
