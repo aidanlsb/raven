@@ -102,6 +102,10 @@ func (v *Validator) validateOrderBy(q *Query, typeDef *schema.TypeDefinition) er
 			if _, ok := linkColumnExpr("l", sf.Field); !ok {
 				return unknownLinkFieldError(sf.Field)
 			}
+		case QueryTypeRef:
+			if _, ok := refColumnExpr("r", sf.Field); !ok {
+				return unknownRefFieldError(sf.Field)
+			}
 		}
 	}
 	return nil
@@ -177,10 +181,10 @@ func (v *Validator) validateScopeSubquery(root QueryType, kind string, sub *Quer
 	case QueryTypeObject, QueryTypeSection:
 		return v.validateQueryCtx(sub, outer)
 	case QueryTypeTrait:
-		if root == QueryTypeLink && kind == "within" {
+		if (root == QueryTypeLink || root == QueryTypeRef) && (kind == "within" || kind == "in") {
 			return &ValidationError{
-				Message:    fmt.Sprintf("within(trait:%s) is not valid for link queries", sub.TypeName),
-				Suggestion: fmt.Sprintf("Use trait:%s links(...) to filter trait lines by outgoing links", sub.TypeName),
+				Message:    fmt.Sprintf("%s(trait:%s) is not valid for %s queries", kind, sub.TypeName, queryTypeName(root)),
+				Suggestion: fmt.Sprintf("Use trait:%s at(%s ...) to filter trait lines by co-located edges", sub.TypeName, queryTypeName(root)),
 			}
 		}
 		return &ValidationError{
@@ -192,47 +196,13 @@ func (v *Validator) validateScopeSubquery(root QueryType, kind string, sub *Quer
 			Message:    fmt.Sprintf("link queries cannot be %s() targets", kind),
 			Suggestion: "Link rows are outgoing edges, not Raven scopes; use a type or section query as the scope target",
 		}
+	case QueryTypeRef:
+		return &ValidationError{
+			Message:    fmt.Sprintf("ref queries cannot be %s() targets", kind),
+			Suggestion: "Ref rows are edges, not Raven scopes; use a type or section query as the scope target",
+		}
 	default:
 		return &ValidationError{Message: fmt.Sprintf("%s() expects a type or section query", kind)}
-	}
-}
-
-func (v *Validator) validateRefdSubquery(sub *Query, outer *validateCtx) error {
-	if sub == nil {
-		return nil
-	}
-	switch sub.Type {
-	case QueryTypeObject, QueryTypeTrait, QueryTypeSection:
-		return v.validateQueryCtx(sub, outer)
-	case QueryTypeLink:
-		return &ValidationError{
-			Message:    "refd() only supports type:..., trait:..., or section subqueries",
-			Suggestion: "Link rows are outgoing edges and cannot be refd() sources",
-		}
-	default:
-		return &ValidationError{Message: "refd() expects a type, trait, or section query"}
-	}
-}
-
-func (v *Validator) validateRefsSubquery(sub *Query, outer *validateCtx) error {
-	if sub == nil {
-		return nil
-	}
-	switch sub.Type {
-	case QueryTypeObject, QueryTypeSection:
-		return v.validateQueryCtx(sub, outer)
-	case QueryTypeTrait:
-		return &ValidationError{
-			Message:    fmt.Sprintf("refs() cannot target a trait query (trait:%s)", sub.TypeName),
-			Suggestion: fmt.Sprintf("To filter trait lines by outgoing references, use trait:%s refs(...)", sub.TypeName),
-		}
-	case QueryTypeLink:
-		return &ValidationError{
-			Message:    "refs() cannot target a link query",
-			Suggestion: "External file and URL links have no Raven reference identity; use links(...) to filter outgoing links",
-		}
-	default:
-		return &ValidationError{Message: "refs() expects a type or section query"}
 	}
 }
 

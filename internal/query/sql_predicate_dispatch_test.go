@@ -9,6 +9,9 @@ func TestPredicateSQLRoutingCoversLegalCombos(t *testing.T) {
 			if _, disallowed := disallowedPredicates[root][kind]; disallowed {
 				continue
 			}
+			if _, retired := retiredPredicateCapability(kind); retired {
+				continue
+			}
 			pred := representativePredicate(kind)
 			if pred == nil {
 				t.Fatalf("no representative predicate for kind %d", kind)
@@ -24,7 +27,9 @@ func TestPredicateSQLRoutingOmitsIllegalCombos(t *testing.T) {
 	t.Parallel()
 	for _, root := range allRoots {
 		for _, kind := range allPredKinds {
-			if _, disallowed := disallowedPredicates[root][kind]; !disallowed {
+			_, disallowed := disallowedPredicates[root][kind]
+			_, retired := retiredPredicateCapability(kind)
+			if !disallowed && !retired {
 				continue
 			}
 			pred := representativePredicate(kind)

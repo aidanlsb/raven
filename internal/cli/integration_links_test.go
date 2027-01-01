@@ -26,7 +26,7 @@ func TestIntegration_ReferencesAndBacklinks(t *testing.T) {
 	v.AssertBacklinks("people/alice", 1)
 
 	// Query for projects that reference Alice - results are in "items" field
-	result := v.RunCLI("query", "type:project refs([[people/alice]])")
+	result := v.RunCLI("query", "type:project contains(ref to([[people/alice]]))")
 	result.MustSucceed(t)
 	result.AssertResultCount(t, "items", 1)
 }
@@ -58,10 +58,14 @@ Follow up with [[people/alice]].
 
 	backlinks := v.RunCLI("backlinks", "people/alice").MustSucceed(t)
 	backlinks.AssertResultCount(t, "items", 1)
+	item := backlinks.DataList("items")[0].(map[string]interface{})
+	if item["resolution"] != "resolved" {
+		t.Fatalf("backlinks resolution = %#v, want resolved", item["resolution"])
+	}
 
 	for _, query := range []string{
-		"type:person refd([[projects/site]])",
-		"type:person refd(type:project)",
+		"type:person referenced(ref from([[projects/site]]))",
+		"type:person referenced(ref from(type:project))",
 	} {
 		t.Run(query, func(t *testing.T) {
 			result := v.RunCLI("query", query).MustSucceed(t)
@@ -119,10 +123,10 @@ title: Sync
 	v.RunCLI("reindex").MustSucceed(t)
 
 	queries := []string{
-		"type:project links(.ext==pdf)",
-		"type:meeting links(.is_image==true)",
-		"trait:todo links(.ext==pdf)",
-		"section .title==Resources links(.scheme==url)",
+		"type:project contains(link .ext==pdf)",
+		"type:meeting contains(link .is_image==true)",
+		"trait:todo at(link .ext==pdf)",
+		"section .title==Resources contains(link .scheme==url)",
 	}
 	for _, queryStr := range queries {
 		t.Run(queryStr, func(t *testing.T) {

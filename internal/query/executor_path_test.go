@@ -143,22 +143,22 @@ func TestRelationshipPathQueries(t *testing.T) {
 		},
 		{
 			name:  "reverse named edge",
-			query: "type:person as $p refd(type:task .owner==$p .status==open)",
+			query: "type:person as $p referenced(ref from(type:task .owner==$p .status==open))",
 			want:  []string{"person/ada"},
 		},
 		{
 			name:  "oneof through a reverse reference",
-			query: "type:person oneof(.lead, type:person as $l refd(type:task .owner==$l))",
+			query: "type:person oneof(.lead, type:person as $l referenced(ref from(type:task .owner==$l)))",
 			want:  []string{"person/bob"},
 		},
 		{
 			name:  "multi-hop reverse flatten",
-			query: "type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))",
+			query: "type:company as $c referenced(ref from(type:project as $p .company==$c referenced(ref from(type:task .project==$p))))",
 			want:  []string{"company/acme", "company/beta"},
 		},
 		{
 			name:  "array element equals binding",
-			query: "type:person as $p refd(type:task any(.collaborators, _==$p))",
+			query: "type:person as $p referenced(ref from(type:task any(.collaborators, _==$p)))",
 			want:  []string{"person/ada", "person/bob"},
 		},
 		{
@@ -173,37 +173,37 @@ func TestRelationshipPathQueries(t *testing.T) {
 		},
 		{
 			name:  "untyped refs unchanged",
-			query: "type:task refs(type:project .status==active)",
+			query: "type:task contains(ref to(type:project .status==active))",
 			want:  []string{"task/one"},
 		},
 		{
 			name:  "untyped refd unchanged",
-			query: "type:person refd(type:task)",
+			query: "type:person referenced(ref from(type:task))",
 			want:  []string{"person/ada", "person/bob"},
 		},
 		{
 			name:  "nested refs returns rows",
-			query: "type:task refs(type:project refs(type:company .tier==1))",
+			query: "type:task contains(ref to(type:project contains(ref to(type:company .tier==1))))",
 			want:  []string{"task/one"},
 		},
 		{
 			name:  "nested refd returns rows",
-			query: "type:company refd(type:project refd(type:task))",
+			query: "type:company referenced(ref from(type:project referenced(ref from(type:task))))",
 			want:  []string{"company/acme", "company/beta"},
 		},
 		{
-			name:  "bare trait ref via refd",
-			query: "type:person refd(trait:related)",
+			name:  "bare trait ref via referenced",
+			query: "type:person referenced(ref .field==related)",
 			want:  []string{"person/bob"},
 		},
 		{
 			name:  "bare trait ref value equals binding",
-			query: "type:person as $p refd(trait:related .value==$p)",
+			query: "type:person as $p referenced(ref .field==related to($p))",
 			want:  []string{"person/bob"},
 		},
 		{
 			name:  "absence of reverse edge",
-			query: "type:person as $p !refd(type:task .owner==$p)",
+			query: "type:person as $p !referenced(ref from(type:task .owner==$p))",
 			want:  []string{},
 		},
 	}
@@ -232,7 +232,7 @@ func TestNestedRefsDoNotReturnEmpty(t *testing.T) {
 	e := NewExecutor(db)
 	e.SetSchema(sch)
 
-	ids := queryIDs(t, e, "type:task refs(type:project refs(type:company .tier==1))")
+	ids := queryIDs(t, e, "type:task contains(ref to(type:project contains(ref to(type:company .tier==1))))")
 	if len(ids) != 1 || ids[0] != "task/one" {
 		t.Fatalf("nested refs = %v, want [task/one]", ids)
 	}

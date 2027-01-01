@@ -23,6 +23,8 @@ func (e *Executor) Execute(queryStr string) (interface{}, error) {
 		return result.Sections, nil
 	case QueryTypeLink:
 		return result.Links, nil
+	case QueryTypeRef:
+		return result.Refs, nil
 	default:
 		return nil, fmt.Errorf("unsupported query type: %d", q.Type)
 	}

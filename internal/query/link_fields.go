@@ -9,7 +9,7 @@ import (
 )
 
 // linkFieldTypes is the single field vocabulary for predicates over link rows.
-// It is shared by links(...) and the link query root.
+// It is shared by contains(link ...), at(link ...), and the link query root.
 var linkFieldTypes = map[string]schema.FieldType{
 	"source_id":      schema.FieldTypeString,
 	"source_type":    schema.FieldTypeString,

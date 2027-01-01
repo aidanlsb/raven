@@ -152,6 +152,8 @@ func (v *Validator) validatePredicateCtx(ctx *validateCtx, pred Predicate) error
 		return v.validateLegalSectionPredicateCtx(ctx, pred)
 	case QueryTypeLink:
 		return v.validateLegalLinkPredicateCtx(ctx, pred)
+	case QueryTypeRef:
+		return v.validateLegalRefPredicateCtx(ctx, pred)
 	default:
 		return nil
 	}
@@ -169,18 +171,8 @@ func (v *Validator) validateLegalObjectPredicateCtx(ctx *validateCtx, pred Predi
 		return v.validateContainedArg(ctx, "has", p.TargetVar, p.SubQuery)
 	case *ContainsPredicate:
 		return v.validateContainedArg(ctx, "contains", p.TargetVar, p.SubQuery)
-	case *RefsPredicate:
-		if p.TargetVar != "" {
-			return v.validateBindingTarget(ctx, "refs", p.TargetVar, referenceableKinds)
-		}
-		return v.validateRefsSubquery(p.SubQuery, ctx)
-	case *LinksPredicate:
-		return validateLinkPredicate(p.LinkPredicate)
-	case *RefdPredicate:
-		if p.TargetVar != "" {
-			return v.validateBindingTarget(ctx, "refd", p.TargetVar, referenceableKinds)
-		}
-		return v.validateRefdSubquery(p.SubQuery, ctx)
+	case *ReferencedPredicate:
+		return v.validateReferencedArg(p.SubQuery, ctx)
 	case *ContentPredicate:
 		return validateContentTerm(p)
 	case *MembershipPredicate:
@@ -218,28 +210,10 @@ func (v *Validator) validateLegalTraitPredicateCtx(ctx *validateCtx, pred Predic
 		return v.validateScopeArg(ctx, QueryTypeTrait, "in", p.TargetVar, p.SubQuery)
 	case *WithinPredicate:
 		return v.validateScopeArg(ctx, QueryTypeTrait, "within", p.TargetVar, p.SubQuery)
-	case *RefsPredicate:
-		if p.TargetVar != "" {
-			return v.validateBindingTarget(ctx, "refs", p.TargetVar, referenceableKinds)
-		}
-		return v.validateRefsSubquery(p.SubQuery, ctx)
-	case *LinksPredicate:
-		return validateLinkPredicate(p.LinkPredicate)
 	case *ContentPredicate:
 		return validateContentTerm(p)
 	case *AtPredicate:
-		if p.TargetVar != "" {
-			return v.validateBindingTarget(ctx, "at", p.TargetVar, []QueryType{QueryTypeTrait})
-		}
-		if p.SubQuery != nil {
-			if p.SubQuery.Type != QueryTypeTrait {
-				return &ValidationError{
-					Message:    "at: requires a trait subquery",
-					Suggestion: "Use at(trait:name) to find traits co-located with other traits",
-				}
-			}
-			return v.validateQueryCtx(p.SubQuery, ctx)
-		}
+		return v.validateAtArg(ctx, p)
 	}
 	return nil
 }
@@ -299,18 +273,8 @@ func (v *Validator) validateLegalSectionPredicateCtx(ctx *validateCtx, pred Pred
 		return v.validateContainedArg(ctx, "has", p.TargetVar, p.SubQuery)
 	case *ContainsPredicate:
 		return v.validateContainedArg(ctx, "contains", p.TargetVar, p.SubQuery)
-	case *RefsPredicate:
-		if p.TargetVar != "" {
-			return v.validateBindingTarget(ctx, "refs", p.TargetVar, referenceableKinds)
-		}
-		return v.validateRefsSubquery(p.SubQuery, ctx)
-	case *LinksPredicate:
-		return validateLinkPredicate(p.LinkPredicate)
-	case *RefdPredicate:
-		if p.TargetVar != "" {
-			return v.validateBindingTarget(ctx, "refd", p.TargetVar, referenceableKinds)
-		}
-		return v.validateRefdSubquery(p.SubQuery, ctx)
+	case *ReferencedPredicate:
+		return v.validateReferencedArg(p.SubQuery, ctx)
 	case *ContentPredicate:
 		return validateContentTerm(p)
 	}
@@ -338,8 +302,43 @@ func (v *Validator) validateLegalLinkPredicateCtx(ctx *validateCtx, pred Predica
 			}
 		}
 		return validateLinkPredicate(p)
+	case *InPredicate:
+		return v.validateScopeArg(ctx, QueryTypeLink, "in", p.TargetVar, p.SubQuery)
 	case *WithinPredicate:
 		return v.validateScopeArg(ctx, QueryTypeLink, "within", p.TargetVar, p.SubQuery)
+	}
+	return nil
+}
+
+func (v *Validator) validateLegalRefPredicateCtx(ctx *validateCtx, pred Predicate) error {
+	switch p := pred.(type) {
+	case *FieldPredicate:
+		if err := v.validateSimpleRootFieldPath(ctx, p.path(), "ref"); err != nil {
+			return err
+		}
+		if err := v.validateNonObjectPathRHS(ctx, p.rhs(), "ref"); err != nil {
+			return err
+		}
+		return validateRefPredicate(p)
+	case *StringFuncPredicate:
+		if err := v.validatePathBinding(ctx, p.path()); err != nil {
+			return err
+		}
+		if p.path().hasHops() || p.path().IsBound() {
+			return &ValidationError{
+				Message:    fmt.Sprintf("ref queries do not support field paths (%s)", p.path().String()),
+				Suggestion: "Use a built-in ref field such as .raw_target or .field",
+			}
+		}
+		return validateRefPredicate(p)
+	case *ToPredicate:
+		return v.validateRefEndpointArg(ctx, "to", p.TargetVar, p.SubQuery)
+	case *FromPredicate:
+		return v.validateRefEndpointArg(ctx, "from", p.TargetVar, p.SubQuery)
+	case *InPredicate:
+		return v.validateScopeArg(ctx, QueryTypeRef, "in", p.TargetVar, p.SubQuery)
+	case *WithinPredicate:
+		return v.validateScopeArg(ctx, QueryTypeRef, "within", p.TargetVar, p.SubQuery)
 	}
 	return nil
 }
@@ -583,7 +582,7 @@ func (v *Validator) validateCompareRHSCtx(ctx *validateCtx, rhs CompareRHS, op C
 }
 
 // referenceableKinds are the binding kinds that can be referenced, and so
-// compared by identity or used as refs()/refd() targets.
+// compared by identity or used as to()/from() targets.
 var referenceableKinds = []QueryType{QueryTypeObject, QueryTypeSection}
 
 // lookupBinding returns the query context bound to name and marks the
@@ -596,7 +595,7 @@ func (v *Validator) lookupBinding(ctx *validateCtx, name string) (*validateCtx, 
 	if scope == nil {
 		return nil, &ValidationError{
 			Message:    fmt.Sprintf("$%s is not bound by an enclosing query", name),
-			Suggestion: fmt.Sprintf("Bind it with 'as $%s' directly after an enclosing query root, for example type:person as $%s refd(type:task .owner==$%s)", name, name, name),
+			Suggestion: fmt.Sprintf("Bind it with 'as $%s' directly after an enclosing query root, for example type:person as $%s referenced(ref from(type:task) .field==owner)", name, name),
 		}
 	}
 	scope.used = true
@@ -660,7 +659,55 @@ func (v *Validator) validateScopeArg(ctx *validateCtx, root QueryType, kind, tar
 // validateContainedArg checks a has()/contains() argument.
 func (v *Validator) validateContainedArg(ctx *validateCtx, kind, targetVar string, sub *Query) error {
 	if targetVar != "" {
-		return v.validateBindingTarget(ctx, kind, targetVar, []QueryType{QueryTypeSection, QueryTypeTrait})
+		return v.validateBindingTarget(ctx, kind, targetVar, []QueryType{QueryTypeSection, QueryTypeTrait, QueryTypeRef, QueryTypeLink})
+	}
+	if sub != nil && sub.Type != QueryTypeSection && sub.Type != QueryTypeTrait && sub.Type != QueryTypeRef && sub.Type != QueryTypeLink {
+		return &ValidationError{
+			Message:    fmt.Sprintf("%s() expects a section, trait, ref, or link query", kind),
+			Suggestion: "Use has/contains with section, trait:..., ref, or link",
+		}
+	}
+	return v.validateQueryCtx(sub, ctx)
+}
+
+func (v *Validator) validateAtArg(ctx *validateCtx, p *AtPredicate) error {
+	if p.TargetVar != "" {
+		return v.validateBindingTarget(ctx, "at", p.TargetVar, []QueryType{QueryTypeTrait, QueryTypeRef, QueryTypeLink})
+	}
+	if p.SubQuery != nil {
+		if p.SubQuery.Type != QueryTypeTrait && p.SubQuery.Type != QueryTypeRef && p.SubQuery.Type != QueryTypeLink {
+			return &ValidationError{
+				Message:    "at() expects a trait, ref, or link query",
+				Suggestion: "Use at(trait:...), at(ref ...), or at(link ...)",
+			}
+		}
+		return v.validateQueryCtx(p.SubQuery, ctx)
+	}
+	return nil
+}
+
+func (v *Validator) validateReferencedArg(sub *Query, outer *validateCtx) error {
+	if sub == nil || sub.Type != QueryTypeRef {
+		return &ValidationError{
+			Message:    "referenced() expects a ref query",
+			Suggestion: "Use referenced(ref ...) or referenced(ref to(...) from(...))",
+		}
+	}
+	return v.validateQueryCtx(sub, outer)
+}
+
+func (v *Validator) validateRefEndpointArg(ctx *validateCtx, kind, targetVar string, sub *Query) error {
+	if targetVar != "" {
+		return v.validateBindingTarget(ctx, kind, targetVar, referenceableKinds)
+	}
+	if sub == nil {
+		return nil
+	}
+	if sub.Type != QueryTypeObject && sub.Type != QueryTypeSection {
+		return &ValidationError{
+			Message:    fmt.Sprintf("%s() expects a type or section query", kind),
+			Suggestion: fmt.Sprintf("Use %s(type:...), %s(section ...), %s([[target]]), or %s($binding)", kind, kind, kind, kind),
+		}
 	}
 	return v.validateQueryCtx(sub, ctx)
 }
@@ -684,6 +731,8 @@ func bindingKindName(kind QueryType) string {
 		return "section"
 	case QueryTypeLink:
 		return "link"
+	case QueryTypeRef:
+		return "ref"
 	default:
 		return "unknown"
 	}
@@ -705,9 +754,11 @@ func bindingTargetSuggestion(predName string) string {
 	case "in", "within":
 		return "Only objects and sections contain other rows"
 	case "has", "contains":
-		return "Only sections and traits are contained in other rows"
+		return "Sections, traits, refs, and links can be contained in other rows"
 	case "at":
-		return "at() relates traits on the same line"
+		return "at() relates traits to other traits, refs, or links on the same line"
+	case "to", "from":
+		return "Only objects and sections can be reference sources or targets"
 	default:
 		return "Only objects and sections can be referenced"
 	}
@@ -752,7 +803,7 @@ func (v *Validator) resolvePath(ctx *validateCtx, path FieldPath) (*resolvedPath
 			Message:    fmt.Sprintf("trait queries do not support field path %s", path.String()),
 			Suggestion: "Use .value for the trait value, or $name.field to read a bound subject",
 		}
-	case QueryTypeSection, QueryTypeLink:
+	case QueryTypeSection, QueryTypeLink, QueryTypeRef:
 		if path.hasHops() {
 			return nil, &ValidationError{
 				Message:    fmt.Sprintf("%s queries do not support field paths (%s)", queryTypeName(start.root), path.String()),
@@ -763,8 +814,12 @@ func (v *Validator) resolvePath(ctx *validateCtx, path FieldPath) (*resolvedPath
 			if _, ok := lookupSectionField(path.first()); !ok {
 				return nil, &ValidationError{Message: fmt.Sprintf("section has no field '%s'", path.first())}
 			}
-		} else if _, ok := linkFieldTypes[path.first()]; !ok {
-			return nil, unknownLinkFieldError(path.first())
+		} else if start.root == QueryTypeLink {
+			if _, ok := linkFieldTypes[path.first()]; !ok {
+				return nil, unknownLinkFieldError(path.first())
+			}
+		} else if _, ok := refFieldTypes[path.first()]; !ok {
+			return nil, unknownRefFieldError(path.first())
 		}
 		return &resolvedPath{leafTypeName: start.typeName, leafField: path.first()}, nil
 	default:

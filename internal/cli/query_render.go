@@ -94,6 +94,22 @@ func renderCanonicalQueryHuman(queryStr string, data interface{}, browse bool) e
 		}
 		printQueryLinkResults(queryStr, links, payload.Total, projected)
 		return nil
+	case querysvc.QueryRefResult:
+		refs := refsFromItems(payload.Items)
+		projected := ui.NewProjected(refProjected(payload.Items))
+		if browse {
+			if len(refs) == 0 {
+				printQueryRefResults(queryStr, refs, payload.Total, projected)
+				return nil
+			}
+			return browseQueryResults(browseItemsForRefResults(refs), refBrowseHeaders(), ui.SearchLayout())
+		}
+		if ShouldUsePipeFormat() {
+			WritePipeableList(os.Stdout, withProjectedPipeColumns(pipeItemsForRefResults(refs), projected))
+			return nil
+		}
+		printQueryRefResults(queryStr, refs, payload.Total, projected)
+		return nil
 	default:
 		return handleErrorMsg(ErrInternal, "unexpected query result shape", "")
 	}
@@ -188,6 +204,27 @@ func sectionsFromItems(items []querysvc.SectionItem) []model.Section {
 	return results
 }
 
+func refsFromItems(items []querysvc.RefItem) []model.Ref {
+	results := make([]model.Ref, 0, len(items))
+	for _, item := range items {
+		results = append(results, model.Ref{
+			SourceID:      item.SourceID,
+			SourceType:    item.SourceType,
+			FilePath:      item.FilePath,
+			Line:          item.Line,
+			PositionStart: item.PositionStart,
+			PositionEnd:   item.PositionEnd,
+			Field:         item.Field,
+			RawTarget:     item.RawTarget,
+			Display:       item.Display,
+			TargetID:      item.TargetID,
+			TargetType:    item.TargetType,
+			Resolution:    item.Resolution,
+		})
+	}
+	return results
+}
+
 func linksFromItems(items []querysvc.LinkItem) []model.Link {
 	results := make([]model.Link, 0, len(items))
 	for _, item := range items {
@@ -238,6 +275,14 @@ func traitProjected(items []querysvc.TraitItem) []map[string][]any {
 }
 
 func sectionProjected(items []querysvc.SectionItem) []map[string][]any {
+	rows := make([]map[string][]any, len(items))
+	for i, item := range items {
+		rows[i] = item.Projected
+	}
+	return rows
+}
+
+func refProjected(items []querysvc.RefItem) []map[string][]any {
 	rows := make([]map[string][]any, len(items))
 	for i, item := range items {
 		rows[i] = item.Projected

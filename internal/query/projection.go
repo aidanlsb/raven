@@ -139,6 +139,10 @@ func (v *Validator) validateProjectionSelect(q *Query, typeDef *schema.TypeDefin
 		if _, ok := linkColumnExpr("l", field); !ok {
 			return unknownLinkFieldError(field)
 		}
+	case QueryTypeRef:
+		if _, ok := refColumnExpr("r", field); !ok {
+			return unknownRefFieldError(field)
+		}
 	}
 	return nil
 }
@@ -223,10 +227,10 @@ func (e *Executor) buildProjectionSQL(q *Query, p Projection, keys []any) (strin
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")
 	// The candidate root's file/line order, then index insertion order, which
 	// follows document order, so candidates on the same line keep a stable order.
-	sqlStr := fmt.Sprintf("%sSELECT %s.id, %s\nFROM %s %s%s\nCROSS JOIN %s %s ON %s\nWHERE %s.id IN (%s)\nORDER BY %s, %s.rowid",
+	sqlStr := fmt.Sprintf("%sSELECT %s.id, %s\nFROM %s%s\nCROSS JOIN %s ON %s\nWHERE %s.id IN (%s)\nORDER BY %s, %s.rowid",
 		with, primary, selectExpr,
-		primarySpec.table, primary, join,
-		candidateSpec.table, candidate, where,
+		entityFromSQL(primarySpec, primary), join,
+		entityFromSQL(candidateSpec, candidate), where,
 		primary, placeholders,
 		realias(candidateSpec.orderBy, candidateSpec.alias, candidate), candidate)
 	allArgs := slices.Concat(withArgs, selectArgs, joinArgs, args, keys)
@@ -267,8 +271,8 @@ func (e *Executor) runProjectionBatch(q *Query, p Projection, keys []any, rowsBy
 // primary row finds its matches without a scan. The WHERE clause still applies
 // the original comparison; this only narrows the candidates.
 func candidateValuesSQL(q *Query, spec entitySQLSpec, alias string, lookup *candidateLookup) (string, []any) {
-	sqlStr := fmt.Sprintf("WITH candidate_values(id, value) AS MATERIALIZED (\n\tSELECT %s.rowid, %s FROM %s %s",
-		alias, lookup.candidate, spec.table, alias)
+	sqlStr := fmt.Sprintf("WITH candidate_values(id, value) AS MATERIALIZED (\n\tSELECT %s.rowid, %s FROM %s",
+		alias, lookup.candidate, entityFromSQL(spec, alias))
 	args := slices.Clone(lookup.candidateArgs)
 	if spec.typeColumn != "" {
 		sqlStr += " WHERE " + realias(spec.typeColumn, spec.alias, alias) + " = ?"
@@ -297,6 +301,10 @@ func primaryRowKeys(t QueryType, result *RunResult) []any {
 		}
 	case QueryTypeLink:
 		for _, row := range result.Links {
+			keys = append(keys, row.RowID)
+		}
+	case QueryTypeRef:
+		for _, row := range result.Refs {
 			keys = append(keys, row.RowID)
 		}
 	}
@@ -341,6 +349,9 @@ func (e *Executor) projectionSelect(q *Query, alias, field string) (string, []an
 		if linkFieldTypes[field] == schema.FieldTypeBool {
 			return column, nil, decodeBool
 		}
+		return column, nil, decodeText
+	case QueryTypeRef:
+		column, _ := refColumnExpr(alias, field)
 		return column, nil, decodeText
 	default:
 		return "NULL", nil, decodeText

@@ -103,37 +103,37 @@ func TestRefIdentityMatch_FieldAndBodyShareResolvedIDPreferredSemantics(t *testi
 		},
 		{
 			name:    "body refs shorthand matches resolved rows on target_id",
-			query:   "type:note refs([[acme]])",
+			query:   "type:note contains(ref to([[acme]]))",
 			wantIDs: map[string]bool{"notes/resolved-acme": true, "notes/resolved-stale-raw": true},
 		},
 		{
 			name:    "body refs canonical id matches resolved rows and unresolved canonical raw",
-			query:   "type:note refs([[companies/acme]])",
+			query:   "type:note contains(ref to([[companies/acme]]))",
 			wantIDs: map[string]bool{"notes/resolved-acme": true, "notes/resolved-stale-raw": true, "notes/unresolved-canonical": true},
 		},
 		{
 			name:    "body refs ignores target_raw on a resolved row",
-			query:   "type:note refs([[cursor]])",
+			query:   "type:note contains(ref to([[cursor]]))",
 			wantIDs: map[string]bool{},
 		},
 		{
 			name:    "body refs unresolved row still matches via target_raw",
-			query:   "type:note refs([[ghost]])",
+			query:   "type:note contains(ref to([[ghost]]))",
 			wantIDs: map[string]bool{"notes/unresolved-shorthand": true},
 		},
 		{
 			name:    "body refs subquery uses the same identity-first join",
-			query:   "type:note refs(type:company)",
+			query:   "type:note contains(ref to(type:company))",
 			wantIDs: map[string]bool{"notes/resolved-acme": true, "notes/resolved-stale-raw": true, "notes/unresolved-canonical": true},
 		},
 		{
 			name:    "refd matches the resolved target, not stale target_raw",
-			query:   "type:company refd([[notes/resolved-stale-raw]])",
+			query:   "type:company referenced(ref from([[notes/resolved-stale-raw]]))",
 			wantIDs: map[string]bool{"companies/acme": true},
 		},
 		{
 			name:    "refd unresolved row still matches via target_raw",
-			query:   "type:company refd([[notes/unresolved-canonical]])",
+			query:   "type:company referenced(ref from([[notes/unresolved-canonical]]))",
 			wantIDs: map[string]bool{"companies/acme": true},
 		},
 		{

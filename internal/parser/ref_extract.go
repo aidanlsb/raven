@@ -131,7 +131,7 @@ func ExtractSchemaFieldRefs(objects []*model.Object, sch *schema.Schema) []Schem
 // ExtractSchemaTraitRefs extracts refs from schema-typed trait values
 // (`ref` / `ref[]`), including the bare form `@related(person/bob)` that is
 // not a wikilink. Callers (index, check) attach these to the refs table so
-// refs()/refd() see trait-authored edges.
+// ref queries see trait-authored edges.
 func ExtractSchemaTraitRefs(traits []*model.Trait, sch *schema.Schema) []SchemaFieldRef {
 	if sch == nil {
 		return nil

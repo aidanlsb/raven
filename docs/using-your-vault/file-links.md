@@ -40,8 +40,8 @@ rvn query 'link .is_image==true within(type:project)' --json
 Or filter objects, sections, and traits by their outgoing links:
 
 ```bash
-rvn query 'type:project links(.ext==pdf)' --json
-rvn query 'section links(.scheme==url)' --json
+rvn query 'type:project contains(link .ext==pdf)' --json
+rvn query 'section contains(link .scheme==url)' --json
 ```
 
 The `.normalized_key` field is intentionally conservative. For URLs, Raven
@@ -70,7 +70,7 @@ after the copy so any changed Markdown link edges are current.
 - [References](../types-and-traits/references.md) for Raven object and section
   links.
 - [Query language](../querying/query-language.md) for the `link` root and
-  `links(...)`.
+  `contains(link ...)`.
 - [Common commands](common-commands.md) for `rvn move`, `rvn check`, and
   `rvn reindex`.
 - [Documentation map](../getting-started/documentation-map.md) for every topic.

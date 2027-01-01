@@ -32,6 +32,16 @@ func TestParseObjectQuery(t *testing.T) {
 			wantType: QueryTypeLink,
 		},
 		{
+			name:     "simple ref query",
+			input:    "ref",
+			wantType: QueryTypeRef,
+		},
+		{
+			name:     "ref query with to and within",
+			input:    "ref to([[person/x]]) within(type:meeting)",
+			wantType: QueryTypeRef,
+		},
+		{
 			name:     "link query with predicate and scope",
 			input:    "link .ext==pdf within(type:project)",
 			wantType: QueryTypeLink,
@@ -106,8 +116,8 @@ func TestParseRejectsLegacyObjectRootInSubqueries(t *testing.T) {
 	tests := []string{
 		"section within(object:project)",
 		"section in(object:project)",
-		"type:project refs(object:project)",
-		"type:project refd(object:project)",
+		"type:project contains(ref to(object:project))",
+		"type:project referenced(ref from(object:project))",
 		"type:project has(object:project)",
 	}
 	for _, input := range tests {

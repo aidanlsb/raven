@@ -303,12 +303,12 @@ func TestExecuteQuery_StructuralValidationWithoutSchema(t *testing.T) {
 		{
 			name:    "in on object root",
 			query:   "type:project in(type:project)",
-			wantMsg: "in() predicate is only valid for trait and section queries",
+			wantMsg: "in() predicate is only valid for trait, section, link, and ref queries",
 		},
 		{
 			name:    "refd on trait root",
-			query:   "trait:todo refd([[project/raven]])",
-			wantMsg: "refd() predicate is only valid for type queries",
+			query:   "trait:todo referenced(ref from([[project/raven]]))",
+			wantMsg: "referenced() predicate is only valid for type and section queries",
 		},
 	}
 
@@ -355,7 +355,7 @@ func TestExecuteQuery_RefPredicateUsesLazyResolver(t *testing.T) {
 	}
 
 	result, err := ExecuteQuery(rt, ExecuteQueryRequest{
-		QueryString: "type:note refs([[raven]])",
+		QueryString: "type:note contains(ref to([[raven]]))",
 	})
 	if err != nil {
 		t.Fatalf("unexpected ref query error: %v", err)
@@ -382,7 +382,7 @@ func TestExecuteQuery_AmbiguousISODateRefReturnsError(t *testing.T) {
 	}
 
 	_, err = ExecuteQuery(rt, ExecuteQueryRequest{
-		QueryString: "type:project refs([[2025-02-01]])",
+		QueryString: "type:project contains(ref to([[2025-02-01]]))",
 	})
 	if err == nil {
 		t.Fatal("expected ambiguous ISO date reference error")

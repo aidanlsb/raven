@@ -30,19 +30,19 @@ Use this page to diagnose empty, broad, ambiguous, or rejected queries.
   sibling or inner query, or not at all. Declare it on a query that encloses
   the use.
 - `within($t) requires an object or section binding`: the binding's root
-  cannot be that predicate's target. `in`/`within`/`refs`/`refd` take
-  object/section bindings, `has`/`contains` take section/trait bindings, and
-  `at` takes a trait binding.
+  cannot be that predicate's target. `in`/`within`/`to`/`from` take
+  object/section bindings, `has`/`contains` take section/trait/ref/link
+  bindings, and `at` takes a trait, ref, or link binding.
 - `QUERY_BINDING_UNUSED` warning: a declared binding is never used, so the
   correlation you meant to write is missing.
-- `QUERY_TARGET_UNRESOLVED` warning: a literal target in `in`/`within`/`refs`/
-  `refd` resolves to no object or section. The empty result is not evidence;
+- `QUERY_TARGET_UNRESOLVED` warning: a literal target in `in`/`within`/`to`/
+  `from` resolves to no object or section. The empty result is not evidence;
   fix the target.
-- If a `refd` query compares with a binding but matches nothing, the source
+- If a `referenced(ref ...)` query compares with a binding but matches nothing, the source
   may not reference the result directly. Test the reference with `oneof`
   instead, for example
-  `type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))`,
-  or chain `type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))`.
+  `type:doc oneof(.project, type:project as $p referenced(ref from(type:issue .project==$p .status==open)))`,
+  or chain `type:company as $c referenced(ref from(type:project as $p .company==$c referenced(ref from(type:task .project==$p))))`.
 - `oneof(.field, type:...)` rejects `ref[]` fields, non-reference fields, and a
   query whose type differs from the field's declared target. Quantify arrays
   with `any(.field, oneof(_, type:...))`. `!oneof` includes missing references.

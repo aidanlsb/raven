@@ -301,7 +301,7 @@ func TestParseAtPredicate(t *testing.T) {
 		})
 	}
 }
-func TestParseRefdPredicate(t *testing.T) {
+func TestParseReferencedPredicate(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name       string
@@ -311,34 +311,29 @@ func TestParseRefdPredicate(t *testing.T) {
 		wantNeg    bool
 	}{
 		{
-			name:       "refd with target",
-			input:      "type:project refd([[meetings/standup]])",
+			name:       "from with target",
+			input:      "type:project referenced(ref from([[meetings/standup]]))",
 			wantTarget: "meetings/standup",
 		},
 		{
-			name:       "refd with shorthand target",
-			input:      "type:project refd(cursor)",
+			name:       "from with shorthand target",
+			input:      "type:project referenced(ref from(cursor))",
 			wantTarget: "cursor",
 		},
 		{
-			name:     "refd with type subquery",
-			input:    "type:project refd(type:meeting)",
+			name:     "from with type subquery",
+			input:    "type:project referenced(ref from(type:meeting))",
 			wantSubQ: true,
 		},
 		{
-			name:       "negated refd",
-			input:      "type:project !refd([[meetings/standup]])",
+			name:       "negated referenced",
+			input:      "type:project !referenced(ref from([[meetings/standup]]))",
 			wantTarget: "meetings/standup",
 			wantNeg:    true,
 		},
 		{
-			name:     "refd with complex subquery",
-			input:    "type:person refd(type:project .status==active)",
-			wantSubQ: true,
-		},
-		{
-			name:     "refd with link subquery parses for the validator",
-			input:    "type:project refd(link .ext==pdf)",
+			name:     "from with complex subquery",
+			input:    "type:person referenced(ref from(type:project .status==active))",
 			wantSubQ: true,
 		},
 	}
@@ -349,20 +344,24 @@ func TestParseRefdPredicate(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if q.Predicate == nil {
-				t.Fatal("expected predicate, got nil")
-			}
-			rp, ok := q.Predicate.(*RefdPredicate)
+			rp, ok := q.Predicate.(*ReferencedPredicate)
 			if !ok {
-				t.Fatalf("expected RefdPredicate, got %T", q.Predicate)
+				t.Fatalf("expected ReferencedPredicate, got %T", q.Predicate)
 			}
-			if tt.wantTarget != "" && rp.Target != tt.wantTarget {
-				t.Errorf("Target = %v, want %v", rp.Target, tt.wantTarget)
+			if rp.SubQuery == nil || rp.SubQuery.Type != QueryTypeRef {
+				t.Fatalf("expected ref subquery, got %#v", rp.SubQuery)
 			}
-			if tt.wantSubQ && rp.SubQuery == nil {
+			from, ok := rp.SubQuery.Predicate.(*FromPredicate)
+			if !ok {
+				t.Fatalf("expected FromPredicate, got %T", rp.SubQuery.Predicate)
+			}
+			if tt.wantTarget != "" && from.Target != tt.wantTarget {
+				t.Errorf("Target = %v, want %v", from.Target, tt.wantTarget)
+			}
+			if tt.wantSubQ && from.SubQuery == nil {
 				t.Error("expected SubQuery, got nil")
 			}
-			if !tt.wantSubQ && rp.SubQuery != nil {
+			if !tt.wantSubQ && from.SubQuery != nil {
 				t.Error("expected no SubQuery")
 			}
 			if rp.Negated() != tt.wantNeg {
@@ -370,41 +369,27 @@ func TestParseRefdPredicate(t *testing.T) {
 			}
 		})
 	}
-}
-func TestParseRefdShorthand(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		name         string
-		input        string
-		wantTypeName string
-	}{
-		{
-			name:         "refd shorthand",
-			input:        "type:project refd(type:meeting)",
-			wantTypeName: "meeting",
-		},
-	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			q, err := Parse(tt.input)
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if q.Predicate == nil {
-				t.Fatal("expected predicate, got nil")
-			}
-			rp, ok := q.Predicate.(*RefdPredicate)
-			if !ok {
-				t.Fatalf("expected RefdPredicate, got %T", q.Predicate)
-			}
-			if rp.SubQuery == nil {
-				t.Fatal("expected SubQuery, got nil")
-			}
-			if rp.SubQuery.TypeName != tt.wantTypeName {
-				t.Errorf("TypeName = %v, want %v", rp.SubQuery.TypeName, tt.wantTypeName)
-			}
-		})
+	if _, err := Parse("type:project referenced(ref from(link .ext==pdf))"); err == nil {
+		t.Fatal("expected parse error for from(link ...)")
+	}
+}
+func TestParseReferencedShorthand(t *testing.T) {
+	t.Parallel()
+	q, err := Parse("type:project referenced(ref from(type:meeting))")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	rp, ok := q.Predicate.(*ReferencedPredicate)
+	if !ok {
+		t.Fatalf("expected ReferencedPredicate, got %T", q.Predicate)
+	}
+	from, ok := rp.SubQuery.Predicate.(*FromPredicate)
+	if !ok || from.SubQuery == nil {
+		t.Fatalf("expected from() subquery, got %#v", rp.SubQuery.Predicate)
+	}
+	if from.SubQuery.TypeName != "meeting" {
+		t.Errorf("TypeName = %v, want meeting", from.SubQuery.TypeName)
 	}
 }
 func TestParseDirectTargetPredicates(t *testing.T) {

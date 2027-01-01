@@ -6,8 +6,8 @@ import (
 	"strings"
 )
 
-// entitySQLSpec captures everything that differs between the four query roots
-// (object/trait/section/link) when generating page/id/count SQL. Everything
+// entitySQLSpec captures everything that differs between the five query roots
+// (object/trait/section/link/ref) when generating page/id/count SQL. Everything
 // else — the WHERE-clause assembly, LIMIT/OFFSET handling, row execution, and
 // COUNT execution — is shared, so adding or changing a root is a single-spec
 // edit rather than a copy-paste across a dozen functions.
@@ -66,7 +66,21 @@ var (
 		orderBy:    "l.file_path, l.line_number, l.position_start, l.id",
 		typeColumn: "",
 	}
+	refSpec = entitySQLSpec{
+		queryType: QueryTypeRef,
+		table:     "refs",
+		alias:     "r",
+		rowColumns: "r.source_id, " + refSourceTypeExpr("r") + ", r.file_path, r.line_number, r.position_start, r.position_end, " +
+			"r.field_name, r.target_raw, r.display_text, r.target_id, " + refTargetTypeExpr("r") + ", r.resolution_status, r.id",
+		idColumn:   "r.source_id",
+		orderBy:    "r.file_path, r.line_number, r.position_start, r.id",
+		typeColumn: "",
+	}
 )
+
+func entityFromSQL(spec entitySQLSpec, alias string) string {
+	return spec.table + " " + alias
+}
 
 func specForQueryType(t QueryType) (entitySQLSpec, error) {
 	switch t {
@@ -78,6 +92,8 @@ func specForQueryType(t QueryType) (entitySQLSpec, error) {
 		return sectionSpec, nil
 	case QueryTypeLink:
 		return linkSpec, nil
+	case QueryTypeRef:
+		return refSpec, nil
 	default:
 		return entitySQLSpec{}, fmt.Errorf("unsupported query type: %d", t)
 	}
@@ -93,6 +109,8 @@ func queryTypeName(t QueryType) string {
 		return "section"
 	case QueryTypeLink:
 		return "link"
+	case QueryTypeRef:
+		return "ref"
 	default:
 		return "unknown"
 	}
@@ -173,8 +191,8 @@ func (e *Executor) buildEntityPageSQL(q *Query, spec entitySQLSpec, limit, offse
 	if err != nil {
 		return "", nil, err
 	}
-	sqlStr := fmt.Sprintf("SELECT %s\nFROM %s %s\nWHERE %s\nORDER BY %s",
-		spec.rowColumns, spec.table, spec.alias, where, orderBy)
+	sqlStr := fmt.Sprintf("SELECT %s\nFROM %s\nWHERE %s\nORDER BY %s",
+		realias(spec.rowColumns, spec.alias, spec.alias), entityFromSQL(spec, spec.alias), where, orderBy)
 	args = append(args, orderArgs...)
 	sqlStr, args = appendLimitOffset(sqlStr, args, limit, offset)
 	return sqlStr, args, nil
@@ -189,8 +207,8 @@ func (e *Executor) buildEntityIDSQL(q *Query, spec entitySQLSpec, limit, offset 
 	if err != nil {
 		return "", nil, err
 	}
-	sqlStr := fmt.Sprintf("SELECT %s\nFROM %s %s\nWHERE %s\nORDER BY %s",
-		spec.idColumn, spec.table, spec.alias, where, orderBy)
+	sqlStr := fmt.Sprintf("SELECT %s\nFROM %s\nWHERE %s\nORDER BY %s",
+		realias(spec.idColumn, spec.alias, spec.alias), entityFromSQL(spec, spec.alias), where, orderBy)
 	args = append(args, orderArgs...)
 	sqlStr, args = appendLimitOffset(sqlStr, args, limit, offset)
 	return sqlStr, args, nil
@@ -201,7 +219,7 @@ func (e *Executor) buildEntityCountSQL(q *Query, spec entitySQLSpec) (string, []
 	if err != nil {
 		return "", nil, err
 	}
-	sqlStr := fmt.Sprintf("SELECT COUNT(*)\nFROM %s %s\nWHERE %s", spec.table, spec.alias, where)
+	sqlStr := fmt.Sprintf("SELECT COUNT(*)\nFROM %s\nWHERE %s", entityFromSQL(spec, spec.alias), where)
 	return sqlStr, args, nil
 }
 

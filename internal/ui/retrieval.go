@@ -150,6 +150,42 @@ func PrintQuerySectionResults(queryStr string, results []model.Section, links Re
 	fmt.Println(table.Render())
 }
 
+func PrintQueryRefResults(queryStr string, results []model.Ref, links RetrievalLinks, total int, projected Projected) {
+	if len(results) == 0 {
+		printNoResults()
+		return
+	}
+
+	fmt.Printf("%s %s\n\n", SectionHeader("ref"), CountBadge(len(results), total, ""))
+
+	display := NewDisplayContext()
+	table := NewResultsTable(display, projected.insertColumns(SearchLayout()))
+	table.SetHeaders(projected.insertHeaders([]string{"#", "Target", "Source", "Location"}))
+
+	for i, r := range results {
+		target := r.RawTarget
+		if r.Display != nil && *r.Display != "" && *r.Display != r.RawTarget {
+			target = fmt.Sprintf("%s (%s)", *r.Display, r.RawTarget)
+		}
+		if r.TargetID != nil && *r.TargetID != "" && *r.TargetID != r.RawTarget {
+			target = fmt.Sprintf("%s → %s", target, *r.TargetID)
+		}
+		target = TruncateWithEllipsis(target, table.GetColumnWidth(1))
+		line := 0
+		if r.Line != nil {
+			line = *r.Line
+		}
+		location := links.location(r.FilePath, line)
+		table.AddRow(ResultRow{
+			Num:      i + 1,
+			Cells:    projected.insertCells([]string{FormatRowNum(i+1, len(results)), target, r.SourceID, location}, i),
+			Location: fmt.Sprintf("%s:%d", r.FilePath, line),
+		})
+	}
+
+	fmt.Println(table.Render())
+}
+
 func PrintQueryLinkResults(queryStr string, results []model.Link, links RetrievalLinks, total int, projected Projected) {
 	if len(results) == 0 {
 		printNoResults()

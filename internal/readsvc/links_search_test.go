@@ -51,4 +51,7 @@ func TestBacklinksWithOptionsIncludesRootedReferences(t *testing.T) {
 	if len(rooted) != 1 || rooted[0].TargetRaw != "objects/people/freya" {
 		t.Fatalf("BacklinksWithOptions() = %#v, want rooted reference", rooted)
 	}
+	if rooted[0].Resolution != "missing" {
+		t.Fatalf("BacklinksWithOptions() resolution = %q, want missing", rooted[0].Resolution)
+	}
 }

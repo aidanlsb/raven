@@ -13,7 +13,7 @@ func TestMatchInvocation(t *testing.T) {
 	vaultCfg := &config.VaultConfig{
 		Queries: map[string]*config.SavedQuery{
 			"proj-todos": {
-				Query: "trait:todo refs([[{{args.project}}]])",
+				Query: "trait:todo at(ref to([[{{args.project}}]]))",
 				Args:  []string{"project"},
 			},
 		},

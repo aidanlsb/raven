@@ -372,7 +372,7 @@ Use the dedicated saved-query commands to inspect or update definitions.
   "command": "query_saved_set",
   "args": {
     "name": "project-todos",
-    "query_string": "trait:todo refs([[{{args.project}}]])",
+    "query_string": "trait:todo at(ref to([[{{args.project}}]]))",
     "arg": ["project"],
     "description": "Todos linked to a project"
   }
@@ -476,7 +476,7 @@ objects or sections it returns:
   "command": "search",
   "args": {
     "query": "pricing decisions",
-    "filter": "type:meeting refs([[project/website]])"
+    "filter": "type:meeting contains(ref to([[project/website]]))"
   }
 }
 ```

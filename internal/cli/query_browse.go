@@ -149,6 +149,47 @@ func sectionBrowseHeaders() []string {
 	return ui.SectionTableHeaders()
 }
 
+func browseItemsForRefResults(results []model.Ref) []picker.Item {
+	items := make([]picker.Item, 0, len(results))
+	for _, result := range results {
+		label := result.RawTarget
+		if result.Display != nil && *result.Display != "" {
+			label = *result.Display
+		}
+		detail := result.SourceID
+		if result.TargetID != nil && *result.TargetID != "" {
+			detail = *result.TargetID
+		}
+		line := 0
+		if result.Line != nil {
+			line = *result.Line
+		}
+		location := fmt.Sprintf("%s:%d", result.FilePath, line)
+		items = append(items, picker.Item{
+			ID:       result.SourceID,
+			Label:    label,
+			Detail:   detail,
+			Location: location,
+			Columns:  []string{label, detail, location},
+			SearchText: browseSearchText(
+				result.SourceID,
+				result.SourceType,
+				result.RawTarget,
+				label,
+				detail,
+				location,
+			),
+			FilePath: result.FilePath,
+			Line:     line,
+		})
+	}
+	return items
+}
+
+func refBrowseHeaders() []string {
+	return []string{"Target", "Resolved", "Location"}
+}
+
 func browseItemsForLinkResults(results []model.Link) []picker.Item {
 	items := make([]picker.Item, 0, len(results))
 	for _, result := range results {

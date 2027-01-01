@@ -107,7 +107,7 @@ func TestParseBooleanComposition(t *testing.T) {
 		})
 	}
 }
-func TestParseRefsPredicate(t *testing.T) {
+func TestParseContainsRefToPredicate(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name       string
@@ -117,29 +117,29 @@ func TestParseRefsPredicate(t *testing.T) {
 		wantNeg    bool
 	}{
 		{
-			name:       "refs with target",
-			input:      "type:meeting refs([[projects/website]])",
+			name:       "to with target",
+			input:      "type:meeting contains(ref to([[projects/website]]))",
 			wantTarget: "projects/website",
 		},
 		{
-			name:       "refs with shorthand target",
-			input:      "type:meeting refs(cursor)",
+			name:       "to with shorthand target",
+			input:      "type:meeting contains(ref to(cursor))",
 			wantTarget: "cursor",
 		},
 		{
-			name:     "refs with subquery",
-			input:    "type:meeting refs(type:project)",
+			name:     "to with subquery",
+			input:    "type:meeting contains(ref to(type:project))",
 			wantSubQ: true,
 		},
 		{
-			name:       "negated refs",
-			input:      "type:meeting !refs([[projects/website]])",
+			name:       "negated contains ref",
+			input:      "type:meeting !contains(ref to([[projects/website]]))",
 			wantTarget: "projects/website",
 			wantNeg:    true,
 		},
 		{
-			name:     "refs with complex subquery",
-			input:    "type:meeting refs(type:project .status==active)",
+			name:     "to with complex subquery",
+			input:    "type:meeting contains(ref to(type:project .status==active))",
 			wantSubQ: true,
 		},
 	}
@@ -150,52 +150,75 @@ func TestParseRefsPredicate(t *testing.T) {
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
-			if q.Predicate == nil {
-				t.Fatal("expected predicate, got nil")
-			}
-			rp, ok := q.Predicate.(*RefsPredicate)
+			contains, ok := q.Predicate.(*ContainsPredicate)
 			if !ok {
-				t.Fatalf("expected RefsPredicate, got %T", q.Predicate)
+				t.Fatalf("expected ContainsPredicate, got %T", q.Predicate)
 			}
-			if tt.wantTarget != "" && rp.Target != tt.wantTarget {
-				t.Errorf("Target = %v, want %v", rp.Target, tt.wantTarget)
+			if contains.SubQuery == nil || contains.SubQuery.Type != QueryTypeRef {
+				t.Fatalf("expected ref subquery, got %#v", contains.SubQuery)
 			}
-			if tt.wantSubQ && rp.SubQuery == nil {
+			to, ok := contains.SubQuery.Predicate.(*ToPredicate)
+			if !ok {
+				t.Fatalf("expected ToPredicate, got %T", contains.SubQuery.Predicate)
+			}
+			if tt.wantTarget != "" && to.Target != tt.wantTarget {
+				t.Errorf("Target = %v, want %v", to.Target, tt.wantTarget)
+			}
+			if tt.wantSubQ && to.SubQuery == nil {
 				t.Error("expected SubQuery, got nil")
 			}
-			if !tt.wantSubQ && rp.SubQuery != nil {
+			if !tt.wantSubQ && to.SubQuery != nil {
 				t.Error("expected no SubQuery")
 			}
-			if rp.Negated() != tt.wantNeg {
-				t.Errorf("Negated = %v, want %v", rp.Negated(), tt.wantNeg)
+			if contains.Negated() != tt.wantNeg {
+				t.Errorf("Negated = %v, want %v", contains.Negated(), tt.wantNeg)
 			}
 		})
 	}
 }
 
-func TestParseLinksPredicate(t *testing.T) {
+func TestParseContainsLinkPredicate(t *testing.T) {
 	t.Parallel()
 
-	q, err := Parse(`type:project links(.ext==pdf | .is_image==true)`)
+	q, err := Parse(`type:project contains(link .ext==pdf | .is_image==true)`)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	linksPred, ok := q.Predicate.(*LinksPredicate)
+	contains, ok := q.Predicate.(*ContainsPredicate)
 	if !ok {
-		t.Fatalf("expected LinksPredicate, got %T", q.Predicate)
+		t.Fatalf("expected ContainsPredicate, got %T", q.Predicate)
 	}
-	inner, ok := linksPred.LinkPredicate.(*OrPredicate)
+	if contains.SubQuery == nil || contains.SubQuery.Type != QueryTypeLink {
+		t.Fatalf("expected link subquery, got %#v", contains.SubQuery)
+	}
+	inner, ok := contains.SubQuery.Predicate.(*OrPredicate)
 	if !ok || len(inner.Predicates) != 2 {
-		t.Fatalf("expected two link field predicates, got %#v", linksPred.LinkPredicate)
+		t.Fatalf("expected two link field predicates, got %#v", contains.SubQuery.Predicate)
 	}
 
-	negated, err := Parse(`trait:todo !links(includes(.display, "spec"))`)
+	negated, err := Parse(`trait:todo !at(link includes(.display, "spec"))`)
 	if err != nil {
 		t.Fatalf("unexpected negated parse error: %v", err)
 	}
-	linksPred, ok = negated.Predicate.(*LinksPredicate)
-	if !ok || !linksPred.Negated() {
-		t.Fatalf("expected negated LinksPredicate, got %#v", negated.Predicate)
+	at, ok := negated.Predicate.(*AtPredicate)
+	if !ok || !at.Negated() {
+		t.Fatalf("expected negated AtPredicate, got %#v", negated.Predicate)
+	}
+	if at.SubQuery == nil || at.SubQuery.Type != QueryTypeLink {
+		t.Fatalf("expected link subquery, got %#v", at.SubQuery)
+	}
+}
+
+func TestParseRetiredReferencePredicates(t *testing.T) {
+	t.Parallel()
+	for _, input := range []string{
+		"type:project refs([[people/freya]])",
+		"type:project refd([[meetings/standup]])",
+		"type:project links(.ext==pdf)",
+	} {
+		if _, err := Parse(input); err != nil {
+			t.Fatalf("Parse(%q): %v", input, err)
+		}
 	}
 }
 

@@ -93,6 +93,59 @@ func scanSectionRows(rows *sql.Rows) ([]model.Section, error) {
 	})
 }
 
+func scanRefRows(rows *sql.Rows) ([]model.Ref, error) {
+	return sqlutil.ScanRows(rows, func(rows *sql.Rows) (model.Ref, error) {
+		var r model.Ref
+		var sourceType, field, display, targetID, targetType sql.NullString
+		var line, start, end sql.NullInt64
+		if err := rows.Scan(
+			&r.SourceID,
+			&sourceType,
+			&r.FilePath,
+			&line,
+			&start,
+			&end,
+			&field,
+			&r.RawTarget,
+			&display,
+			&targetID,
+			&targetType,
+			&r.Resolution,
+			&r.RowID,
+		); err != nil {
+			return model.Ref{}, err
+		}
+		if sourceType.Valid {
+			r.SourceType = sourceType.String
+		}
+		if line.Valid {
+			v := int(line.Int64)
+			r.Line = &v
+		}
+		if start.Valid {
+			v := int(start.Int64)
+			r.PositionStart = &v
+		}
+		if end.Valid {
+			v := int(end.Int64)
+			r.PositionEnd = &v
+		}
+		if field.Valid {
+			r.Field = &field.String
+		}
+		if display.Valid {
+			r.Display = &display.String
+		}
+		if targetID.Valid {
+			r.TargetID = &targetID.String
+		}
+		if targetType.Valid {
+			r.TargetType = &targetType.String
+		}
+		return r, nil
+	})
+}
+
 func scanLinkRows(rows *sql.Rows) ([]model.Link, error) {
 	return sqlutil.ScanRows(rows, func(rows *sql.Rows) (model.Link, error) {
 		var r model.Link

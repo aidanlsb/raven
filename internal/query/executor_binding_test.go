@@ -97,22 +97,22 @@ func TestBindingTargets(t *testing.T) {
 		},
 		{
 			name:  "refs object binding",
-			query: "type:project as $p refd(section refs($p))",
+			query: "type:project as $p referenced(ref from(section contains(ref to($p))))",
 			want:  []string{"projects/mobile", "projects/website"},
 		},
 		{
 			name:  "refd object binding",
-			query: "type:project as $p refs(type:person refd($p))",
+			query: "type:project as $p contains(ref to(type:person referenced(ref from($p))))",
 			want:  []string{"projects/website"},
 		},
 		{
 			name:  "refd section binding",
-			query: "section as $s refs(type:person refd($s))",
+			query: "section as $s contains(ref to(type:person referenced(ref from($s))))",
 			want:  []string{"daily/2025-02-01#planning", "daily/2025-02-01#standup"},
 		},
 		{
 			name:  "negated binding target",
-			query: "section as $s refs(type:project !refd($s))",
+			query: "section as $s contains(ref to(type:project !referenced(ref from($s))))",
 			want:  nil,
 		},
 	}
@@ -175,10 +175,10 @@ func TestLinkBindingFieldPath(t *testing.T) {
 		return run.Total
 	}
 
-	if got := count("link as $l within(type:project refd(section .file_path!=$l.file_path))"); got != 8 {
+	if got := count("link as $l within(type:project referenced(ref from(section .file_path!=$l.file_path)))"); got != 8 {
 		t.Errorf("links in projects referenced from another file: got %d, want 8", got)
 	}
-	if got := count("link as $l within(type:project refd(section .file_path==$l.file_path))"); got != 0 {
+	if got := count("link as $l within(type:project referenced(ref from(section .file_path==$l.file_path)))"); got != 0 {
 		t.Errorf("links in projects referenced from the same file: got %d, want 0", got)
 	}
 }
@@ -191,20 +191,20 @@ func TestBindingValidationErrors(t *testing.T) {
 		query   string
 		wantErr string
 	}{
-		{"type:project refs($p)", "$p is not bound by an enclosing query"},
+		{"type:project contains(ref to($p))", "$p is not bound by an enclosing query"},
 		{"type:project .status==$p.status", "$p is not bound by an enclosing query"},
 		{"type:project as $p contains(section as $p)", "$p is already bound by an enclosing query"},
-		{"type:project contains(trait:todo as $t) refd(trait:due at($t))", "$t is not bound by an enclosing query"},
+		{"type:project contains(trait:todo as $t) referenced(ref from(type:task .owner==$t))", "$t is not bound by an enclosing query"},
 		{"trait:todo as $t within($t)", "within($t) requires an object or section binding, but $t is a trait"},
 		{"trait:todo as $t in($t)", "in($t) requires an object or section binding, but $t is a trait"},
-		{"type:project as $p contains($p)", "contains($p) requires a section or trait binding, but $p is a object"},
-		{"type:project as $p has(section has($p))", "has($p) requires a section or trait binding"},
-		{"section as $s contains(trait:todo at($s))", "at($s) requires a trait binding, but $s is a section"},
-		{"trait:todo as $t refs(type:project refd($t))", "refd($t) requires an object or section binding, but $t is a trait"},
-		{"type:project as $p contains(trait:todo refs(type:project refd(trait:due refs($p) as $d)))", "must come immediately after the query root"},
+		{"type:project as $p contains($p)", "contains($p) requires a section, trait, ref or link binding, but $p is a object"},
+		{"type:project as $p has(section has($p))", "has($p) requires a section, trait, ref or link binding"},
+		{"section as $s contains(trait:todo at($s))", "at($s) requires a trait, ref or link binding, but $s is a section"},
+		{"trait:todo as $t at(ref to(type:project referenced(ref from($t))))", "from($t) requires an object or section binding, but $t is a trait"},
+		{"type:project as $p contains(trait:todo at(ref to($p) as $d))", "must come immediately after the query root"},
 		{"link as $l within($l)", "within($l) requires an object or section binding, but $l is a link"},
-		{"trait:todo as $t refs(type:project refd(type:project .owner==$t))", "$t is a trait binding and cannot be compared by identity"},
-		{"type:project as $p refd(type:task .owner>$p)", "binding identity supports only == and !="},
+		{"trait:todo as $t at(ref to(type:project referenced(ref from(type:project .owner==$t))))", "$t is a trait binding and cannot be compared by identity"},
+		{"type:project as $p referenced(ref from(type:task .owner>$p))", "binding identity supports only == and !="},
 	}
 
 	for _, tt := range tests {
@@ -281,8 +281,8 @@ func TestUnresolvedTargetWarnings(t *testing.T) {
 		{name: "within unresolved", query: "trait:todo within([[nope/missing]])", wantRefs: []string{"nope/missing"}, wantMessage: "it matches nothing"},
 		{name: "in unresolved", query: "trait:todo in(nope/missing)", wantRefs: []string{"nope/missing"}, wantMessage: "it matches nothing"},
 		{name: "this is a literal target", query: "trait:todo within(this)", wantRefs: []string{"this"}, wantMessage: "within() target 'this'"},
-		{name: "refs unresolved", query: "type:project refs([[nope/missing]])", wantRefs: []string{"nope/missing"}, wantMessage: "matching by raw reference text only"},
-		{name: "refd unresolved", query: "type:person refd([[nope/missing]])", wantRefs: []string{"nope/missing"}, wantMessage: "it matches nothing"},
+		{name: "refs unresolved", query: "type:project contains(ref to([[nope/missing]]))", wantRefs: []string{"nope/missing"}, wantMessage: "matching by raw reference text only"},
+		{name: "refd unresolved", query: "type:person referenced(ref from([[nope/missing]]))", wantRefs: []string{"nope/missing"}, wantMessage: "it matches nothing"},
 		{name: "resolved object target", query: "trait:todo within([[projects/website]])", wantRefs: nil},
 		{name: "resolved section target", query: "trait:todo within([[projects/website#tasks]])", wantRefs: nil},
 		{name: "deduplicated across page and count", query: "trait:due within([[nope/missing]])", req: RunRequest{Limit: 1}, wantRefs: []string{"nope/missing"}},

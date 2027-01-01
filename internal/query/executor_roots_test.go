@@ -64,12 +64,12 @@ func TestExecuteObjectQuery(t *testing.T) {
 		},
 		{
 			name:      "project refs person",
-			query:     "type:project refs([[people/freya]])",
+			query:     "type:project contains(ref to([[people/freya]]))",
 			wantCount: 1, // Website refs Freya
 		},
 		{
 			name:      "project refs target through section",
-			query:     "type:project refs([[projects/website]])",
+			query:     "type:project contains(ref to([[projects/website]]))",
 			wantCount: 1, // Mobile refs website from its tasks section
 		},
 		{
@@ -141,7 +141,7 @@ func TestExecuteObjectQuery(t *testing.T) {
 		},
 		{
 			name:      "contains todo with refs filter",
-			query:     "type:project contains(trait:todo refs([[projects/website]]))",
+			query:     "type:project contains(trait:todo at(ref to([[projects/website]])))",
 			wantCount: 1, // Only mobile has a todo trait line that references website
 		},
 		{
@@ -209,7 +209,7 @@ func TestExecuteTraitQuery_MatchesDirectRefsAcrossRootVariants(t *testing.T) {
 
 	executor := NewExecutor(db)
 
-	q, err := Parse("trait:todo .value==todo refs([[project/raven]])")
+	q, err := Parse("trait:todo .value==todo at(ref to([[project/raven]]))")
 	if err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestExecuteObjectQuery_HasAppliesNestedTraitPredicates(t *testing.T) {
 
 	executor := NewExecutor(db)
 
-	q, err := Parse("type:date has(trait:todo refs([[projects/website]]))")
+	q, err := Parse("type:date has(trait:todo at(ref to([[projects/website]])))")
 	if err != nil {
 		t.Fatalf("parse error: %v", err)
 	}
@@ -338,38 +338,38 @@ func TestExecuteTraitQuery(t *testing.T) {
 		},
 		{
 			name:      "refs to specific person",
-			query:     "trait:due refs([[people/freya]])",
+			query:     "trait:due at(ref to([[people/freya]]))",
 			wantCount: 1, // trait2 on line 15 has a ref to freya on the same line
 		},
 		{
 			name:      "refs to specific person with .md suffix",
-			query:     "trait:due refs([[people/freya.md]])",
+			query:     "trait:due at(ref to([[people/freya.md]]))",
 			wantCount: 1,
 		},
 		{
 			name:      "refs with type subquery",
-			query:     "trait:due refs(type:person)",
+			query:     "trait:due at(ref to(type:person))",
 			wantCount: 1, // trait2 refs a person on the same line
 		},
 		{
 			name:      "negated refs",
-			query:     "trait:due !refs([[people/freya]])",
+			query:     "trait:due !at(ref to([[people/freya]]))",
 			wantCount: 2, // trait1 and trait4 don't have freya refs on same line
 		},
 		{
 			name:      "refs to non-existent target",
-			query:     "trait:due refs([[people/thor]])",
+			query:     "trait:due at(ref to([[people/thor]]))",
 			wantCount: 0, // No trait has refs to thor on same line
 		},
 		// Tests for unresolved refs (target_id is NULL, fallback to target_raw)
 		{
 			name:      "refs with NULL target_id (unresolved) using direct ref",
-			query:     "trait:todo refs([[projects/website]])",
+			query:     "trait:todo at(ref to([[projects/website]]))",
 			wantCount: 1, // trait8 has unresolved ref to projects/website on line 30
 		},
 		{
 			name:      "refs with NULL target_id (unresolved) using type subquery",
-			query:     "trait:todo refs(type:project)",
+			query:     "trait:todo at(ref to(type:project))",
 			wantCount: 1, // trait8 has unresolved ref to a project on line 30
 		},
 		// Content predicate tests

@@ -385,9 +385,9 @@ name: Alice
 	apply.MustFail(t, "INVALID_INPUT")
 	apply.MustFailWithMessage(t, "--apply is not supported for link queries")
 
-	invalid := v.RunCLI("query", "link refs([[projects/raven]])")
+	invalid := v.RunCLI("query", "link contains(ref to([[projects/raven]]))")
 	invalid.MustFail(t, "QUERY_INVALID")
-	invalid.MustFailWithMessage(t, "refs() predicate is not valid for link queries")
+	invalid.MustFailWithMessage(t, "contains() predicate is not valid for link queries")
 }
 
 func TestIntegration_QueryAutoRefreshPicksUpHandWrittenEditsAndDeletes(t *testing.T) {
@@ -653,7 +653,7 @@ func TestIntegration_QueryAmbiguousReferenceReturnsQueryInvalid(t *testing.T) {
 	v.RunCLI("new", "project", "Alex").MustSucceed(t)
 	v.RunCLI("new", "person", "Alex").MustSucceed(t)
 
-	result := v.RunCLI("query", "type:project refs([[alex]])")
+	result := v.RunCLI("query", "type:project contains(ref to([[alex]]))")
 	result.MustFail(t, "QUERY_INVALID")
 	result.MustFailWithMessage(t, "Use a full object ID/path to disambiguate")
 }
@@ -727,7 +727,7 @@ Plain prose.
 	legacy.MustFail(t, "QUERY_INVALID")
 	legacy.MustFailWithMessage(t, "legacy 'object:' queries are no longer supported")
 
-	refdLink := v.RunCLI("query", "type:note refd(link .ext==pdf)")
+	refdLink := v.RunCLI("query", "type:note referenced(ref from(link .ext==pdf))")
 	refdLink.MustFail(t, "QUERY_INVALID")
-	refdLink.MustFailWithMessage(t, "refd() only supports type:..., trait:..., or section subqueries")
+	refdLink.MustFailWithMessage(t, "from() expects a type or section query, a wikilink, or a named binding")
 }

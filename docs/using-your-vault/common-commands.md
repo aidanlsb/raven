@@ -172,7 +172,7 @@ Key flags:
 results come back in the same shape as any other search.
 
 ```bash
-rvn search "pricing" --filter 'type:meeting refs([[project/website]])'
+rvn search "pricing" --filter 'type:meeting contains(ref to([[project/website]]))'
 rvn search "open risks" --filter 'section .title==Risks'
 rvn search "launch" --filter active-projects    # a saved query
 ```

@@ -19,14 +19,21 @@ func IsLinkQueryRoot(queryString string) bool {
 	return trimmed == "link" || strings.HasPrefix(trimmed, "link ")
 }
 
+// IsRefQueryRoot reports whether a query string targets the ref root.
+func IsRefQueryRoot(queryString string) bool {
+	trimmed := strings.TrimSpace(queryString)
+	return trimmed == "ref" || strings.HasPrefix(trimmed, "ref ")
+}
+
 // IsFullQueryRoot reports whether a query string already starts with a concrete
-// query root (type:, trait:, section, or link) rather than a saved-query name.
+// query root (type:, trait:, section, link, or ref) rather than a saved-query name.
 func IsFullQueryRoot(queryString string) bool {
 	trimmed := strings.TrimSpace(queryString)
 	return strings.HasPrefix(trimmed, "type:") ||
 		strings.HasPrefix(trimmed, "trait:") ||
 		IsSectionQueryRoot(trimmed) ||
-		IsLinkQueryRoot(trimmed)
+		IsLinkQueryRoot(trimmed) ||
+		IsRefQueryRoot(trimmed)
 }
 
 // MatchInvocation reports whether a raw query string invokes a saved query.
@@ -42,7 +49,7 @@ func MatchInvocation(vaultCfg *config.VaultConfig, rawQueryString string) (name 
 	}
 
 	trimmed := strings.TrimSpace(rawQueryString)
-	if trimmed == "" || IsSectionQueryRoot(trimmed) || IsLinkQueryRoot(trimmed) {
+	if trimmed == "" || IsSectionQueryRoot(trimmed) || IsLinkQueryRoot(trimmed) || IsRefQueryRoot(trimmed) {
 		return "", nil, nil, false
 	}
 

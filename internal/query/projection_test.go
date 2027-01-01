@@ -128,7 +128,7 @@ func TestProjectionAcrossRoots(t *testing.T) {
 		{
 			name:    "object primary, objects that reference it",
 			primary: "type:person as $p",
-			proj:    mustProjection(t, "projects", "type:project refs($p)", "priority"),
+			proj:    mustProjection(t, "projects", "type:project contains(ref to($p))", "priority"),
 			want: map[string]ProjectedValues{
 				"people/freya": {"projects": {"high"}},
 				"people/loki":  {"projects": {}},
@@ -232,10 +232,10 @@ func TestProjectionValidation(t *testing.T) {
 		{"primary must bind", "trait:todo", mustProjection(t, "due", "trait:due at($t)", "value"), "projection 'due': the primary query must declare a binding"},
 		{"uncorrelated", "trait:todo as $t", mustProjection(t, "due", "trait:due", "value"), "projection 'due': query must use $t"},
 		{"unbound name", "trait:todo as $t", mustProjection(t, "due", "trait:due at($x)", "value"), "projection 'due': $x is not bound"},
-		{"wrong binding kind", "type:project as $p", mustProjection(t, "due", "trait:due at($p)", "value"), "projection 'due': at($p) requires a trait binding"},
+		{"wrong binding kind", "type:project as $p", mustProjection(t, "due", "trait:due at($p)", "value"), "projection 'due': at($p) requires a trait, ref or link binding"},
 		{"rebinding", "trait:todo as $t", mustProjection(t, "due", "trait:due as $t", "value"), "projection 'due': $t is already bound"},
 		{"select required", "trait:todo as $t", mustProjection(t, "due", "trait:due at($t)", ""), "projection 'due': select is required"},
-		{"select path", "type:task as $t", mustProjection(t, "st", "type:project refd($t)", "company.tier"), "select must be a bare field name"},
+		{"select path", "type:task as $t", mustProjection(t, "st", "type:project referenced(ref from($t))", "company.tier"), "select must be a bare field name"},
 		{"trait selects value only", "trait:todo as $t", mustProjection(t, "due", "trait:due at($t)", "content"), "trait projections can only select value"},
 		{"unknown section field", "type:project as $p", mustProjection(t, "s", "section within($p)", "nope"), "section has no field 'nope'"},
 		{"unknown link field", "type:project as $p", mustProjection(t, "l", "link within($p)", "nope"), "projection 'l'"},
@@ -318,7 +318,7 @@ func TestProjectionTextComparison(t *testing.T) {
 		{"not equal", "type:task .area!=$p.status", false, []any{"paused"}, []any{"Active", "ACTIVE"}},
 		{"under or", "type:task (.area==$p.status | .area==paused)", false, []any{"Active", "ACTIVE", "paused"}, []any{"paused"}},
 		{"under not", "type:task !(.area==$p.status)", false, []any{"paused"}, []any{"Active", "ACTIVE"}},
-		{"nested in a negated relation", "type:task as $q !refd(type:date $q.area==$p.status)", false, []any{"paused"}, []any{"Active", "ACTIVE"}},
+		{"nested in a negated relation", "type:task as $q !referenced(ref from(type:date $q.area==$p.status))", false, []any{"paused"}, []any{"Active", "ACTIVE"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

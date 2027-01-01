@@ -236,7 +236,7 @@ queries:
     query: "trait:due .value<today"
     description: "Items due before today"
   project-todos:
-    query: "trait:todo refs([[{{args.project}}]])"
+    query: "trait:todo at(ref to([[{{args.project}}]]))"
     args: [project]
     description: "Todos linked to a project"
 

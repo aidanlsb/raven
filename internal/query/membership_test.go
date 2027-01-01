@@ -126,8 +126,8 @@ func TestMembershipQueries(t *testing.T) {
 		want []string
 	}{
 		// The motivating query. Body mentions of A or B never qualify.
-		{"type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))", []string{"doc/on-a"}},
-		{"type:doc oneof(.project, type:project refd(type:issue .status==open))", []string{"doc/on-a", "doc/on-b"}},
+		{"type:doc oneof(.project, type:project as $p referenced(ref from(type:issue .project==$p .status==open)))", []string{"doc/on-a"}},
+		{"type:doc oneof(.project, type:project referenced(ref from(type:issue .status==open)))", []string{"doc/on-a", "doc/on-b"}},
 		{"type:doc oneof(.project, type:project .status==active)", []string{"doc/on-a"}},
 		{"type:doc oneof(.project, type:project .status==gone)", nil},
 		{"type:doc oneof(.project, type:project)", []string{"doc/on-a", "doc/on-b"}},
@@ -141,8 +141,8 @@ func TestMembershipQueries(t *testing.T) {
 		{"type:doc oneof(.project, type:project .id==A-1)", []string{"doc/on-a"}},
 		{"type:doc oneof(.project, type:project oneof(.owner, type:person .status==active))", []string{"doc/on-a"}},
 		{"type:issue as $i oneof(.project, type:project $i.status==closed)", []string{"issue/b1"}},
-		{"type:project refd(type:doc oneof(.project, type:project .status==active))", []string{"project/a"}},
-		{"type:project as $p refd(type:doc oneof($p.owner, type:person .team==eng))", []string{"project/a"}},
+		{"type:project referenced(ref from(type:doc oneof(.project, type:project .status==active)))", []string{"project/a"}},
+		{"type:project as $p referenced(ref from(type:doc oneof($p.owner, type:person .team==eng)))", []string{"project/a"}},
 
 		// Trait values use their own reference, not others on the line.
 		{"trait:project oneof(.value, type:project .status==active)", []string{"t-a"}},
@@ -162,7 +162,7 @@ func TestMembershipQueries(t *testing.T) {
 		// The literal list form is unchanged.
 		{"type:issue oneof(.status, [open, blocked])", []string{"issue/a1", "issue/a2"}},
 		{"type:doc oneof(.project, [project/a, project/b])", []string{"doc/on-a", "doc/on-b"}},
-		{"type:doc refs([[project/a]])", []string{"doc/on-a", "doc/on-b"}},
+		{"type:doc contains(ref to([[project/a]]))", []string{"doc/on-a", "doc/on-b"}},
 	} {
 		t.Run(tc.q, func(t *testing.T) {
 			if got := queryIDs(t, e, tc.q); !slices.Equal(got, tc.want) {
@@ -177,7 +177,7 @@ func TestMembershipReturnsEachSubjectOnce(t *testing.T) {
 	t.Parallel()
 	e := NewExecutor(setupMembershipDB(t))
 	e.SetSchema(membershipSchema())
-	q, err := Parse("type:doc oneof(.project, type:project refd(type:issue .status==open))")
+	q, err := Parse("type:doc oneof(.project, type:project referenced(ref from(type:issue .status==open)))")
 	if err != nil {
 		t.Fatal(err)
 	}

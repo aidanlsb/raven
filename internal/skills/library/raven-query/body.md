@@ -10,19 +10,19 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
 - Use `rvn search` for open-ended text discovery when structure is unknown.
 - Always pass `--json` so output is deterministic and parseable.
 - Use single-quoted query strings in shell invocations to avoid shell expansion.
-- Decide early whether the result should be objects (`type:<type>`), sections (`section`), traits (`trait:<name>`), or outgoing link edges (`link`).
+- Decide early whether the result should be objects (`type:<type>`), sections (`section`), traits (`trait:<name>`), reference edges (`ref`), or outgoing link edges (`link`).
 - Use canonical object IDs in direct reference targets such as
-  `refs([[project/raven]])`; short forms are resolution sugar and can become ambiguous.
+  `contains(ref to([[project/raven]]))`; short forms are resolution sugar and can become ambiguous.
 - Scope predicates are root-dependent and traits attach to the nearest section: prefer the forgiving forms `contains(...)`/`within(...)` over `has(...)`/`in(...)` for inline traits under headings. `type:project has(trait:todo)` usually returns nothing; use `type:project contains(trait:todo .value==todo)`.
-- Use `links(...)` to filter type/section/trait rows by outgoing links; use the
-  bare `link` root when the result should be edge rows. Both share the same
-  complete link-field grammar.
+- Use `contains(ref ...)` / `contains(link ...)` on type and section rows, and
+  `at(ref ...)` / `at(link ...)` on trait rows. Use the bare `ref` or `link`
+  root when the result should be edge rows.
 - Count or sample before pulling large result sets into context.
 - Use `sort(.field)` / `sort(.field, desc)` on the top-level query when result
   order matters. Repeat for multi-field sorts. Do not put `sort()` inside
   subqueries, `|` branches, or parentheses.
 - To relate a nested row to an outer one, bind the outer root with `as $name`
-  and use `$name` inside (`type:person as $p refd(type:task .owner==$p)`).
+  and use `$name` inside (`type:person as $p referenced(ref from(type:task .owner==$p))`).
   There is no `this`.
 - When each result needs related values (a todo's due date, a project's open
   issues), use `--project` on one query rather than a query per row. Bind the
@@ -49,7 +49,7 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
   semantic search; pass `--mode keyword` for phrases and boolean operators, or
   `--mode semantic` for semantic only. To search inside a known
   set of notes, pass `--filter` an RQL query or saved query name, e.g.
-  `rvn search "pricing" --filter 'type:meeting refs([[project/website]])'`.
+  `rvn search "pricing" --filter 'type:meeting contains(ref to([[project/website]]))'`.
 - `rvn backlinks`/`rvn outlinks`: direct Raven-reference traversal by object or
   section ID. Use when you need the reference graph around one specific target.
 

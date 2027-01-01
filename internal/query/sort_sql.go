@@ -40,6 +40,8 @@ func (e *Executor) buildSortExpr(q *Query, spec entitySQLSpec, sf SortField) (st
 		return buildSectionSortExpr(sf)
 	case QueryTypeLink:
 		return buildLinkSortExpr(sf)
+	case QueryTypeRef:
+		return buildRefSortExpr(sf)
 	default:
 		return "", nil, fmt.Errorf("unsupported query type for sort(): %d", spec.queryType)
 	}
@@ -89,6 +91,20 @@ func buildSectionSortExpr(sf SortField) (string, []interface{}, error) {
 		return "", nil, fmt.Errorf("unsupported section sort field: .%s", sf.Field)
 	}
 	if isNumericSectionField(sf.Field) {
+		return column, nil, nil
+	}
+	return column + " COLLATE NOCASE", nil, nil
+}
+
+func buildRefSortExpr(sf SortField) (string, []interface{}, error) {
+	column, ok := refColumnExpr("r", sf.Field)
+	if !ok {
+		return "", nil, fmt.Errorf("unsupported ref sort field: .%s", sf.Field)
+	}
+	if refFieldTypes[sf.Field] == schema.FieldTypeNumber {
+		return column, nil, nil
+	}
+	if sf.Field == "raw_target" || sf.Field == "target_id" || sf.Field == "source_id" {
 		return column, nil, nil
 	}
 	return column + " COLLATE NOCASE", nil, nil

@@ -19,47 +19,47 @@ func TestExecuteLinksPredicateByRoot(t *testing.T) {
 	}{
 		{
 			name:    "type root",
-			query:   "type:project links(.ext==pdf)",
+			query:   "type:project contains(link .ext==pdf)",
 			wantIDs: []string{"projects/mobile", "projects/website"},
 		},
 		{
 			name:    "type root boolean link field",
-			query:   "type:project links(.is_image==true)",
+			query:   "type:project contains(link .is_image==true)",
 			wantIDs: []string{"projects/website"},
 		},
 		{
 			name:    "trait root uses same source line",
-			query:   "trait:todo links(.ext==pdf)",
+			query:   "trait:todo at(link .ext==pdf)",
 			wantIDs: []string{"trait7"},
 		},
 		{
 			name:    "section root uses subtree range",
-			query:   "section links(.is_image==true)",
+			query:   "section contains(link .is_image==true)",
 			wantIDs: []string{"projects/website#tasks"},
 		},
 		{
 			name:    "section root excludes preceding sections",
-			query:   "section links(.scheme==url)",
+			query:   "section contains(link .scheme==url)",
 			wantIDs: []string{"projects/website#design"},
 		},
 		{
 			name:    "shared string field grammar",
-			query:   `type:project links(includes(.display, "SPEC"))`,
+			query:   `type:project contains(link includes(.display, "SPEC"))`,
 			wantIDs: []string{"projects/mobile"},
 		},
 		{
 			name:    "shared source field grammar",
-			query:   "type:project links(.source_type==project)",
+			query:   "type:project contains(link .source_type==project)",
 			wantIDs: []string{"projects/mobile", "projects/website"},
 		},
 		{
 			name:    "shared numeric field grammar",
-			query:   "trait:todo links(.line==20)",
+			query:   "trait:todo at(link .line==20)",
 			wantIDs: []string{"trait7"},
 		},
 		{
 			name:    "shared numeric position grammar",
-			query:   "type:project links(.position_start>=8)",
+			query:   "type:project contains(link .position_start>=8)",
 			wantIDs: []string{"projects/website"},
 		},
 	}
@@ -119,7 +119,7 @@ func TestExecuteLinksPredicateObjectRootIncludesSectionFragmentSource(t *testing
 	}
 
 	executor := NewExecutor(db)
-	q, err := Parse(`type:project links(.ext==csv)`)
+	q, err := Parse(`type:project contains(link .ext==csv)`)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}

@@ -68,18 +68,18 @@ func TestRelationshipPredicatesAvoidPerRowScans(t *testing.T) {
 		"section contains(trait:todo)",
 		"section contains(section .level==3)",
 		"section has(section .level==3)",
-		"section as $s contains(trait:todo refs($s))",
+		"section as $s contains(trait:todo at(ref to($s)))",
 		"trait:todo within(type:project)",
 		"trait:todo within(section .title==Tasks)",
 		"trait:todo in(section .title==Tasks)",
 		"section within([[projects/website#tasks]])",
-		"type:project refs(type:person)",
-		"type:project refs([[people/freya]])",
-		"type:project refd(type:date)",
-		"type:project as $p refd(type:task .project==$p)",
-		"section refs(type:person)",
-		"trait:todo refs(type:project)",
-		"type:project links(.ext==pdf)",
+		"type:project contains(ref to(type:person))",
+		"type:project contains(ref to([[people/freya]]))",
+		"type:project referenced(ref from(type:date))",
+		"type:project as $p referenced(ref from(type:task .project==$p))",
+		"section contains(ref to(type:person))",
+		"trait:todo at(ref to(type:project))",
+		"type:project contains(link .ext==pdf)",
 		"type:task .project==[[projects/website]]",
 	} {
 		t.Run(q, func(t *testing.T) {
@@ -114,10 +114,10 @@ func TestSectionWalksTerminateOnParentCycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	for q, want := range map[string]int{
-		"section contains(trait:todo .value==todo)":                 4, // the three-section cycle, and projects/mobile#tasks
-		"section as $s contains(trait:todo !refs($s) .value==todo)": 4,
-		"trait:todo within(section .title==Design)":                 0,
-		"section within([[projects/website#tasks]])":                3,
+		"section contains(trait:todo .value==todo)":                       4, // the three-section cycle, and projects/mobile#tasks
+		"section as $s contains(trait:todo !at(ref to($s)) .value==todo)": 4,
+		"trait:todo within(section .title==Design)":                       0,
+		"section within([[projects/website#tasks]])":                      3,
 	} {
 		if got := countQuery(t, db, q); got != want {
 			t.Errorf("%s: got %d rows, want %d", q, got, want)

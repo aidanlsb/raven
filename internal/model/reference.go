@@ -31,6 +31,10 @@ type Reference struct {
 
 	// DisplayText is the display text of the wikilink, if different from target.
 	DisplayText *string `json:"display_text,omitempty"`
+
+	// Resolution is the index resolution_status: resolved, ambiguous, or missing.
+	// Empty on parse-time references that have not been indexed.
+	Resolution string `json:"resolution,omitempty"`
 }
 
 // FieldReference represents a reference stored in a schema-typed ref/ref[]

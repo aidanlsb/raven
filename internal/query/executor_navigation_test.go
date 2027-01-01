@@ -286,7 +286,7 @@ func TestSectionRefsPredicateUsesCompleteSubtree(t *testing.T) {
 		t.Fatalf("insert nested section reference: %v", err)
 	}
 
-	q, err := Parse("section .title==Tasks refs([[people/freya]])")
+	q, err := Parse("section .title==Tasks contains(ref to([[people/freya]]))")
 	if err != nil {
 		t.Fatalf("Parse(): %v", err)
 	}
@@ -378,42 +378,42 @@ func TestRefdPredicate(t *testing.T) {
 	}{
 		{
 			name:      "refd by specific source",
-			query:     "type:project refd([[daily/2025-02-01#standup]])",
+			query:     "type:project referenced(ref from([[daily/2025-02-01#standup]]))",
 			wantCount: 1, // website is referenced by standup
 		},
 		{
 			name:      "refd by short reference source",
-			query:     "type:project refd([[standup]])",
+			query:     "type:project referenced(ref from([[standup]]))",
 			wantCount: 1, // website is referenced by standup (via resolver)
 		},
 		{
 			name:      "refd by file source includes its sections",
-			query:     "type:project refd([[projects/mobile]])",
+			query:     "type:project referenced(ref from([[projects/mobile]]))",
 			wantCount: 1, // website is referenced by the mobile project's tasks section
 		},
 		{
 			name:      "refd by object subquery includes source sections",
-			query:     "type:project refd(type:date)",
+			query:     "type:project referenced(ref from(type:date))",
 			wantCount: 2, // website and mobile are referenced by sections in the daily note
 		},
 		{
 			name:      "refd by sections",
-			query:     "type:project refd(section)",
+			query:     "type:project referenced(ref from(section))",
 			wantCount: 2, // website referenced by standup, mobile by planning
 		},
 		{
 			name:      "person refd by sections",
-			query:     "type:person refd(section)",
+			query:     "type:person referenced(ref from(section))",
 			wantCount: 1, // freya is referenced by both daily sections
 		},
 		{
 			name:      "person refd by project",
-			query:     "type:person refd(type:project)",
+			query:     "type:person referenced(ref from(type:project))",
 			wantCount: 1, // freya is referenced by website
 		},
 		{
 			name:      "negated refd",
-			query:     "type:person !refd(section)",
+			query:     "type:person !referenced(ref from(section))",
 			wantCount: 1, // loki is not referenced by any section
 		},
 	}
@@ -453,7 +453,7 @@ func TestRefdShorthand(t *testing.T) {
 	}{
 		{
 			name:      "refd section subquery",
-			query:     "type:project refd(section)",
+			query:     "type:project referenced(ref from(section))",
 			wantCount: 2, // website referenced by standup, mobile by planning
 		},
 	}

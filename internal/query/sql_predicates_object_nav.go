@@ -16,8 +16,8 @@ func (e *Executor) containedTarget(predName, targetVar string, sub *Query) (Quer
 		if err != nil {
 			return 0, nil, err
 		}
-		if bound.root != QueryTypeTrait && bound.root != QueryTypeSection {
-			return 0, nil, fmt.Errorf("%s($%s) requires a section or trait binding", predName, targetVar)
+		if bound.root != QueryTypeTrait && bound.root != QueryTypeSection && bound.root != QueryTypeRef && bound.root != QueryTypeLink {
+			return 0, nil, fmt.Errorf("%s($%s) requires a section, trait, ref, or link binding", predName, targetVar)
 		}
 		return bound.root, func(inner string) (string, []interface{}, error) {
 			return fmt.Sprintf("%s.id = %s.id", inner, bound.alias), nil, nil
@@ -35,8 +35,16 @@ func (e *Executor) containedTarget(predName, targetVar string, sub *Query) (Quer
 		return QueryTypeSection, func(inner string) (string, []interface{}, error) {
 			return e.sectionSubqueryCondition(sub, inner)
 		}, nil
+	case QueryTypeRef:
+		return QueryTypeRef, func(inner string) (string, []interface{}, error) {
+			return e.refSubqueryCondition(sub, inner)
+		}, nil
+	case QueryTypeLink:
+		return QueryTypeLink, func(inner string) (string, []interface{}, error) {
+			return e.linkSubqueryCondition(sub, inner)
+		}, nil
 	default:
-		return 0, nil, fmt.Errorf("%s() expects a section or trait query", predName)
+		return 0, nil, fmt.Errorf("%s() expects a section, trait, ref, or link query", predName)
 	}
 }
 
@@ -46,6 +54,9 @@ func (e *Executor) buildHasPredicateSQL(p *HasPredicate, alias string, root Quer
 	kind, condFor, err := e.containedTarget("has", p.TargetVar, p.SubQuery)
 	if err != nil {
 		return "", nil, err
+	}
+	if kind == QueryTypeRef || kind == QueryTypeLink {
+		return e.buildHasEdgeSQL("has", p.TargetVar, p.SubQuery, alias, root, p.Negated())
 	}
 	table, prefix := "traits", "t"
 	if kind == QueryTypeSection {
@@ -86,6 +97,9 @@ func (e *Executor) buildContainsPredicateSQL(p *ContainsPredicate, alias string,
 	kind, condFor, err := e.containedTarget("contains", p.TargetVar, p.SubQuery)
 	if err != nil {
 		return "", nil, err
+	}
+	if kind == QueryTypeRef || kind == QueryTypeLink {
+		return e.buildContainsEdgeSQL("contains", p.TargetVar, p.SubQuery, alias, root, p.Negated())
 	}
 	table, prefix := "traits", "t"
 	if kind == QueryTypeSection {
@@ -162,6 +176,10 @@ func (e *Executor) buildInPredicateSQL(p *InPredicate, alias string, root QueryT
 	case QueryTypeTrait:
 		cond, args, err := e.scopeMatchSQL(st, alias+".parent_object_id")
 		return wrapNot(cond, p.Negated()), args, err
+	case QueryTypeLink:
+		return e.buildLinkInPredicateSQL(p, alias)
+	case QueryTypeRef:
+		return e.buildRefInPredicateSQL(p, alias)
 	case QueryTypeSection:
 		// A section's parent is another section, or the file object at the top
 		// level. The NULL tests pick the column and keep negation two-valued.
@@ -389,62 +407,6 @@ func directSectionParentCondition(sectionAlias, parentExpr string, parentRoot Qu
 		return fmt.Sprintf("%[1]s.file_object_id = %[2]s AND %[1]s.parent_section_id IS NULL", sectionAlias, parentExpr)
 	}
 	return fmt.Sprintf("%s.parent_section_id = %s", sectionAlias, parentExpr)
-}
-
-// buildRefsPredicateSQL builds SQL for refs([[target]]), refs($binding), or refs(type:...)
-// predicates. Object roots include references from the whole file, trait roots
-// include references from the trait's source line, and section roots include
-// references from the section's complete subtree.
-func (e *Executor) buildRefsPredicateSQL(p *RefsPredicate, alias string, root QueryType) (string, []interface{}, error) {
-	r := e.nextAlias("r")
-	from := "refs " + r
-
-	if p.Target != "" {
-		resolvedTarget, err := e.resolvePredicateTarget("refs", p.Target, true)
-		if err != nil {
-			return "", nil, err
-		}
-		cond, args := refResolvedIDPreferredMatch(r, resolvedTarget, p.Target)
-		return edgeMatchSQL(edgeMatch{edge: r, from: from, cond: cond, args: args, closed: true, flat: true}, alias, root, "refs", p.Negated())
-	}
-
-	if p.TargetVar != "" {
-		bound, err := e.bindingSubject(p.TargetVar)
-		if err != nil {
-			return "", nil, err
-		}
-		if bound.root != QueryTypeObject && bound.root != QueryTypeSection {
-			return "", nil, fmt.Errorf("refs($%s) requires an object or section binding", p.TargetVar)
-		}
-		drive := e.drivesCandidate(alias, p.Negated())
-		cond := refResolvedIDPreferredMatchSQL(r, bound.alias+".id")
-		return edgeMatchSQL(edgeMatch{edge: r, from: from, cond: cond, drive: drive, flat: true}, alias, root, "refs", p.Negated())
-	}
-
-	if p.SubQuery == nil {
-		return "", nil, fmt.Errorf("refs predicate must have target or subquery")
-	}
-	var table, target, cond string
-	var args []interface{}
-	var err error
-	switch p.SubQuery.Type {
-	case QueryTypeObject:
-		table, target = "objects", e.nextAlias("tobj")
-		cond, args, err = e.buildObjectWhereForAlias(p.SubQuery, target)
-	case QueryTypeSection:
-		table, target = "sections", e.nextAlias("tsec")
-		cond, args, err = e.sectionSubqueryCondition(p.SubQuery, target)
-	default:
-		return "", nil, fmt.Errorf("refs() subquery must be a type or section query")
-	}
-	if err != nil {
-		return "", nil, err
-	}
-	// Even when the subquery is closed, probe from the source row: it has few
-	// references, while the set of all references to a type can be most of the
-	// table.
-	from = fmt.Sprintf("refs %s JOIN %s %s ON %s", r, table, target, refTargetJoinSQL(r, target))
-	return edgeMatchSQL(edgeMatch{edge: r, from: from, cond: cond, args: args}, alias, root, "refs", p.Negated())
 }
 
 // buildContentPredicateSQL builds SQL for content("search terms") predicates.

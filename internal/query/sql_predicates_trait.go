@@ -139,14 +139,45 @@ func (e *Executor) buildAtPredicateSQL(p *AtPredicate, alias string) (string, []
 		if err != nil {
 			return "", nil, err
 		}
-		if bound.root != QueryTypeTrait {
-			return "", nil, fmt.Errorf("at($%s) requires a trait binding", p.TargetVar)
+		if bound.root != QueryTypeTrait && bound.root != QueryTypeRef && bound.root != QueryTypeLink {
+			return "", nil, fmt.Errorf("at($%s) requires a trait, ref, or link binding", p.TargetVar)
 		}
 		e.drivesCandidate(alias, p.Negated()) // already an indexed lookup
-		cond := fmt.Sprintf(`(%[1]s.file_path = %[2]s.file_path
+		if bound.root == QueryTypeTrait {
+			cond := fmt.Sprintf(`(%[1]s.file_path = %[2]s.file_path
 		  AND %[1]s.line_number = %[2]s.line_number
 		  AND %[1]s.id != %[2]s.id)`, alias, bound.alias)
+			return wrapNot(cond, p.Negated()), nil, nil
+		}
+		cond := fmt.Sprintf(`(%[1]s.file_path = %[2]s.file_path
+		  AND %[2]s.line_number IS NOT NULL
+		  AND %[1]s.line_number = %[2]s.line_number)`, alias, bound.alias)
 		return wrapNot(cond, p.Negated()), nil, nil
+	}
+
+	if p.SubQuery != nil && (p.SubQuery.Type == QueryTypeRef || p.SubQuery.Type == QueryTypeLink) {
+		edge := e.nextAlias("co_edge")
+		table := "refs"
+		var where string
+		var args []interface{}
+		var err error
+		if p.SubQuery.Type == QueryTypeLink {
+			table = "links"
+			where, args, err = e.linkSubqueryCondition(p.SubQuery, edge)
+		} else {
+			where, args, err = e.refSubqueryCondition(p.SubQuery, edge)
+		}
+		if err != nil {
+			return "", nil, err
+		}
+		cond := fmt.Sprintf(`EXISTS (
+			SELECT 1 FROM %s %s
+			WHERE %s.file_path = %s.file_path
+			  AND %s.line_number IS NOT NULL
+			  AND %s.line_number = %s.line_number
+			  AND %s
+		)`, table, edge, edge, alias, edge, edge, alias, where)
+		return wrapNot(cond, p.Negated()), args, nil
 	}
 
 	co := e.nextAlias("co")

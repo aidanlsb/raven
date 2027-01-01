@@ -49,19 +49,19 @@ func TestParseFieldPaths(t *testing.T) {
 		},
 		{
 			name:        "rhs binding identity",
-			input:       "type:person as $p refd(type:task .owner==$p)",
+			input:       "type:person as $p referenced(ref from(type:task .owner==$p))",
 			wantFields:  []string{"owner"},
 			wantRHSPath: &FieldPath{Var: "p"},
 		},
 		{
 			name:        "rhs binding field",
-			input:       "type:person as $p refd(type:task .owner==$p.lead)",
+			input:       "type:person as $p referenced(ref from(type:task .owner==$p.lead))",
 			wantFields:  []string{"owner"},
 			wantRHSPath: &FieldPath{Var: "p", Fields: []string{"lead"}},
 		},
 		{
 			name:       "lhs binding field",
-			input:      "type:task as $t refd(type:person $t.lead==ada)",
+			input:      "type:task as $t referenced(ref from(type:person $t.lead==ada))",
 			wantVar:    "t",
 			wantFields: []string{"lead"},
 			wantRHS:    "ada",
@@ -146,17 +146,21 @@ func TestParseArrayElementFieldPath(t *testing.T) {
 func TestParseElementEqualsBinding(t *testing.T) {
 	t.Parallel()
 
-	q, err := Parse(`type:person as $p refd(type:task any(.collaborators, _==$p))`)
+	q, err := Parse(`type:person as $p referenced(ref from(type:task any(.collaborators, _==$p)))`)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	refd, ok := q.Predicate.(*RefdPredicate)
+	referenced, ok := q.Predicate.(*ReferencedPredicate)
 	if !ok {
-		t.Fatalf("got %T, want RefdPredicate", q.Predicate)
+		t.Fatalf("got %T, want ReferencedPredicate", q.Predicate)
 	}
-	aq, ok := refd.SubQuery.Predicate.(*ArrayQuantifierPredicate)
+	from, ok := referenced.SubQuery.Predicate.(*FromPredicate)
+	if !ok || from.SubQuery == nil {
+		t.Fatalf("nested pred %T, want FromPredicate", referenced.SubQuery.Predicate)
+	}
+	aq, ok := from.SubQuery.Predicate.(*ArrayQuantifierPredicate)
 	if !ok {
-		t.Fatalf("nested pred %T, want ArrayQuantifierPredicate", refd.SubQuery.Predicate)
+		t.Fatalf("nested pred %T, want ArrayQuantifierPredicate", from.SubQuery.Predicate)
 	}
 	eq, ok := aq.ElementPred.(*ElementEqualityPredicate)
 	if !ok {
@@ -253,11 +257,19 @@ func findFieldPredicate(pred Predicate) *FieldPredicate {
 	switch p := pred.(type) {
 	case *FieldPredicate:
 		return p
-	case *RefdPredicate:
+	case *ReferencedPredicate:
 		if p.SubQuery != nil {
 			return findFieldPredicate(p.SubQuery.Predicate)
 		}
-	case *RefsPredicate:
+	case *ContainsPredicate:
+		if p.SubQuery != nil {
+			return findFieldPredicate(p.SubQuery.Predicate)
+		}
+	case *ToPredicate:
+		if p.SubQuery != nil {
+			return findFieldPredicate(p.SubQuery.Predicate)
+		}
+	case *FromPredicate:
 		if p.SubQuery != nil {
 			return findFieldPredicate(p.SubQuery.Predicate)
 		}

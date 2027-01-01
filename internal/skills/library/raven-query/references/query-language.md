@@ -7,6 +7,7 @@ Use this page to check RQL syntax and root-specific predicate rules.
 - Object query: `type:<type> [predicates...]`
 - Section query: `section [predicates...]`
 - Trait query: `trait:<name> [predicates...]`
+- Ref query: `ref [predicates...]`
 - Link query: `link [predicates...]`
 
 Examples:
@@ -15,43 +16,44 @@ Examples:
 type:project .status==active
 section .title==Tasks
 trait:due .value<today
+ref to([[person/x]]) within(type:meeting)
+ref .resolution==missing
 link .ext==pdf within(type:project)
 ```
 
-Every query returns exactly one result kind: objects, sections, traits, or
-outgoing link edges. Use `rvn schema`, `rvn schema type <name>`, and `rvn schema
+Every query returns exactly one result kind: objects, sections, traits,
+reference edges, or outgoing link edges. Use `rvn schema`, `rvn schema type <name>`, and `rvn schema
 trait <name>` to verify local names before writing specific predicates.
 
 ## Predicate-by-root capability matrix
 
 Scope/structural predicates are root-dependent. Predicates rejected for a root produce a validation error.
 
-| Predicate / family | `type:<t>` | `section` | `trait:<name>` | `link` |
-|--------------------|:----------:|:---------:|:--------------:|:------:|
-| Field compares, `exists(.field)` | yes | yes (built-in fields) | yes (`.value`) | compares only; `exists()` is rejected |
-| `oneof(.field, [...])` | yes | yes | yes (`.value`) | yes |
-| `oneof(.ref, type:...)` | yes (`ref` fields) | no | yes (`ref` `.value`) | no |
-| String funcs (`includes`/`startswith`/`endswith`/`matches`) | yes | yes (non-numeric) | yes (`.value`) | yes (string fields) |
-| `any`/`all`/`none` | yes (array fields) | no | yes (array `.value`) | no |
-| `has(...)` (direct downward) | yes | yes | no | no |
-| `contains(...)` (recursive downward) | yes | yes | no | no |
-| `in(...)` (direct upward scope) | no | yes | yes | no |
-| `within(...)` (recursive upward/source scope) | no | yes | yes | yes |
-| `at(trait:...)` / `at($t)` | no | no | yes | no |
-| `refs(...)` | yes | yes | yes | no |
-| `links(...)` | yes | yes | yes | no |
-| `refd(...)` | yes | yes | no | no |
-| `content("term")` | yes | yes | yes | no |
-| `sort(.field)` / `sort(.field, desc)` (top-level only) | yes (scalar fields; `.date` on `type:date`) | yes (built-in fields) | yes (`.value` only) | yes (built-in fields) |
+| Predicate / family | `type:<t>` | `section` | `trait:<name>` | `ref` | `link` |
+|--------------------|:----------:|:---------:|:--------------:|:-----:|:------:|
+| Field compares, `exists(.field)` | yes | yes (built-in fields) | yes (`.value`) | yes (built-in fields, including `.resolution`; nullable fields only for `exists()`) | compares only; `exists()` is rejected |
+| `oneof(.field, [...])` | yes | yes | yes (`.value`) | yes | yes |
+| `oneof(.ref, type:...)` | yes (`ref` fields) | no | yes (`ref` `.value`) | no | no |
+| String funcs (`includes`/`startswith`/`endswith`/`matches`) | yes | yes (non-numeric) | yes (`.value`) | yes (string fields) | yes (string fields) |
+| `any`/`all`/`none` | yes (array fields) | no | yes (array `.value`) | no | no |
+| `has(...)` (direct downward) | yes | yes | no | no | no |
+| `contains(...)` (recursive downward) | yes | yes | no | no | no |
+| `in(...)` (direct upward scope) | no | yes | yes | yes | yes |
+| `within(...)` (recursive upward/source scope) | no | yes | yes | yes | yes |
+| `at(trait:...)` / `at(ref ...)` / `at(link ...)` | no | no | yes | no | no |
+| `to(...)` / `from(...)` | no | no | no | yes | no |
+| `referenced(ref ...)` | yes | yes | no | no | no |
+| `content("term")` | yes | yes | yes | no | no |
+| `sort(.field)` / `sort(.field, desc)` (top-level only) | yes (scalar fields; `.date` on `type:date`) | yes (built-in fields) | yes (`.value` only) | yes (built-in fields) | yes (built-in fields) |
 
 Scope shortcuts: downward (`has`/`contains`) live on container roots (`type:`/`section`); upward (`in`/`within`) live on contained roots (`trait:`/`section`). `has`/`in` are direct-only; `contains`/`within` are recursive.
 
 Traits attach to the nearest section, so lead with the forgiving forms: use `type:project contains(trait:todo ...)` (not `has`) and `trait:todo within(type:project)` (not `in`). `in(...)` is containment scope, not set membership — for value-in-a-set use `oneof(.field, [...])`.
 
-For both `refs(...)` and `links(...)`, type roots inspect the whole file
-(including section-fragment `source_id` values such as `objectId#slug`),
-section roots inspect the complete section subtree, and trait roots inspect
-only the trait's source line. The bare `link` root supports neither predicate.
+`contains(ref ...)` and `contains(link ...)` on type roots inspect the whole file
+(including section-fragment `source_id` values such as `objectId#slug`).
+Section roots inspect the complete section subtree. Trait roots use
+`at(ref ...)` and `at(link ...)` for the source line.
 
 ## Scalar predicates
 
@@ -98,11 +100,10 @@ Type queries support field predicates plus:
 - `has(section...)`: matching section directly under the object
 - `contains(trait:...)`: matching trait recursively in the section tree
 - `contains(section...)`: matching section recursively in the section tree
-- `refs(...)`: object references a target or matching type query
-- `links(...)`: object has an outgoing non-Raven link matching the shared link fields
-- `refd(...)`: object is referenced by `[[target]]`, `type:...`, `trait:...`,
-  or `section ...`. The same predicate is valid on `section` roots. Not valid
-  on `trait:` or `link`.
+- `contains(ref to(...))`: object references a target or matching type query
+- `contains(link ...)`: object has an outgoing non-Raven link matching the shared link fields
+- `referenced(ref ...)`: object is referenced by a matching ref edge. The same
+  predicate is valid on `section` roots. Not valid on `trait:`, `ref`, or `link`.
 - `content("term")`: full-text content search within objects
 
 Named refs are paths on the current subject: `type:task .project.status==active`,
@@ -114,32 +115,33 @@ after a root (`type:task as $t`, `trait:todo as $t`, `section as $s`,
 `link as $l`), then use it anywhere inside that query:
 
 - Field paths: `type:task as $t any(.collaborators, _==$t.owner)`.
-- Identity: `type:person as $p refd(type:task .owner==$p)`; only `==`/`!=`,
+- Identity: `type:person as $p referenced(ref from(type:task .owner==$p))`; only `==`/`!=`,
   and only object or section bindings.
-- Targets: `in`/`within`/`refs`/`refd` take object or section bindings
+- Targets: `in`/`within`/`to`/`from` take object or section bindings
   (`type:project as $p contains(trait:todo within($p))`); `has`/`contains`
-  take section or trait bindings; `at` takes a trait binding
-  (`trait:todo as $t within(section contains(trait:priority at($t)))`).
+  take section, trait, ref, or link bindings; `at` takes a trait, ref, or link
+  binding (`trait:todo as $t within(section contains(trait:priority at($t)))`).
 
 Names match `[a-z_][a-z0-9_]*`, one per root, and cannot shadow an enclosing
 binding. Unused bindings warn with
-`QUERY_BINDING_UNUSED`. A literal target in `in`/`within`/`refs`/`refd` that
-resolves to nothing warns with `QUERY_TARGET_UNRESOLVED`; `refs` still
+`QUERY_BINDING_UNUSED`. A literal target in `in`/`within`/`to`/`from` that
+resolves to nothing warns with `QUERY_TARGET_UNRESOLVED`; `to` still
 matches raw reference text, the others match nothing.
 
-`refd` requires an incoming reference even with a binding. Section sources
-include nested headings. To test where one specific reference points, use
+`referenced(ref ...)` requires an incoming reference even with a binding.
+Section sources include nested headings. To test where one specific reference
+points, use
 `oneof(<reference>, type:...)`, for example
-`type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))`.
+`type:doc oneof(.project, type:project as $p referenced(ref from(type:issue .project==$p .status==open)))`.
 The left side is a scalar ref path, a ref trait's `.value`, or `_` inside
 `any`/`all`/`none`. Missing and unresolved references never match, and
 `!oneof(...)` includes them; add `exists(.field)` to exclude them. A `ref[]` field on the left
 is rejected; quantify with `any(.with, oneof(_, type:...))` instead.
 `.due>.created` compares fields. Quote dotted literals (`.ext==".pdf"`).
 
-Direct `refs([[target]])` and field-ref equality match a resolved refs row on
+Direct `contains(ref to([[target]]))` and field-ref equality match a resolved refs row on
 its canonical target id. Unresolved rows still match on the stored raw
-target. `refd()` uses the same rule. Untyped `refs()`/`refd()` remain “any
+target. `referenced(ref from())` uses the same rule. Untyped `contains(ref to())`/`referenced(ref from())` remain “any
 edge.”
 
 Scope predicates accept nested type/section queries, wikilinks, or target
@@ -148,8 +150,8 @@ resolution sugar and can become ambiguous as the vault grows:
 
 ```text
 section within(type:project)
-type:meeting refs([[project/website]])
-type:project refd(type:meeting)
+type:meeting contains(ref to([[project/website]]))
+type:project referenced(ref from(type:meeting))
 type:project contains(trait:todo .value==todo)
 ```
 
@@ -186,8 +188,8 @@ Trait queries support `.value` predicates plus:
 - `within(...)`: trait is within a matching object or section scope
 - `at(trait:...)`: trait is co-located with a matching trait on the same line
 - `at($t)`: trait shares a line with the trait bound to `$t` (never `$t` itself)
-- `refs(...)`: trait line references a target or matching type query
-- `links(...)`: trait line contains an outgoing non-Raven link matching the shared link fields
+- `at(ref to(...))`: trait line references a target or matching type query
+- `at(link ...)`: trait line contains an outgoing non-Raven link matching the shared link fields
 - `content("term")`: term appears in the trait line
 - `any(.value, ...)`, `all(.value, ...)`, `none(.value, ...)`: element predicates for array-valued traits
 
@@ -196,27 +198,27 @@ Examples:
 ```text
 trait:todo .value==todo within(type:project .status==active)
 trait:due at(trait:todo)
-trait:todo refs([[person/freya]])
+trait:todo at(ref to([[person/freya]]))
 trait:tags any(.value, _ == "raven")
 trait:reviewers any(.value, _ == [[person/freya]])
 ```
 
 `in(...)` matches only the direct scope; `within(...)` matches any ancestor scope. Prefer `within(type:project ...)` for inline traits that live under a heading. `in(...)` is scope containment, not set membership — for "value is one of a set" use `oneof(.value, [...])`.
 
-`refd(...)`, `has(...)`, downward scope predicates, and arbitrary fields other than `.value` are not valid on trait queries.
+`referenced(ref from(...))`, `has(...)`, downward scope predicates, and arbitrary fields other than `.value` are not valid on trait queries.
 
 ## Outgoing link predicates
 
-Use `links(...)` on type, section, or trait roots to filter source entities by
-outgoing non-Raven file/URL links:
+Use `contains(link ...)` on type and section roots, and `at(link ...)` on trait
+roots, to filter source entities by outgoing non-Raven file/URL links:
 
 ```text
-type:project links(.ext==pdf)
-section links(.scheme==url)
-trait:todo links(.is_image==true)
+type:project contains(link .ext==pdf)
+section contains(link .scheme==url)
+trait:todo at(link .is_image==true)
 ```
 
-`links(...)` and the bare `link` root share exactly these filter fields:
+`at(link ...)` and the bare `link` root share exactly these filter fields:
 `.source_id`, `.source_type`, `.file_path`, `.line`, `.position_start`,
 `.position_end`, `.raw_target`, `.display`, `.is_image`, `.scheme`, `.ext`,
 and `.normalized_key`. There is no inverse `linkd()` predicate.
@@ -243,13 +245,14 @@ link .is_image==true within(section .title==Resources)
 link .scheme==url includes(.display, "documentation")
 ```
 
-All result fields use the same predicate grammar as `links(...)`; line and
+All result fields use the same predicate grammar as `contains(link ...)`; line and
 position fields compare numerically. `within(type:...)` filters the source file
 object; `within(section ...)` filters by the indexed link line in a matching
-section subtree. Link rows are outgoing-only and do not support `in()`,
-`refs()`, `links()`, `refd()`, `content()`, structural containment, or arrays.
+section subtree. `in(...)` matches direct source scope. Link rows are
+outgoing-only and do not support `contains(ref to())`, `contains(link )`,
+`referenced(ref ...)`, `content()`, structural containment, or arrays.
 `link --ids` projects `source_id` once per matching edge, and link queries do
-not support `--apply`. Use `trait:<name> links(...)` to find trait lines with
+not support `--apply`. Use `trait:<name> at(link ...)` to find trait lines with
 matching links, not `link within(trait:<name>)`.
 
 ## Sorting
