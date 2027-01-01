@@ -48,8 +48,13 @@ type Server struct {
 
 	sendMu     sync.Mutex
 	inFlightMu sync.Mutex
-	inFlight   map[string]context.CancelFunc
+	inFlight   map[string]*inFlightRequest
 	runWG      sync.WaitGroup
+}
+
+type inFlightRequest struct {
+	cancel    context.CancelFunc
+	cancelled bool
 }
 
 // Request represents a JSON-RPC 2.0 request.
@@ -399,9 +404,9 @@ func (s *Server) trackInFlight(requestKey string, cancel context.CancelFunc) {
 	s.inFlightMu.Lock()
 	defer s.inFlightMu.Unlock()
 	if s.inFlight == nil {
-		s.inFlight = make(map[string]context.CancelFunc)
+		s.inFlight = make(map[string]*inFlightRequest)
 	}
-	s.inFlight[requestKey] = cancel
+	s.inFlight[requestKey] = &inFlightRequest{cancel: cancel}
 }
 
 func (s *Server) untrackInFlight(requestKey string) {
@@ -414,12 +419,32 @@ func (s *Server) untrackInFlight(requestKey string) {
 }
 
 func (s *Server) cancelInFlight(requestKey string) {
+	// Hold sendMu while marking cancelled so a response cannot slip out after
+	// the cancellation is recorded.
+	s.sendMu.Lock()
 	s.inFlightMu.Lock()
-	cancel := s.inFlight[requestKey]
+	req := s.inFlight[requestKey]
+	var cancel context.CancelFunc
+	if req != nil {
+		req.cancelled = true
+		cancel = req.cancel
+	}
 	s.inFlightMu.Unlock()
+	s.sendMu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
+}
+
+func (s *Server) responseSuppressed(id interface{}) bool {
+	requestKey, ok := requestIDKey(id)
+	if !ok {
+		return false
+	}
+	s.inFlightMu.Lock()
+	defer s.inFlightMu.Unlock()
+	req := s.inFlight[requestKey]
+	return req != nil && req.cancelled
 }
 
 func requestIDKey(id interface{}) (string, bool) {
@@ -898,6 +923,10 @@ func (s *Server) sendError(id interface{}, code int, message, data string) {
 func (s *Server) send(v interface{}) {
 	s.sendMu.Lock()
 	defer s.sendMu.Unlock()
+
+	if resp, ok := v.(Response); ok && s.responseSuppressed(resp.ID) {
+		return
+	}
 
 	data, err := json.Marshal(v)
 	if err != nil {

@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `2024-11-05`, `2025-03-26`, `2025-06-18`, or `2025-11-25` and serves that
   handshake-era dialect. The three MCP tools and their Raven behavior are
   unchanged.
+- After `notifications/cancelled`, `rvn mcp serve` sends no response for that
+  in-flight request, including no tool error result. Concurrent requests such
+  as `ping` are still answered.
 
 ### Added
 - RQL has a `ref` root. Each row is one Raven reference mention: a body

@@ -3,13 +3,16 @@
 package mcp_test
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aidanlsb/raven/internal/mcp"
 	"github.com/aidanlsb/raven/internal/testutil"
@@ -444,5 +447,232 @@ func assertInitializeVersion(t *testing.T, stdout, wantVersion string) {
 	version, _ := serverInfo["version"].(string)
 	if version != wantVersion {
 		t.Fatalf("initialize serverInfo.version=%q, want %q", version, wantVersion)
+	}
+}
+
+func TestMCPIntegration_ServeCancelsInFlightToolCall(t *testing.T) {
+	t.Parallel()
+	binary := testutil.BuildCLI(t)
+
+	t.Run("handshake", func(t *testing.T) {
+		t.Parallel()
+		assertLiveCancelDropsToolResponse(t, binary, false)
+	})
+	t.Run("modern", func(t *testing.T) {
+		t.Parallel()
+		assertLiveCancelDropsToolResponse(t, binary, true)
+	})
+}
+
+func assertLiveCancelDropsToolResponse(t *testing.T, binary string, modern bool) {
+	t.Helper()
+	v := testutil.NewTestVault(t).
+		WithSchema(testutil.MinimalSchema()).
+		Build()
+	seedSlowReindexVault(t, v.Path, 1200)
+
+	cmd := testutil.CLICommand(t, binary, "--vault-path", v.Path, "mcp", "serve")
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatalf("stdin pipe: %v", err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatalf("stdout pipe: %v", err)
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatalf("stderr pipe: %v", err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatalf("start mcp serve: %v", err)
+	}
+	defer func() {
+		_ = stdin.Close()
+		_ = cmd.Wait()
+	}()
+
+	stderrDone := make(chan string, 1)
+	go func() {
+		var buf bytes.Buffer
+		_, _ = io.Copy(&buf, stderr)
+		stderrDone <- buf.String()
+	}()
+
+	responses := make(chan map[string]interface{}, 8)
+	readDone := make(chan error, 1)
+	go func() {
+		scanner := bufio.NewScanner(stdout)
+		scanner.Buffer(make([]byte, 1024), 1024*1024)
+		for scanner.Scan() {
+			var resp map[string]interface{}
+			if err := json.Unmarshal(scanner.Bytes(), &resp); err != nil {
+				readDone <- err
+				close(responses)
+				return
+			}
+			responses <- resp
+		}
+		readDone <- scanner.Err()
+		close(responses)
+	}()
+
+	write := func(payload map[string]interface{}) {
+		t.Helper()
+		encoded, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatalf("marshal request: %v", err)
+		}
+		if _, err := stdin.Write(append(encoded, '\n')); err != nil {
+			t.Fatalf("write request: %v", err)
+		}
+	}
+
+	if !modern {
+		write(map[string]interface{}{
+			"jsonrpc": "2.0",
+			"id":      0,
+			"method":  "initialize",
+			"params": map[string]interface{}{
+				"protocolVersion": "2025-11-25",
+				"capabilities":    map[string]interface{}{},
+				"clientInfo":      map[string]interface{}{"name": "cancel-test", "version": "0"},
+			},
+		})
+		initResp := waitLiveRPC(t, responses)
+		if got := liveRPCID(t, initResp); got != 0 {
+			t.Fatalf("initialize response id = %d, want 0", got)
+		}
+	}
+
+	callParams := map[string]interface{}{
+		"name": "raven_invoke",
+		"arguments": map[string]interface{}{
+			"command": "reindex",
+			"args":    map[string]interface{}{},
+		},
+	}
+	pingParams := map[string]interface{}{}
+	cancelParams := map[string]interface{}{
+		"requestId": 1,
+		"reason":    "integration cancellation",
+	}
+	if modern {
+		callParams["_meta"] = modernMCPMeta()
+		pingParams["_meta"] = modernMCPMeta()
+		cancelParams["_meta"] = modernMCPMeta()
+	}
+
+	write(map[string]interface{}{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/call",
+		"params":  callParams,
+	})
+	write(map[string]interface{}{
+		"jsonrpc": "2.0",
+		"id":      2,
+		"method":  "ping",
+		"params":  pingParams,
+	})
+
+	var pingResp map[string]interface{}
+	for pingResp == nil {
+		resp := waitLiveRPC(t, responses)
+		switch liveRPCID(t, resp) {
+		case 2:
+			pingResp = resp
+		case 1:
+			t.Fatalf("reindex completed before cancellation; seed a slower vault: %#v", resp)
+		default:
+			t.Fatalf("unexpected response while waiting for ping: %#v", resp)
+		}
+	}
+	if modern {
+		errObj, _ := pingResp["error"].(map[string]interface{})
+		if errObj == nil {
+			t.Fatalf("modern ping should return method not found, got %#v", pingResp)
+		}
+	} else if pingResp["error"] != nil {
+		t.Fatalf("handshake ping returned error: %#v", pingResp["error"])
+	}
+
+	write(map[string]interface{}{
+		"jsonrpc": "2.0",
+		"method":  "notifications/cancelled",
+		"params":  cancelParams,
+	})
+
+	deadline := time.After(400 * time.Millisecond)
+	for {
+		select {
+		case resp, ok := <-responses:
+			if !ok {
+				t.Fatal("stdout closed before cancel observation window ended")
+			}
+			if liveRPCID(t, resp) == 1 {
+				t.Fatalf("cancelled tools/call still produced a response: %#v", resp)
+			}
+			t.Fatalf("unexpected extra response after cancel: %#v", resp)
+		case <-deadline:
+			if err := stdin.Close(); err != nil {
+				t.Fatalf("close stdin: %v", err)
+			}
+			select {
+			case resp, ok := <-responses:
+				if ok && liveRPCID(t, resp) == 1 {
+					t.Fatalf("cancelled tools/call produced a response during shutdown: %#v", resp)
+				}
+			case <-time.After(2 * time.Second):
+			}
+			if err := <-readDone; err != nil {
+				t.Fatalf("read stdout: %v", err)
+			}
+			select {
+			case <-stderrDone:
+			case <-time.After(2 * time.Second):
+			}
+			return
+		}
+	}
+}
+
+func seedSlowReindexVault(t *testing.T, vaultPath string, files int) {
+	t.Helper()
+	dir := filepath.Join(vaultPath, "notes")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir notes: %v", err)
+	}
+	body := strings.Repeat("cancel fixture paragraph\n", 40)
+	for i := 0; i < files; i++ {
+		path := filepath.Join(dir, fmt.Sprintf("note-%04d.md", i))
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+	}
+}
+
+func waitLiveRPC(t *testing.T, responses <-chan map[string]interface{}) map[string]interface{} {
+	t.Helper()
+	select {
+	case resp, ok := <-responses:
+		if !ok {
+			t.Fatal("stdout closed before RPC response")
+		}
+		return resp
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for live RPC response")
+		return nil
+	}
+}
+
+func liveRPCID(t *testing.T, resp map[string]interface{}) int {
+	t.Helper()
+	switch id := resp["id"].(type) {
+	case float64:
+		return int(id)
+	default:
+		t.Fatalf("expected numeric rpc id, got %#v", resp["id"])
+		return 0
 	}
 }
