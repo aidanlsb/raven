@@ -9,6 +9,7 @@ const (
 	QueryTypeTrait
 	QueryTypeSection
 	QueryTypeLink
+	QueryTypeRef
 )
 
 // SortDirection is the direction of a sort() clause.
@@ -108,12 +109,12 @@ type FieldPredicate struct {
 
 func (FieldPredicate) predicateNode() {}
 
-// HasPredicate filters scopes by whether they directly contain matching sections or traits.
-// Syntax: has(section ...), has(trait:name ...), has($binding)
+// HasPredicate filters scopes by whether they directly contain matching sections, traits, refs, or links.
+// Syntax: has(section ...), has(trait:name ...), has(ref ...), has(link ...), has($binding)
 type HasPredicate struct {
 	basePredicate
-	TargetVar string // Bound section or trait (mutually exclusive with SubQuery)
-	SubQuery  *Query // A section or trait query
+	TargetVar string // Bound section, trait, ref, or link (mutually exclusive with SubQuery)
+	SubQuery  *Query // A section, trait, ref, or link query
 }
 
 func (HasPredicate) predicateNode() {}
@@ -129,28 +130,30 @@ type InPredicate struct {
 
 func (InPredicate) predicateNode() {}
 
-// ContainsPredicate filters scopes by whether they recursively contain matching sections or traits.
-// Syntax: contains(section ...), contains(trait:name ...), contains($binding)
+// ContainsPredicate filters scopes by whether they recursively contain matching sections, traits, refs, or links.
+// Syntax: contains(section ...), contains(trait:name ...), contains(ref ...), contains(link ...), contains($binding)
 type ContainsPredicate struct {
 	basePredicate
-	TargetVar string // Bound section or trait (mutually exclusive with SubQuery)
+	TargetVar string // Bound section, trait, ref, or link (mutually exclusive with SubQuery)
 	SubQuery  *Query
 }
 
 func (ContainsPredicate) predicateNode() {}
 
-// RefsPredicate filters type-query results by what they reference.
+// RefsPredicate is the retired outgoing-reference predicate. The parser still
+// accepts it so the validator can name the replacement.
 // Syntax: refs([[target]]), refs(target), refs(type:<name> ...), refs($binding)
 type RefsPredicate struct {
 	basePredicate
-	Target    string // Specific target like "projects/website" (mutually exclusive with TargetVar and SubQuery)
-	TargetVar string // Bound object or section
-	SubQuery  *Query // Subquery to match targets
+	Target    string
+	TargetVar string
+	SubQuery  *Query
 }
 
 func (RefsPredicate) predicateNode() {}
 
-// LinksPredicate filters scoped query results by their outgoing non-Raven links.
+// LinksPredicate is the retired outgoing-link predicate. The parser still
+// accepts it so the validator can name the replacement.
 // Syntax: links(.ext==pdf), links(.is_image==true)
 type LinksPredicate struct {
 	basePredicate
@@ -158,6 +161,37 @@ type LinksPredicate struct {
 }
 
 func (LinksPredicate) predicateNode() {}
+
+// ToPredicate filters ref rows by their resolved or raw target.
+// Syntax: to([[target]]), to(target), to(type:<name> ...), to(section ...), to($binding)
+type ToPredicate struct {
+	basePredicate
+	Target    string
+	TargetVar string
+	SubQuery  *Query
+}
+
+func (ToPredicate) predicateNode() {}
+
+// FromPredicate filters ref rows by their source.
+// Syntax: from([[source]]), from(source), from(type:<name> ...), from(section ...), from($binding)
+type FromPredicate struct {
+	basePredicate
+	Target    string
+	TargetVar string
+	SubQuery  *Query
+}
+
+func (FromPredicate) predicateNode() {}
+
+// ReferencedPredicate is true when some matching ref edge points at the row.
+// Syntax: referenced(ref ...). Only a ref query is accepted.
+type ReferencedPredicate struct {
+	basePredicate
+	SubQuery *Query
+}
+
+func (ReferencedPredicate) predicateNode() {}
 
 // ContentPredicate filters type-query results by full-text search on their content.
 // Syntax: content("search terms"), content("exact phrase")
@@ -293,23 +327,25 @@ type GroupPredicate struct {
 func (GroupPredicate) predicateNode() {}
 
 // AtPredicate filters traits by co-location (same file:line). A trait is
-// never co-located with itself.
-// Syntax: at(trait:name ...), at($binding)
+// never co-located with itself. Traits may also match a ref or link on the
+// same line.
+// Syntax: at(trait:name ...), at(ref ...), at(link ...), at($binding)
 type AtPredicate struct {
 	basePredicate
-	TargetVar string // Bound trait (mutually exclusive with SubQuery)
-	SubQuery  *Query // A trait query to match against
+	TargetVar string // Bound trait, ref, or link (mutually exclusive with SubQuery)
+	SubQuery  *Query // A trait, ref, or link query to match against
 }
 
 func (AtPredicate) predicateNode() {}
 
-// RefdPredicate filters objects and sections by what references them (inverse of refs()).
+// RefdPredicate is the retired incoming-reference predicate. The parser still
+// accepts it so the validator can name the replacement.
 // Syntax: refd(type:type ...), refd(trait:name ...), refd([[target]]), refd(target), refd($binding)
 type RefdPredicate struct {
 	basePredicate
-	Target    string // Specific source ID
-	TargetVar string // Bound object or section source
-	SubQuery  *Query // Query matching the sources that reference the result
+	Target    string
+	TargetVar string
+	SubQuery  *Query
 }
 
 func (RefdPredicate) predicateNode() {}

@@ -35,6 +35,10 @@ func printQueryLinkResults(queryStr string, results []model.Link, total int, pro
 	ui.PrintQueryLinkResults(queryStr, results, retrievalLinks(), total, projected)
 }
 
+func printQueryRefResults(queryStr string, results []model.Ref, total int, projected ui.Projected) {
+	ui.PrintQueryRefResults(queryStr, results, retrievalLinks(), total, projected)
+}
+
 func printSearchResults(queryStr string, results []model.SearchMatch, total int) {
 	ui.PrintSearchResults(queryStr, results, retrievalLinks(), total)
 }
@@ -81,6 +85,27 @@ func pipeItemsForSectionResults(results []model.Section) []PipeableItem {
 			ID:       r.ID,
 			Content:  r.Title,
 			Location: fmt.Sprintf("%s:%d", r.FilePath, r.LineStart),
+		}
+	}
+	return pipeItems
+}
+
+func pipeItemsForRefResults(results []model.Ref) []PipeableItem {
+	pipeItems := make([]PipeableItem, len(results))
+	for i, r := range results {
+		content := r.RawTarget
+		if r.Display != nil && *r.Display != "" && *r.Display != r.RawTarget {
+			content = *r.Display + " (" + r.RawTarget + ")"
+		}
+		line := 0
+		if r.Line != nil {
+			line = *r.Line
+		}
+		pipeItems[i] = PipeableItem{
+			Num:      i + 1,
+			ID:       r.SourceID,
+			Content:  content,
+			Location: fmt.Sprintf("%s:%d", r.FilePath, line),
 		}
 	}
 	return pipeItems

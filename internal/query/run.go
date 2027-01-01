@@ -29,6 +29,7 @@ type RunResult struct {
 	Traits   []model.Trait
 	Sections []model.Section
 	Links    []model.Link
+	Refs     []model.Ref
 	// Projected is aligned with the returned rows when projections were
 	// requested: Projected[i] holds the values for the i-th row.
 	Projected []ProjectedValues
@@ -179,6 +180,13 @@ func (e *Executor) entityRows(q *Query, limit, offset int, result *RunResult) (i
 			return 0, err
 		}
 		result.Links = rows
+		return len(rows), nil
+	case QueryTypeRef:
+		rows, err := runEntityPageRows(e, q, refSpec, limit, offset, scanRefRows)
+		if err != nil {
+			return 0, err
+		}
+		result.Refs = rows
 		return len(rows), nil
 	default:
 		return 0, errUnexpectedQueryType(QueryTypeObject, q.Type)

@@ -200,6 +200,8 @@ func (e *Executor) buildLandedFieldCompareSQL(p *FieldPredicate, land subjectFra
 		return e.buildSectionFieldPredicateSQL(p, land.alias)
 	case QueryTypeLink:
 		return e.buildLinkPredicateSQL(p, land.alias)
+	case QueryTypeRef:
+		return buildRefFieldPredicateSQL(p, land.alias)
 	default:
 		return e.buildFieldPredicateSQL(p, land.alias, land.typeName)
 	}
@@ -213,6 +215,8 @@ func (e *Executor) buildLandedStringFuncSQL(p *StringFuncPredicate, land subject
 		return e.buildSectionStringFuncPredicateSQL(p, land.alias)
 	case QueryTypeLink:
 		return e.buildLinkPredicateSQL(p, land.alias)
+	case QueryTypeRef:
+		return buildRefStringFuncPredicateSQL(p, land.alias)
 	default:
 		return e.buildStringFuncPredicateSQL(p, land.alias, land.typeName)
 	}
@@ -413,6 +417,11 @@ func (e *Executor) scalarFieldExpr(land subjectFrame, field string) (string, []i
 	}
 	if land.root == QueryTypeLink {
 		if col, ok := linkColumnExpr(land.alias, field); ok {
+			return col, nil
+		}
+	}
+	if land.root == QueryTypeRef {
+		if col, ok := refColumnExpr(land.alias, field); ok {
 			return col, nil
 		}
 	}

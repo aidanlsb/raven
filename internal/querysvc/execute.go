@@ -50,6 +50,7 @@ type ExecuteResult struct {
 	Traits    []model.Trait
 	Sections  []model.Section
 	Links     []model.Link
+	Refs      []model.Ref
 	// ProjectionNames lists the requested projections in request order.
 	ProjectionNames []string
 	// Projected is aligned with the returned rows when projections were
@@ -137,7 +138,7 @@ func Run(rt *vaultruntime.Runtime, req ExecuteRequest) (*RunResult, error) {
 			return nil, err
 		}
 		if !IsFullQueryRoot(resolvedQuery) {
-			return nil, svcerr.New(codes.ErrQueryInvalid, fmt.Sprintf("saved query '%s' must start with 'type:', 'trait:', 'section', or 'link'", name))
+			return nil, svcerr.New(codes.ErrQueryInvalid, fmt.Sprintf("saved query '%s' must start with 'type:', 'trait:', 'section', 'link', or 'ref'", name))
 		}
 	}
 
@@ -240,7 +241,7 @@ func ExecuteQuery(rt *vaultruntime.Runtime, req ExecuteRequest) (*ExecuteResult,
 		Total: runResult.Total, Returned: runResult.Returned,
 		Offset: req.Offset, Limit: req.Limit, IDs: runResult.IDs,
 		Objects: runResult.Objects, Traits: runResult.Traits,
-		Sections: runResult.Sections, Links: runResult.Links,
+		Sections: runResult.Sections, Links: runResult.Links, Refs: runResult.Refs,
 		ProjectionNames: projectionNames(projections),
 		Projected:       runResult.Projected,
 		Warnings:        queryWarnings(validator.Warnings(), runResult.Warnings),
@@ -310,6 +311,8 @@ func queryKindString(queryType query.QueryType) string {
 		return "section"
 	case query.QueryTypeLink:
 		return "link"
+	case query.QueryTypeRef:
+		return "ref"
 	default:
 		return "trait"
 	}
@@ -358,7 +361,7 @@ func querySyntaxHint(queryString string) (string, bool) {
 }
 
 func unknownQuerySuggestion(rt *vaultruntime.Runtime, queryString string) string {
-	base := "Queries must start with 'type:', 'trait:', 'section', or 'link', or be a saved query name. Run 'rvn query saved list' to see saved queries."
+	base := "Queries must start with 'type:', 'trait:', 'section', 'link', or 'ref', or be a saved query name. Run 'rvn query saved list' to see saved queries."
 	q := strings.TrimSpace(queryString)
 	if q == "" || strings.ContainsAny(q, " \t\r\n") {
 		if hint, ok := querySyntaxHint(q); ok {
@@ -393,7 +396,7 @@ func unknownQuerySuggestion(rt *vaultruntime.Runtime, queryString string) string
 }
 
 func planApply(result *ExecuteResult, applyArgs []string) (*ApplyPlan, error) {
-	if result.QueryKind == "link" {
+	if result.QueryKind == "link" || result.QueryKind == "ref" {
 		return nil, unsupportedApplyError(result.QueryKind)
 	}
 	if result.QueryKind == "section" {

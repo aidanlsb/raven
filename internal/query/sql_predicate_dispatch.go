@@ -51,6 +51,10 @@ func leafPredicateSQLBuilder(root QueryType, pred Predicate) predicateBuilderFun
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
 				return e.buildLinkPredicateSQL(p, alias)
 			}
+		case QueryTypeRef:
+			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
+				return e.buildRefPredicateSQL(p, alias)
+			}
 		case QueryTypeSection:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
 				if p.rhs().Path != nil {
@@ -82,6 +86,10 @@ func leafPredicateSQLBuilder(root QueryType, pred Predicate) predicateBuilderFun
 		case QueryTypeLink:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
 				return e.buildLinkPredicateSQL(p, alias)
+			}
+		case QueryTypeRef:
+			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
+				return e.buildRefPredicateSQL(p, alias)
 			}
 		case QueryTypeTrait:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
@@ -121,6 +129,10 @@ func leafPredicateSQLBuilder(root QueryType, pred Predicate) predicateBuilderFun
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
 				return e.buildLinkWithinPredicateSQL(p, alias)
 			}
+		case QueryTypeRef:
+			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
+				return e.buildRefWithinPredicateSQL(p, alias)
+			}
 		case QueryTypeTrait, QueryTypeSection:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
 				return e.buildWithinPredicateSQL(p, alias, root)
@@ -157,33 +169,33 @@ func leafPredicateSQLBuilder(root QueryType, pred Predicate) predicateBuilderFun
 
 	case *InPredicate:
 		switch root {
-		case QueryTypeTrait, QueryTypeSection:
+		case QueryTypeTrait, QueryTypeSection, QueryTypeLink, QueryTypeRef:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
 				return e.buildInPredicateSQL(p, alias, root)
 			}
 		}
 
-	case *RefsPredicate:
+	case *ToPredicate:
 		switch root {
-		case QueryTypeObject, QueryTypeTrait, QueryTypeSection:
+		case QueryTypeRef:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
-				return e.buildRefsPredicateSQL(p, alias, root)
+				return e.buildToPredicateSQL(p, alias)
 			}
 		}
 
-	case *LinksPredicate:
+	case *FromPredicate:
 		switch root {
-		case QueryTypeObject, QueryTypeTrait, QueryTypeSection:
+		case QueryTypeRef:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
-				return e.buildLinksPredicateSQL(p, alias, root)
+				return e.buildFromPredicateSQL(p, alias)
 			}
 		}
 
-	case *RefdPredicate:
+	case *ReferencedPredicate:
 		switch root {
 		case QueryTypeObject, QueryTypeSection:
 			return func(e *Executor, _ Predicate, alias, _ string) (string, []interface{}, error) {
-				return e.buildRefdPredicateSQL(p, alias)
+				return e.buildReferencedPredicateSQL(p, alias)
 			}
 		}
 

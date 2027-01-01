@@ -16,10 +16,10 @@ rvn query 'type:project .status==active' --ids --json
 Lead with the forgiving scope forms `contains(...)`/`within(...)`; traits attach to the nearest section, so `has(trait:todo)`/`in(type:...)` miss todos nested under headings.
 
 ```bash
-rvn query 'type:meeting refs([[project/website]])' --json
+rvn query 'type:meeting contains(ref to([[project/website]]))' --json
 rvn query 'type:task .project.status==active' --json
-rvn query 'type:person as $p refd(type:task .owner==$p .status==open)' --json
-rvn query 'type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))' --json
+rvn query 'type:person as $p referenced(ref from(type:task .owner==$p .status==open))' --json
+rvn query 'type:doc oneof(.project, type:project as $p referenced(ref from(type:issue .project==$p .status==open)))' --json
 rvn query 'trait:todo as $t within(section contains(trait:priority at($t)))' --json
 rvn query 'type:meeting any(.with, oneof(_, type:person .team==engineering))' --json
 rvn query 'section within(type:project .status==active)' --json
@@ -30,12 +30,12 @@ rvn query 'trait:todo .value==todo within(type:project .status==active)' --json
 ## Outgoing links
 
 ```bash
-rvn query 'type:project links(.ext==pdf)' --json
-rvn query 'trait:todo links(.is_image==true)' --json
+rvn query 'type:project contains(link .ext==pdf)' --json
+rvn query 'trait:todo at(link .is_image==true)' --json
 rvn query 'link .ext==pdf within(type:project)' --json
 ```
 
-Use `links(...)` when the results should remain source entities; use the bare
+Use `contains(link ...)` when the results should remain source entities; use the bare
 `link` root when the results should be individual edge rows. Both use the same
 complete link-field grammar.
 
@@ -44,7 +44,7 @@ complete link-field grammar.
 ```bash
 rvn query 'trait:due .value<today' --json
 rvn query 'trait:todo within(type:project .status==active)' --json
-rvn query 'trait:todo refs([[person/freya]])' --json
+rvn query 'trait:todo at(ref to([[person/freya]]))' --json
 rvn query 'trait:tags any(.value, _ == "raven")' --json
 rvn query 'trait:reviewers any(.value, _ == [[person/freya]])' --json
 ```

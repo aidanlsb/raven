@@ -5,23 +5,24 @@ var queryRegistry = map[string]Meta{
 		Name:        "query",
 		Use:         "query <query_string|saved-query> [inputs...]",
 		Description: "Run a query using the Raven query language",
-		LongDesc: `Query items, sections, traits, or outgoing link edges using the Raven query language.
+		LongDesc: `Query items, sections, traits, reference edges, or outgoing link edges using the Raven query language.
 
 Prefer query when the structure is known and you need real Raven items or
-trait instances, or when you need indexed file/URL link metadata. Use search for broad
+trait instances, or when you need indexed reference or file/URL link metadata. Use search for broad
 text discovery when you do not yet know the right type, trait, or structural
 context. Search returns file/snippet matches; query returns schema-aware item
-rows, section rows, real trait rows, or outgoing link-edge rows.
+rows, section rows, real trait rows, reference-edge rows, or outgoing link-edge rows.
 
 Choose the right retrieval tool:
-- query — structured filtering by type/section/trait/link, field values, scope,
+- query — structured filtering by type/section/trait/ref/link, field values, scope,
   and references. Returns real items you can filter and bulk-apply to.
 - search — free-text discovery when you do not know the structure yet. Returns
   file/snippet matches only. search "@todo" finds the text "@todo", NOT real
   todo traits; use query 'trait:todo' for real traits.
 - backlinks <reference> — all incoming references to one specific object or section.
-  (Equivalent query: refd(...); read also appends backlinks.)
+  (Equivalent query: ref to([[reference]]); read also appends backlinks.)
 - outlinks <reference> — all outgoing references from one specific object.
+  (Equivalent query: ref from([[reference]]).)
 - read <reference> — full file content after you already identified the object.
 - objects — cheap index-backed corpus of every object (id, type, name, path; no
   bodies). Page with --limit/--offset. Use for fuzzy pickers, not structured filters.
@@ -33,15 +34,17 @@ Choose the right retrieval tool:
 
 Query syntax:
 - Type queries: type:<type> [predicates...]
-  Examples: type:project .status==active, type:meeting refs([[people/freya]])
+  Examples: type:project .status==active, type:meeting contains(ref to([[people/freya]]))
 - Section queries: section [predicates...]
   Examples: section .title==Tasks, section within(type:project),
-  section refs([[people/freya]])
+  section within(type:meeting) has(ref to(type:person))
   The section root is always bare; type:section is invalid.
 - Trait queries: trait:<name> [predicates...]
   Examples: trait:due .value<today, trait:highlight in(type:book)
+- Ref queries: ref [predicates...]
+  Examples: ref to([[person/x]]) within(type:meeting), ref from(type:task) .field==owner
 - Link queries: link [predicates...]
-  Examples: link .ext==pdf within(type:project), link .is_image==true
+  Examples: link .ext==pdf within(type:project), link .is_image==true in(type:project)
 - Result sorting: sort(.field) or sort(.field, desc). Repeatable in priority
   order, top-level only (not inside |, groups, negation, or subqueries).
   Examples: type:project sort(.title), type:issue .status==open
@@ -52,28 +55,28 @@ Common predicates:
 - .field==value — Filter by field (.status==active, .priority==high)
 - in(type:...|section...) — Direct containing scope matches subquery
 - within(type:...|section...) — Any containing scope matches subquery
-- has(section...|trait:...) — Directly contains section or trait matching subquery
-- contains(section...|trait:...) — Recursively contains section or trait matching subquery
+- has(section...|trait:...|ref ...|link ...) — Directly contains a matching section, trait, ref, or link
+- contains(section...|trait:...|ref ...|link ...) — Recursively contains a matching section, trait, ref, or link
 - .field.hop — Named ref path on the current subject (type:task .project.status==active)
 - as $name — Name a query's row right after its root, then use $name,
   $name.field, or $name as a target anywhere inside: type:task as $t
-  any(.collaborators, _==$t.owner). in/within/refs/refd take object or
-  section bindings, has/contains take section or trait bindings, and at takes
-  a trait binding.
-- refd(...) — Require an incoming reference, even with a binding. Section
-  sources include their entire subtree. Example: type:person as $p
-  refd(type:task .owner==$p)
+  any(.collaborators, _==$t.owner). in/within/to/from take object or
+  section bindings, has/contains take section, trait, ref, or link bindings,
+  and at takes a trait, ref, or link binding.
+- referenced(ref ...) — Require an incoming reference edge. Section sources
+  include their entire subtree. Example: type:person as $p
+  referenced(ref from(type:task) .field==owner)
   Quote dotted literals (.ext==".pdf"). Use .due>.created to compare fields.
-- refs([[target]]) — References target (refs([[people/freya]]))
-- refs(type:...) — References items matching subquery (refs(type:project .status==active))
-- links(<link-predicate>) — Contains an outgoing non-Raven file or URL link
-  matching the shared link fields (links(.ext==pdf)). Unlike refs()/refd(),
-  links() is outgoing-only: external files and URLs are leaves, so there is no
-  linkd() inverse.
-- refs()/links() scope follows the source root: type queries inspect the whole
-  file, including section-fragment source IDs (objectId#slug); section queries
-  inspect the complete section subtree; and trait queries inspect only the
-  trait's source line.
+- contains(ref to(...)) — Object or section references a target
+  (contains(ref to([[people/freya]])))
+- at(ref to(...)) — Trait line references a target
+- contains(link ...) / at(link ...) — Outgoing non-Raven file or URL link
+  matching the shared link fields. Links are outgoing-only: external files
+  and URLs are leaves, so there is no inverse link predicate.
+- has(ref)/has(link) match edges sourced directly on the object or section.
+  contains(ref)/contains(link) inspect the whole file for type roots and the
+  complete subtree for section roots. Trait queries use at(ref)/at(link) for
+  same-line matches.
 - Prefer canonical object IDs in direct reference targets; bare short forms are
   resolution sugar and can become ambiguous.
 - .value==X — Trait value equals X (.value==today, .value==high)
@@ -82,22 +85,28 @@ Common predicates:
 - oneof(.ref, type:...) — One reference points at an object matching the query.
   The left side is a scalar ref path, a ref trait's .value, or _ inside
   any()/all()/none(). Example: type:doc oneof(.project, type:project
-  as $p refd(type:issue .project==$p .status==open)). Missing references never
+  as $p referenced(ref from(type:issue) .project==$p .status==open)). Missing references never
   match; !oneof(...) includes them, so add exists(.project) when needed.
 - content("text") — Full-text search within content (content("meeting notes"))
 
 Link rows are outgoing Markdown links/images to non-Raven targets. They expose
 .source_id, .source_type, .file_path, .line, .position_start, .position_end,
 .raw_target, .display, .is_image, .scheme, .ext, and .normalized_key.
-The link root and links(...) share this complete field vocabulary, including
+The link root and contains(link ...)/at(link ...) share this complete field vocabulary, including
 numeric comparisons for line and positions. Equality on .normalized_key and
 .raw_target is case-sensitive; equality on other string link fields is
 case-insensitive. Every link field is present, so exists()/!exists() are
 invalid; use an empty-value comparison such as .ext=="" when appropriate.
-Use within(type:...) or within(section ...) to filter where a link occurs. Link
-queries do not support links(), refs(), refd(), content(), in(), or arrays. To
-find trait lines with matching links, use trait:<name> links(...), not
-link within(trait:<name>).
+Use in(...) for direct source scope and within(...) for recursive source scope.
+Link queries do not support content() or arrays. To find trait lines with
+matching links, use trait:<name> at(link ...), not link within(trait:<name>).
+
+Ref rows are Raven reference mentions: body wikilinks and frontmatter ref
+fields. They expose .source_id, .source_type, .file_path, .line,
+.position_start, .position_end, .field, .raw_target, .display, .target_id,
+and .target_type. Filter the target with to(...), the source with from(...),
+and the source scope with in(...) or within(...). The link root keeps
+external URLs and files only.
 
 Projections (--project) return values from related rows alongside each result.
 Bind the primary root with as $name, then map each output name to an RQL query
@@ -146,7 +155,7 @@ Index-backed reads refresh stale files automatically (the same incremental
 path as rvn reindex) unless --no-refresh is set or auto_reindex is false.
 
 Use --ids to output just IDs (one per line) for piping to other commands.
-For link queries, --ids projects each matching edge's source_id.
+For link and ref queries, --ids projects each matching edge's source_id.
 Use --limit/--offset for paginated result windows.
 Use --count-only to return only the total match count without items.
 
@@ -165,7 +174,7 @@ Use --apply to run a bulk operation directly on query results.
 Do not combine --apply with --limit, --offset, or --count-only.
 Section queries return stable IDs but do not support --apply; use
 rvn section move <file#slug> to move a section.
-Link queries return edge rows and do not support --apply.
+Link and ref queries return edge rows and do not support --apply.
 For sections, pipe IDs to add instead: query "section ..." --ids | rvn add <text> --stdin.
 
 For type queries (type:...):
@@ -302,7 +311,7 @@ as part of the definition.`,
 			"rvn query saved set tasks 'trait:due' --json",
 			"rvn query saved set overdue 'trait:due .value<today' --json",
 			"rvn query saved set active-projects 'type:project .status==active' --json",
-			"rvn query saved set project-todos 'trait:todo refs([[{{args.project}}]])' --arg project --json",
+			"rvn query saved set project-todos 'trait:todo at(ref to([[{{args.project}}]]))' --arg project --json",
 		},
 	},
 	"query_saved_remove": {
@@ -320,6 +329,8 @@ as part of the definition.`,
 		Use:         "backlinks [reference]",
 		Description: "Find objects that reference a target object or section",
 		LongDesc: `Find objects that reference a target object or section.
+
+This command runs the equivalent of rvn query 'ref to([[reference]])'.
 
 In an interactive terminal, bare 'rvn backlinks' launches Raven's picker
 over indexed object and section references.
@@ -355,6 +366,8 @@ Non-interactive use requires either a reference or --stdin input.` + barePickerI
 		Use:         "outlinks [reference]",
 		Description: "Find Raven references made by an object",
 		LongDesc: `Find object and section references made by an object.
+
+This command runs the equivalent of rvn query 'ref from([[reference]])'.
 
 In an interactive terminal, bare 'rvn outlinks' launches Raven's picker
 over indexed object and section references.
@@ -405,7 +418,7 @@ the structure.
 When to use which:
 - search — you only have a text fragment ("find files mentioning pricing").
 - query ... content("term") — text match scoped to a type/section/trait root.
-- backlinks <reference> / query ... refd(...) — what references a specific object or section.
+- backlinks <reference> / query 'ref to([[reference]])' — what references a specific object or section.
 - resolve <reference> — map an accepted reference input to its canonical object ID.
 
 Uses full-text search with relevance ranking. Supports:
@@ -452,14 +465,14 @@ indexed files. Non-interactive use still requires a query string.` + barePickerI
 			{Name: "limit", Short: "n", Description: "Maximum number of results", Type: FlagTypeInt, Default: "20"},
 			{Name: "offset", Description: "Number of matches to skip before returning results", Type: FlagTypeInt},
 			{Name: "type", Short: "t", Description: "Filter by object type", Type: FlagTypeString},
-			{Name: "filter", Description: "RQL query or saved query name; search only the text of the objects or sections it returns", Type: FlagTypeString, Examples: []string{"type:meeting refs([[project/website]])", "active-projects"}},
+			{Name: "filter", Description: "RQL query or saved query name; search only the text of the objects or sections it returns", Type: FlagTypeString, Examples: []string{"type:meeting contains(ref to([[project/website]]))", "active-projects"}},
 			{Name: "mode", Description: "Search mode: keyword, semantic, or hybrid (default: hybrid when search.embeddings is configured, otherwise keyword)", Type: FlagTypeString, Examples: []string{"keyword", "semantic", "hybrid"}},
 		},
 		Examples: []string{
 			"rvn search \"meeting notes\" --json",
 			"rvn search \"how do we decide pricing\" --mode semantic --json",
 			"rvn search \"project*\" --type project --json",
-			"rvn search \"pricing\" --filter 'type:meeting refs([[project/website]])' --json",
+			"rvn search \"pricing\" --filter 'type:meeting contains(ref to([[project/website]]))' --json",
 			"rvn search '\"world tree\"' --limit 5 --json",
 			"rvn search \"freya OR thor\" --limit 20 --offset 20 --json",
 		},

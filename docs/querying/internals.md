@@ -28,9 +28,10 @@ Every parsed query has exactly one root kind:
 | `type:<name>` | object query with `TypeName` set to the schema type | `objects` |
 | `trait:<name>` | trait query with `TypeName` set to the trait name | `traits` |
 | `section` | section query with no type name | `sections` |
+| `ref` | reference-edge query with no type name | `refs` |
 | `link` | link-edge query with no type name | `links` |
 
-The root kind determines which predicates are legal, which SQL builder runs, and what the command response contains. `link` is an outgoing-only leaf root: its rows are edges rather than file entities, and source scoping uses indexed source IDs/positions. Avoid adding predicates that silently change the result kind; compose them through nested queries instead.
+The root kind determines which predicates are legal, which SQL builder runs, and what the command response contains. `ref` and `link` are leaf roots: their rows are edges rather than file entities, and source scoping uses indexed source IDs/positions. `ref` covers Raven wikilinks and frontmatter ref fields. `link` covers external files and URLs only. Avoid adding predicates that silently change the result kind; compose them through nested queries instead.
 
 `sort(.field)` / `sort(.field, asc|desc)` is not a predicate. The parser
 collects repeatable top-level clauses onto `Query.OrderBy` (`[]SortField` in
@@ -44,9 +45,11 @@ appends the root's canonical `spec.orderBy` as a deterministic tie-breaker so
 `ORDER BY`. When `OrderBy` is empty, the existing identity `ORDER BY` is
 unchanged.
 
-The `link` root and `links(...)` predicate must consume the single link-field
+The `link` root and `contains(link ...)` / `at(link ...)` predicates must consume the single link-field
 vocabulary and SQL compiler in `link_fields.go` / `sql_predicates_link.go`.
 That vocabulary includes target, source, and numeric location columns.
+The `ref` root and `contains(ref ...)` / `at(ref ...)` / `referenced(ref ...)`
+use `ref_fields.go` / `sql_predicates_ref.go`.
 
 ## Layer boundaries
 
@@ -82,21 +85,22 @@ Values that look like dates or datetimes but fail to parse must fail the query;
 do not fall back to string comparison. Non-temporal values may still use numeric
 or string comparison.
 
-Forward and reverse references share `edgeSourceCondition` with `links(...)`.
-Objects are 1:1 with files and every edge stores its `file_path`, so an object
-source matches on the file. Section sources cover their subtree line range. Trait sources cover their
-line. Comparisons of a reference-valued trait use its own raw value to
-identify the indexed reference on that line.
+Outgoing refs and links use `has` for direct source scope and `contains` for
+file or subtree scope. Objects are 1:1 with files and every edge stores its
+`file_path`, so `contains` on an object matches the file. Section `contains`
+covers the subtree line range. Trait queries use `at` for the source line.
+Incoming matches use `referenced(ref ...)`, which joins `refs` on the
+identity-first target rule.
 
 Allocate a distinct SQL alias with `Executor.nextAlias` for each nested
 subject. Reusing an alias can silently turn a parent comparison into a
-self-comparison. `refd` always joins the reference index.
+self-comparison. `referenced(ref ...)` always joins the reference index.
 
 ## Named bindings
 
 `as $name` after a root sets `Query.Binding`. Uses appear in the AST as
 `FieldPath.Var` (field paths and identity comparisons) and as `TargetVar` on
-`in`, `within`, `has`, `contains`, `refs`, `refd`, and `at`.
+`in`, `within`, `has`, `contains`, `to`, `from`, `referenced`, and `at`.
 
 - The validator keeps a `bindingScope` chain on `validateCtx`. Entering a
   query that declares a binding pushes a scope; lookups walk outward and mark
@@ -109,7 +113,7 @@ self-comparison. `refd` always joins the reference index.
   and binding targets compile to identity conditions against that frame's
   alias, for example `inner.id = bound.id` for `contains($t)`, or the bound
   trait's file and line for `at($t)`.
-- Literal targets in `in`, `within`, `refs`, and `refd` go through
+- Literal targets in `in`, `within`, `to`, and `from` go through
   `resolvePredicateTarget`, which records `QUERY_TARGET_UNRESOLVED` on the
   run's `warningCollector` when the target is not an object or section.
 
@@ -176,13 +180,14 @@ Rules the builders follow:
 - **Compare bare columns.** SQLite cannot use an index through
   `COALESCE(col, ...) = ?`, `instr(col, ...)`, or `LOWER(col)`. For example,
   `directSectionParentCondition` picks the parent column from the parent's kind.
-- **Use the file for object scopes.** `contains`, `within`, `refs`, and `links`
-  on an object compare `file_path`. Only section scopes walk the section tree.
+- **Use the file for object scopes.** `contains` and `within` on an object
+  compare `file_path`. Only section scopes walk the section tree.
 - **Collect closed subqueries once.** A subquery is closed when it uses no
   binding from an enclosing query (`compileSubquery` reports this). SQLite
   evaluates a closed `IN (SELECT ...)` once per statement. `contains` on
-  sections, `refd`, and `links` use this form. `refs(type:...)` does not: a
-  source row has few references, but a type can have most of the table.
+  sections, `referenced`, and `contains(link ...)` use this form.
+  `contains(ref to(type:...))` does not: a source row has few references, but
+  a type can have most of the table.
 - **Let projections find their candidates.** In a projection, a predicate that
   relates the candidate to a binding compiles to
   `candidate.key IN (SELECT ... <bound row>)`, which SQLite can use to drive an
@@ -207,8 +212,8 @@ any other target builds a resolver over every ID in the vault.
 Reference-like syntax can mean either a literal target or a nested query result set:
 
 ```text
-refs([[project/raven]])
-refs(type:project .status==active)
+contains(ref to([[project/raven]]))
+contains(ref to(type:project .status==active))
 trait:todo within([[project/raven]])
 ```
 
@@ -218,7 +223,7 @@ targets intentionally match nothing instead of creating implicit objects.
 
 For schema `ref` and `ref[]` fields, field comparisons use reference-aware semantics. Preserve explicit ambiguity errors for shorthand values that could match multiple objects.
 
-Wikilink target matching for field-ref equality, body `refs()`, and `refd()`
+Wikilink target matching for field-ref equality, `to(...)`, and `referenced(ref ...)`
 uses one identity-first rule in `refResolvedIDPreferredMatchSQL`: match
 `target_id` when the refs row resolved; compare `target_raw` only when
 `target_id` is NULL. Do not OR both columns on resolved rows. When the refs row

@@ -90,7 +90,7 @@ traits:
 		Build()
 	v.RunCLI("reindex").MustSucceed(t)
 
-	motivating := "type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))"
+	motivating := "type:doc oneof(.project, type:project as $p referenced(ref from(type:issue .project==$p .status==open)))"
 	cases := []struct {
 		q    string
 		want []string

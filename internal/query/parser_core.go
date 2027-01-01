@@ -74,7 +74,7 @@ func startsQueryRoot(curr, peek Token) bool {
 		return false
 	}
 	switch strings.ToLower(curr.Value) {
-	case "section", "link":
+	case "section", "link", "ref":
 		return true
 	case "type", "trait", "object":
 		// `object:` is recognized so nested calls such as within(object:project)
@@ -127,10 +127,10 @@ func (p *Parser) expect(t TokenType) error {
 	return nil
 }
 
-// parseQuery parses a top-level query (type:<name>, trait:<name>, section, or link).
+// parseQuery parses a top-level query (type:<name>, trait:<name>, section, link, or ref).
 func (p *Parser) parseQuery() (*Query, error) {
 	if p.curr.Type != TokenIdent {
-		return nil, fmt.Errorf("expected 'type', 'trait', 'section', or 'link', got %v", p.curr.Value)
+		return nil, fmt.Errorf("expected 'type', 'trait', 'section', 'link', or 'ref', got %v", p.curr.Value)
 	}
 
 	queryKind := strings.ToLower(p.curr.Value)
@@ -139,13 +139,16 @@ func (p *Parser) parseQuery() (*Query, error) {
 	}
 	p.advance()
 
-	if queryKind == "section" || queryKind == "link" {
+	if queryKind == "section" || queryKind == "link" || queryKind == "ref" {
 		if p.curr.Type == TokenColon {
 			return nil, fmt.Errorf("%s query root is bare '%s'; use %s, not %s:<kind>", queryKind, queryKind, queryKind, queryKind)
 		}
 		queryType := QueryTypeSection
-		if queryKind == "link" {
+		switch queryKind {
+		case "link":
 			queryType = QueryTypeLink
+		case "ref":
+			queryType = QueryTypeRef
 		}
 		query := Query{Type: queryType}
 		binding, err := p.parseBindingDecl()
@@ -182,7 +185,7 @@ func (p *Parser) parseQuery() (*Query, error) {
 	case "trait":
 		query.Type = QueryTypeTrait
 	default:
-		return nil, fmt.Errorf("invalid query type: %s (expected 'type', 'trait', 'section', or 'link')", queryKind)
+		return nil, fmt.Errorf("invalid query type: %s (expected 'type', 'trait', 'section', 'link', or 'ref')", queryKind)
 	}
 	query.TypeName = typeName
 
@@ -369,14 +372,17 @@ func init() {
 		"none": func(p *Parser, neg bool) (Predicate, error) {
 			return p.parseArrayQuantifierPredicate(neg, ArrayQuantifierNone)
 		},
-		"in":       func(p *Parser, neg bool) (Predicate, error) { return p.parseScopeNavFuncPredicate(neg, "in") },
-		"within":   func(p *Parser, neg bool) (Predicate, error) { return p.parseScopeNavFuncPredicate(neg, "within") },
-		"contains": (*Parser).parseContainsFuncPredicate,
-		"has":      (*Parser).parseHasFuncPredicate,
-		"refs":     (*Parser).parseRefsFuncPredicate,
-		"links":    (*Parser).parseLinksFuncPredicate,
-		"refd":     (*Parser).parseRefdFuncPredicate,
-		"at":       (*Parser).parseAtFuncPredicate,
+		"in":         func(p *Parser, neg bool) (Predicate, error) { return p.parseScopeNavFuncPredicate(neg, "in") },
+		"within":     func(p *Parser, neg bool) (Predicate, error) { return p.parseScopeNavFuncPredicate(neg, "within") },
+		"contains":   (*Parser).parseContainsFuncPredicate,
+		"has":        (*Parser).parseHasFuncPredicate,
+		"refs":       (*Parser).parseRefsFuncPredicate,
+		"links":      (*Parser).parseLinksFuncPredicate,
+		"refd":       (*Parser).parseRefdFuncPredicate,
+		"to":         (*Parser).parseToFuncPredicate,
+		"from":       (*Parser).parseFromFuncPredicate,
+		"referenced": (*Parser).parseReferencedFuncPredicate,
+		"at":         (*Parser).parseAtFuncPredicate,
 	}
 }
 
@@ -416,7 +422,7 @@ func (p *Parser) parseAtomicPredicate(negated bool) (Predicate, error) {
 		}
 
 		if p.peek.Type == TokenColon {
-			return nil, fmt.Errorf("keyword-style predicates are invalid; use function-call predicates (e.g., has(...), refs(...), content(...))")
+			return nil, fmt.Errorf("keyword-style predicates are invalid; use function-call predicates (e.g., has(...), contains(...), content(...))")
 		}
 
 		if keyword == "sort" {
@@ -429,7 +435,7 @@ func (p *Parser) parseAtomicPredicate(negated bool) (Predicate, error) {
 			return nil, fmt.Errorf("RQL has no limit clause; page with --limit/--offset")
 		}
 
-		return nil, fmt.Errorf("unexpected identifier '%s': expected a function call like has(...), refs(...), content(...), or a field predicate like .field==value", keyword)
+		return nil, fmt.Errorf("unexpected identifier '%s': expected a function call like has(...), contains(...), content(...), or a field predicate like .field==value", keyword)
 	}
 
 	return nil, nil
@@ -480,13 +486,13 @@ func (p *Parser) parseContentFuncPredicate(negated bool) (Predicate, error) {
 }
 
 func (p *Parser) parseHasFuncPredicate(negated bool) (Predicate, error) {
-	// has(section ...), has(trait:...), or has($binding)
-	subq, targetVar, err := p.parseQueryOrBindingArg("has", "section or trait")
+	// has(section ...), has(trait:...), has(ref ...), has(link ...), or has($binding)
+	subq, targetVar, err := p.parseQueryOrBindingArg("has", "section, trait, ref, or link")
 	if err != nil {
 		return nil, err
 	}
-	if subq != nil && subq.Type != QueryTypeSection && subq.Type != QueryTypeTrait {
-		return nil, fmt.Errorf("has() expects a section or trait query")
+	if subq != nil && subq.Type != QueryTypeSection && subq.Type != QueryTypeTrait && subq.Type != QueryTypeRef && subq.Type != QueryTypeLink {
+		return nil, fmt.Errorf("has() expects a section, trait, ref, or link query")
 	}
 	return &HasPredicate{
 		basePredicate: basePredicate{negated: negated},
@@ -496,13 +502,13 @@ func (p *Parser) parseHasFuncPredicate(negated bool) (Predicate, error) {
 }
 
 func (p *Parser) parseContainsFuncPredicate(negated bool) (Predicate, error) {
-	// contains(section ...), contains(trait:...), or contains($binding)
-	subq, targetVar, err := p.parseQueryOrBindingArg("contains", "section or trait")
+	// contains(section ...), contains(trait:...), contains(ref ...), contains(link ...), or contains($binding)
+	subq, targetVar, err := p.parseQueryOrBindingArg("contains", "section, trait, ref, or link")
 	if err != nil {
 		return nil, err
 	}
-	if subq != nil && subq.Type != QueryTypeSection && subq.Type != QueryTypeTrait {
-		return nil, fmt.Errorf("contains() expects a section or trait query")
+	if subq != nil && subq.Type != QueryTypeSection && subq.Type != QueryTypeTrait && subq.Type != QueryTypeRef && subq.Type != QueryTypeLink {
+		return nil, fmt.Errorf("contains() expects a section, trait, ref, or link query")
 	}
 	return &ContainsPredicate{
 		basePredicate: basePredicate{negated: negated},
@@ -649,7 +655,7 @@ func (p *Parser) parseRefsFuncPredicate(negated bool) (Predicate, error) {
 }
 
 // parseLinkPredicateExpression is the shared parser entry point for predicates
-// over link rows. links(...) uses it now; the link query root uses the same
+// over link rows. The link query root and link subqueries use the same
 // expression grammar rather than maintaining a second field parser.
 func (p *Parser) parseLinkPredicateExpression() (Predicate, error) {
 	return p.parseOrPredicate()
@@ -731,14 +737,57 @@ func (p *Parser) parseRefdFuncPredicate(negated bool) (Predicate, error) {
 	return &RefdPredicate{basePredicate: basePredicate{negated: negated}, SubQuery: subq}, nil
 }
 
-func (p *Parser) parseAtFuncPredicate(negated bool) (Predicate, error) {
-	// at(trait:...) or at($binding)
-	subq, targetVar, err := p.parseQueryOrBindingArg("at", "trait")
+func (p *Parser) parseToFuncPredicate(negated bool) (Predicate, error) {
+	return p.parseRefEndpointPredicate(negated, "to", func(arg navFuncArgument) Predicate {
+		return &ToPredicate{basePredicate: basePredicate{negated: negated}, Target: arg.target, TargetVar: arg.targetVar, SubQuery: arg.subQuery}
+	})
+}
+
+func (p *Parser) parseFromFuncPredicate(negated bool) (Predicate, error) {
+	return p.parseRefEndpointPredicate(negated, "from", func(arg navFuncArgument) Predicate {
+		return &FromPredicate{basePredicate: basePredicate{negated: negated}, Target: arg.target, TargetVar: arg.targetVar, SubQuery: arg.subQuery}
+	})
+}
+
+func (p *Parser) parseRefEndpointPredicate(negated bool, kind string, build func(navFuncArgument) Predicate) (Predicate, error) {
+	arg, err := p.parseNavFuncArgument(kind)
 	if err != nil {
 		return nil, err
 	}
-	if subq != nil && subq.Type != QueryTypeTrait {
-		return nil, fmt.Errorf("expected trait query in argument")
+	if arg.subQuery != nil && arg.subQuery.Type != QueryTypeObject && arg.subQuery.Type != QueryTypeSection {
+		return nil, fmt.Errorf("%s() expects a type or section query, a wikilink, or a named binding", kind)
+	}
+	return build(arg), nil
+}
+
+func (p *Parser) parseReferencedFuncPredicate(negated bool) (Predicate, error) {
+	if err := p.expect(TokenLParen); err != nil {
+		return nil, err
+	}
+	if p.curr.Type != TokenIdent || strings.ToLower(p.curr.Value) != "ref" || p.peek.Type == TokenColon {
+		return nil, fmt.Errorf("referenced() expects a ref query")
+	}
+	subq, err := p.parseNestedQuery()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.expect(TokenRParen); err != nil {
+		return nil, err
+	}
+	if subq.Type != QueryTypeRef {
+		return nil, fmt.Errorf("referenced() expects a ref query")
+	}
+	return &ReferencedPredicate{basePredicate: basePredicate{negated: negated}, SubQuery: subq}, nil
+}
+
+func (p *Parser) parseAtFuncPredicate(negated bool) (Predicate, error) {
+	// at(trait:...), at(ref ...), at(link ...), or at($binding)
+	subq, targetVar, err := p.parseQueryOrBindingArg("at", "trait, ref, or link")
+	if err != nil {
+		return nil, err
+	}
+	if subq != nil && subq.Type != QueryTypeTrait && subq.Type != QueryTypeRef && subq.Type != QueryTypeLink {
+		return nil, fmt.Errorf("at() expects a trait, ref, or link query")
 	}
 	return &AtPredicate{basePredicate: basePredicate{negated: negated}, TargetVar: targetVar, SubQuery: subq}, nil
 }

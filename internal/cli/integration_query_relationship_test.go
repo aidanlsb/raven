@@ -116,31 +116,31 @@ collaborators: [person/ada, person/bob]
 	twoHop.MustSucceed(t)
 	twoHop.AssertResultCount(t, "items", 1)
 
-	reverse := v.RunCLI("query", "type:person as $p refd(type:task .owner==$p .status==open)")
+	reverse := v.RunCLI("query", "type:person as $p referenced(ref from(type:task .owner==$p .status==open))")
 	reverse.MustSucceed(t)
 	reverse.AssertResultCount(t, "items", 1)
 
-	reversePath := v.RunCLI("query", "type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))")
+	reversePath := v.RunCLI("query", "type:company as $c referenced(ref from(type:project as $p .company==$c referenced(ref from(type:task .project==$p))))")
 	reversePath.MustSucceed(t)
 	reversePath.AssertResultCount(t, "items", 1)
 
-	nested := v.RunCLI("query", "type:task refs(type:project refs(type:company .tier==1))")
+	nested := v.RunCLI("query", "type:task contains(ref to(type:project contains(ref to(type:company .tier==1))))")
 	nested.MustSucceed(t)
 	nested.AssertResultCount(t, "items", 1)
 
-	traitRef := v.RunCLI("query", "type:person refd(trait:related)")
+	traitRef := v.RunCLI("query", "type:person referenced(ref .field==related)")
 	traitRef.MustSucceed(t)
-	traitRef.AssertResultCount(t, "items", 2)
+	traitRef.AssertResultCount(t, "items", 1)
 
 	for _, tc := range []struct {
 		q     string
 		count int
 	}{
-		{"type:company as $c refd(type:task .project.company==$c)", 0},
-		{"type:person as $p refd(trait:related .value==$p)", 1},
+		{"type:company as $c referenced(ref from(type:task .project.company==$c))", 0},
+		{"type:person as $p referenced(ref .field==related to($p))", 1},
 		{"type:task has(section has(section))", 1},
-		{"type:person refd([[task/one#work]])", 1},
-		{"type:person refd(section .title==Work)", 1},
+		{"type:person referenced(ref from([[task/one#work]]))", 1},
+		{"type:person referenced(ref from(section .title==Work))", 1},
 		{"type:task as $t any(.collaborators, .team!=$t.owner.team)", 1},
 		{"type:task as $t any(.collaborators, _==$t.owner)", 1},
 	} {
@@ -165,7 +165,7 @@ collaborators: [person/ada, person/bob]
 		t.Fatal("expected unbound binding to fail")
 	}
 
-	correlated := v.RunCLI("query", "type:task as $t refs(type:project refd($t))")
+	correlated := v.RunCLI("query", "type:task as $t contains(ref to(type:project referenced(ref from($t))))")
 	correlated.MustSucceed(t)
 	correlated.AssertResultCount(t, "items", 1)
 

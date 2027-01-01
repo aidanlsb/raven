@@ -147,7 +147,7 @@ func TestSavedQueryListAndSchemaExposeArgs(t *testing.T) {
 		WithSchema(testutil.PersonProjectSchema()).
 		WithRavenYAML(`queries:
   project-todos:
-    query: "trait:todo refs([[{{args.project}}]])"
+    query: "trait:todo at(ref to([[{{args.project}}]]))"
     args: [project]
     description: "Todos for a project"
   open-projects:

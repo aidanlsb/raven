@@ -49,7 +49,7 @@ func (c *warningCollector) list() []Warning {
 
 // unresolvedTargetWarning describes a literal predicate target that does not
 // resolve to an indexed object or section. matchesRaw is true when the
-// predicate still matches stored raw reference text (refs()).
+// predicate still matches stored raw reference text (to()).
 func unresolvedTargetWarning(predName, target string, matchesRaw bool) Warning {
 	effect := "it matches nothing"
 	if matchesRaw {

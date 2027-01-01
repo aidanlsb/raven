@@ -154,7 +154,7 @@ raven_invoke(command="reindex", args={"full":true})
 
 ```text
 raven_invoke(command="query", args={
-  "query_string":"type:meeting refs([[project/website]])",
+  "query_string":"type:meeting contains(ref to([[project/website]]))",
   "limit":25,
   "offset":0
 })

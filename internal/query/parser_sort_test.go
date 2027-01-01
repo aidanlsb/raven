@@ -168,12 +168,12 @@ func TestParseSortErrors(t *testing.T) {
 		},
 		{
 			name:    "inside refs subquery",
-			input:   "type:project refs(type:person sort(.name))",
+			input:   "type:project contains(ref to(type:person sort(.name)))",
 			wantErr: "sort() is only allowed at the top level",
 		},
 		{
 			name:    "inside refd subquery",
-			input:   "type:project refd(type:meeting sort(.title))",
+			input:   "type:project referenced(ref from(type:meeting sort(.title)))",
 			wantErr: "sort() is only allowed at the top level",
 		},
 		{
@@ -183,7 +183,7 @@ func TestParseSortErrors(t *testing.T) {
 		},
 		{
 			name:    "inside links predicate",
-			input:   "type:project links(sort(.ext))",
+			input:   "type:project contains(link sort(.ext))",
 			wantErr: "sort() is only allowed at the top level",
 		},
 		{

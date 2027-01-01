@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- RQL has a `ref` root. Each row is one Raven reference mention: a body
+  wikilink or a frontmatter `ref`/`ref[]` field. Rows expose `.source_id`,
+  `.source_type`, `.file_path`, `.line`, `.position_start`, `.position_end`,
+  `.field`, `.raw_target`, `.display`, `.target_id`, and `.target_type`.
+  Filter the target with `to(...)`, the source with `from(...)`, and source
+  scope with `in(...)` or `within(...)`.
+- Objects and sections accept `has(ref ...)`, `contains(ref ...)`,
+  `has(link ...)`, and `contains(link ...)`. Traits accept `at(ref ...)` and
+  `at(link ...)` for same-line matches. The `link` root accepts `in(...)`.
+- Objects and sections accept `referenced(ref ...)`, true when some matching
+  ref edge points at the row. Example:
+  `type:person referenced(ref from(type:meeting))`.
+
+### Changed
+- **Breaking:** `refs(...)`, `refd(...)`, and `links(...)` are removed.
+  Use `contains(ref to(...))` or `at(ref to(...))` for outgoing references,
+  `referenced(ref from(...))` for incoming references, and `contains(link ...)`
+  or `at(link ...)` for outgoing file and URL links. Retired predicates still
+  parse so the validator can name the replacement.
+- `rvn backlinks` and `rvn outlinks` run `ref to([[id]])` and
+  `ref from([[id]])`. JSON still returns reference items. `--apply` is not
+  supported for `ref` queries, matching `link` queries.
+- Trait-line reverse queries such as `type:person refd(trait:related)` are
+  gone. Find the trait lines with `trait:related at(ref to(...))`, or filter
+  the mention with `referenced(ref .field==related)`.
+
 ## [v0.4.0] - 2026-12-25
 
 ### Added

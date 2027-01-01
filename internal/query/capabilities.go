@@ -1,7 +1,7 @@
 package query
 
 // This file is the single source of truth for which predicate kinds are legal
-// at which query root (object/trait/section/link). Both the validator
+// at which query root (object/trait/section/link/ref). Both the validator
 // (validator.go) and the SQL executor (sql_predicate_dispatch.go) consult this
 // table so the legality rules cannot drift apart.
 //
@@ -34,6 +34,9 @@ const (
 	predKindContent
 	predKindAt
 	predKindMembership
+	predKindTo
+	predKindFrom
+	predKindReferenced
 )
 
 // predicateKindOf classifies a predicate node for capability lookups.
@@ -65,6 +68,12 @@ func predicateKindOf(pred Predicate) predKind {
 		return predKindAt
 	case *MembershipPredicate:
 		return predKindMembership
+	case *ToPredicate:
+		return predKindTo
+	case *FromPredicate:
+		return predKindFrom
+	case *ReferencedPredicate:
+		return predKindReferenced
 	default:
 		return predKindComposite
 	}
@@ -78,37 +87,76 @@ type predicateCapability struct {
 	suggestion string
 }
 
+const (
+	retiredRefsMessage     = "refs() is no longer supported"
+	retiredRefsSuggestion  = "Use contains(ref to(...)) on type and section queries, or at(ref to(...)) on trait queries"
+	retiredRefdMessage     = "refd() is no longer supported"
+	retiredRefdSuggestion  = "Use referenced(ref from(...)) on type and section queries"
+	retiredLinksMessage    = "links() is no longer supported"
+	retiredLinksSuggestion = "Use contains(link ...) on type and section queries, or at(link ...) on trait queries"
+)
+
+func retiredPredicateCapability(kind predKind) (predicateCapability, bool) {
+	switch kind {
+	case predKindRefs:
+		return predicateCapability{message: retiredRefsMessage, suggestion: retiredRefsSuggestion}, true
+	case predKindRefd:
+		return predicateCapability{message: retiredRefdMessage, suggestion: retiredRefdSuggestion}, true
+	case predKindLinks:
+		return predicateCapability{message: retiredLinksMessage, suggestion: retiredLinksSuggestion}, true
+	default:
+		return predicateCapability{}, false
+	}
+}
+
 // disallowedPredicates lists, per query root, the predicate kinds that are not
 // legal there together with the user-facing explanation. A (root, kind) pair
 // that is absent from this table is legal (subject to the finer value-level
-// checks performed elsewhere).
+// checks performed elsewhere). Retired refs/refd/links predicates are rejected
+// for every root by retiredPredicateCapability.
 var disallowedPredicates = map[QueryType]map[predKind]predicateCapability{
 	QueryTypeObject: {
 		predKindIn: {
-			message:    "in() predicate is only valid for trait and section queries",
-			suggestion: "Use in(type:...) or in(section ...) on traits or sections",
+			message:    "in() predicate is only valid for trait, section, link, and ref queries",
+			suggestion: "Use in(type:...) or in(section ...) on traits, sections, links, or refs",
 		},
 		predKindWithin: {
-			message:    "within() predicate is only valid for trait and section queries",
-			suggestion: "Use within(type:...) or within(section ...) on traits or sections",
+			message:    "within() predicate is only valid for trait, section, link, and ref queries",
+			suggestion: "Use within(type:...) or within(section ...) on traits, sections, links, or refs",
 		},
 		predKindAt: {
 			message:    "at() predicate is only valid for trait queries",
-			suggestion: "Use at(trait:...) to find traits co-located with other traits",
+			suggestion: "Use at(trait:...), at(ref ...), or at(link ...) to find traits co-located with other rows",
+		},
+		predKindTo: {
+			message:    "to() predicate is only valid for ref queries",
+			suggestion: "Use contains(ref to(...)) to filter objects by outgoing references",
+		},
+		predKindFrom: {
+			message:    "from() predicate is only valid for ref queries",
+			suggestion: "Use referenced(ref from(...)) to filter objects by incoming references",
 		},
 	},
 	QueryTypeTrait: {
-		predKindRefd: {
-			message:    "refd() predicate is only valid for type queries",
-			suggestion: "Use refd(...) with type queries, or use refs(...) in trait queries",
-		},
 		predKindHas: {
 			message:    "has() predicate is only valid for type and section queries",
-			suggestion: "Use has(trait:...) or has(section ...) in type and section queries",
+			suggestion: "Use has(trait:...), has(section ...), has(ref ...), or has(link ...) in type and section queries",
 		},
 		predKindContains: {
 			message:    "contains() predicate is only valid for type and section queries",
-			suggestion: "Use contains(trait:...) or contains(section ...) in type and section queries",
+			suggestion: "Use contains(trait:...), contains(section ...), contains(ref ...), or contains(link ...) in type and section queries",
+		},
+		predKindReferenced: {
+			message:    "referenced() predicate is only valid for type and section queries",
+			suggestion: "Use referenced(ref ...) on objects or sections that a matching ref points at",
+		},
+		predKindTo: {
+			message:    "to() predicate is only valid for ref queries",
+			suggestion: "Use at(ref to(...)) to filter traits by outgoing references on the same line",
+		},
+		predKindFrom: {
+			message:    "from() predicate is only valid for ref queries",
+			suggestion: "Use at(ref from(...)) to filter traits by reference sources on the same line",
 		},
 	},
 	QueryTypeSection: {
@@ -118,11 +166,19 @@ var disallowedPredicates = map[QueryType]map[predKind]predicateCapability{
 		},
 		predKindMembership: {
 			message:    "oneof() with a query is not valid for section queries",
-			suggestion: "Sections have no reference fields; use refs(type:...) or refd(type:...) for section references",
+			suggestion: "Sections have no reference fields; use contains(ref to(...)) or referenced(ref ...) for section references",
 		},
 		predKindAt: {
 			message:    "at() predicate is only valid for trait queries",
-			suggestion: "Use at(trait:...) to find traits co-located with other traits",
+			suggestion: "Use at(trait:...), at(ref ...), or at(link ...) to find traits co-located with other rows",
+		},
+		predKindTo: {
+			message:    "to() predicate is only valid for ref queries",
+			suggestion: "Use contains(ref to(...)) to filter sections by outgoing references",
+		},
+		predKindFrom: {
+			message:    "from() predicate is only valid for ref queries",
+			suggestion: "Use referenced(ref from(...)) to filter sections by incoming references",
 		},
 	},
 	QueryTypeLink: {
@@ -132,27 +188,11 @@ var disallowedPredicates = map[QueryType]map[predKind]predicateCapability{
 		},
 		predKindHas: {
 			message:    "has() predicate is not valid for link queries",
-			suggestion: "Links do not contain Raven sections or traits; use within(...) to filter their source scope",
+			suggestion: "Links do not contain Raven sections or traits; use in(...) or within(...) to filter their source scope",
 		},
 		predKindContains: {
 			message:    "contains() predicate is not valid for link queries",
-			suggestion: "Links do not contain Raven sections or traits; use within(...) to filter their source scope",
-		},
-		predKindIn: {
-			message:    "in() predicate is not valid for link queries",
-			suggestion: "Use within(type:...) or within(section ...) to filter where links occur",
-		},
-		predKindRefs: {
-			message:    "refs() predicate is not valid for link queries",
-			suggestion: "Link rows are outgoing edges; filter their indexed target fields directly",
-		},
-		predKindLinks: {
-			message:    "links() predicate is not valid for link queries",
-			suggestion: "Filter link rows directly with the shared link fields",
-		},
-		predKindRefd: {
-			message:    "refd() predicate is not valid for link queries",
-			suggestion: "Links are outgoing-only edge rows and do not have inverse edges",
+			suggestion: "Links do not contain Raven sections or traits; use in(...) or within(...) to filter their source scope",
 		},
 		predKindContent: {
 			message:    "content() predicate is not valid for link queries",
@@ -160,11 +200,53 @@ var disallowedPredicates = map[QueryType]map[predKind]predicateCapability{
 		},
 		predKindAt: {
 			message:    "at() predicate is not valid for link queries",
-			suggestion: "Use within(...) to filter link source scope",
+			suggestion: "Use in(...) or within(...) to filter link source scope",
 		},
 		predKindMembership: {
 			message:    "oneof() with a query is not valid for link queries",
 			suggestion: "Use a literal list such as oneof(.ext, [pdf, png]), or within(...) to filter link source scope",
+		},
+		predKindReferenced: {
+			message:    "referenced() predicate is not valid for link queries",
+			suggestion: "Links are outgoing-only edge rows and are not Raven reference targets",
+		},
+		predKindTo: {
+			message:    "to() predicate is only valid for ref queries",
+			suggestion: "Link rows are external files and URLs; filter .raw_target or .normalized_key, or use ref to(...)",
+		},
+		predKindFrom: {
+			message:    "from() predicate is only valid for ref queries",
+			suggestion: "Use in(...) or within(...) to filter where a link occurs",
+		},
+	},
+	QueryTypeRef: {
+		predKindArray: {
+			message:    "array predicates are not valid for ref queries",
+			suggestion: "Ref fields are scalar edge metadata fields",
+		},
+		predKindHas: {
+			message:    "has() predicate is not valid for ref queries",
+			suggestion: "Refs do not contain Raven sections or traits; use in(...) or within(...) to filter their source scope",
+		},
+		predKindContains: {
+			message:    "contains() predicate is not valid for ref queries",
+			suggestion: "Refs do not contain Raven sections or traits; use in(...) or within(...) to filter their source scope",
+		},
+		predKindContent: {
+			message:    "content() predicate is not valid for ref queries",
+			suggestion: `Use string functions on ref fields, such as includes(.display, "text")`,
+		},
+		predKindAt: {
+			message:    "at() predicate is not valid for ref queries",
+			suggestion: "Use in(...) or within(...) to filter ref source scope",
+		},
+		predKindMembership: {
+			message:    "oneof() with a query is not valid for ref queries",
+			suggestion: "Use to(type:...) to filter the resolved target, or a literal list such as oneof(.field, [owner, project])",
+		},
+		predKindReferenced: {
+			message:    "referenced() predicate is not valid for ref queries",
+			suggestion: "Ref rows are edges; filter the target with to(...) and the source with from(...)",
 		},
 	},
 }
@@ -181,6 +263,9 @@ func predicateAllowedAtRoot(root QueryType, pred Predicate) *ValidationError {
 	kind := predicateKindOf(pred)
 	if kind == predKindComposite {
 		return nil
+	}
+	if retired, ok := retiredPredicateCapability(kind); ok {
+		return &ValidationError{Message: retired.message, Suggestion: retired.suggestion}
 	}
 	if rules, ok := disallowedPredicates[root]; ok {
 		if entry, ok := rules[kind]; ok {

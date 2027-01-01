@@ -44,7 +44,7 @@ func TestParseBindingDeclarations(t *testing.T) {
 func TestParseNestedBindingDeclaration(t *testing.T) {
 	t.Parallel()
 
-	q, err := Parse("type:project as $p contains(trait:todo as $t refs($p))")
+	q, err := Parse("type:project as $p contains(trait:todo as $t at(ref to($p)))")
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -55,9 +55,13 @@ func TestParseNestedBindingDeclaration(t *testing.T) {
 	if contains.SubQuery == nil || contains.SubQuery.Binding != "t" {
 		t.Fatalf("nested binding = %#v, want $t", contains.SubQuery)
 	}
-	refs, ok := contains.SubQuery.Predicate.(*RefsPredicate)
-	if !ok || refs.TargetVar != "p" {
-		t.Fatalf("nested predicate = %#v, want refs($p)", contains.SubQuery.Predicate)
+	at, ok := contains.SubQuery.Predicate.(*AtPredicate)
+	if !ok || at.SubQuery == nil || at.SubQuery.Type != QueryTypeRef {
+		t.Fatalf("nested predicate = %#v, want at(ref to($p))", contains.SubQuery.Predicate)
+	}
+	to, ok := at.SubQuery.Predicate.(*ToPredicate)
+	if !ok || to.TargetVar != "p" {
+		t.Fatalf("nested to() = %#v, want to($p)", at.SubQuery.Predicate)
 	}
 }
 
@@ -73,8 +77,12 @@ func TestParseBindingTargets(t *testing.T) {
 		{"within", "trait:todo as $t within($t)", func(p Predicate) string { return p.(*WithinPredicate).TargetVar }},
 		{"has", "section as $s has($s)", func(p Predicate) string { return p.(*HasPredicate).TargetVar }},
 		{"contains", "section as $s contains($s)", func(p Predicate) string { return p.(*ContainsPredicate).TargetVar }},
-		{"refs", "type:project as $p refs($p)", func(p Predicate) string { return p.(*RefsPredicate).TargetVar }},
-		{"refd", "type:project as $p refd($p)", func(p Predicate) string { return p.(*RefdPredicate).TargetVar }},
+		{"to", "type:project as $p contains(ref to($p))", func(p Predicate) string {
+			return p.(*ContainsPredicate).SubQuery.Predicate.(*ToPredicate).TargetVar
+		}},
+		{"from", "type:project as $p referenced(ref from($p))", func(p Predicate) string {
+			return p.(*ReferencedPredicate).SubQuery.Predicate.(*FromPredicate).TargetVar
+		}},
 		{"at", "trait:due as $d at($d)", func(p Predicate) string { return p.(*AtPredicate).TargetVar }},
 	}
 
@@ -107,8 +115,8 @@ func TestParseBindingErrors(t *testing.T) {
 		{name: "uppercase name", input: "type:project as $P", wantErr: "invalid binding name '$P'"},
 		{name: "hyphenated name", input: "type:project as $p-1", wantErr: "invalid binding name '$p-1'"},
 		{name: "leading digit", input: "type:project as $1p", wantErr: "invalid binding name '$1p'"},
-		{name: "bare dollar", input: "type:project refs($)", wantErr: "$ must be followed by a binding name"},
-		{name: "field path as target", input: "type:project as $p refs($p.company)", wantErr: "must be a bare binding"},
+		{name: "bare dollar", input: "type:project contains(ref to($))", wantErr: "$ must be followed by a binding name"},
+		{name: "field path as target", input: "type:project as $p contains(ref to($p.company))", wantErr: "must be a bare binding"},
 		{name: "field path as within target", input: "trait:todo as $t within($t.value)", wantErr: "must be a bare binding"},
 		{name: "exists on bare binding", input: "type:project as $p exists($p)", wantErr: "not a bare binding"},
 	}

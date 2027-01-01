@@ -133,6 +133,31 @@ type QueryLinkResult struct {
 	Pagination
 }
 
+// RefItem is one Raven reference mention returned by a `ref` query.
+type RefItem struct {
+	Num           int              `json:"num"`
+	SourceID      string           `json:"source_id"`
+	SourceType    string           `json:"source_type"`
+	FilePath      string           `json:"file_path"`
+	Line          *int             `json:"line,omitempty"`
+	PositionStart *int             `json:"position_start,omitempty"`
+	PositionEnd   *int             `json:"position_end,omitempty"`
+	Field         *string          `json:"field,omitempty"`
+	RawTarget     string           `json:"raw_target"`
+	Display       *string          `json:"display,omitempty"`
+	TargetID      *string          `json:"target_id,omitempty"`
+	TargetType    *string          `json:"target_type,omitempty"`
+	Projected     map[string][]any `json:"projected,omitempty"`
+}
+
+// QueryRefResult is the success payload for a `ref` query.
+type QueryRefResult struct {
+	QueryKind  string    `json:"query_kind"`
+	SavedQuery string    `json:"saved_query,omitempty"`
+	Items      []RefItem `json:"items"`
+	Pagination
+}
+
 // QueryIDsResult is the success payload for any query run with --ids.
 type QueryIDsResult struct {
 	IDs []string `json:"ids"`
@@ -178,7 +203,7 @@ func Envelope(result *ExecuteResult, options EnvelopeOptions) (data any, count i
 		switch result.QueryKind {
 		case "trait":
 			payload.Trait = result.TypeName
-		case "section", "link":
+		case "section", "link", "ref":
 			// Bare-root counts carry no type/trait discriminator.
 		default:
 			payload.Type = result.TypeName
@@ -220,6 +245,16 @@ func Envelope(result *ExecuteResult, options EnvelopeOptions) (data any, count i
 		payload := QueryLinkResult{
 			QueryKind:  "link",
 			Items:      linkQueryItems(result),
+			Pagination: queryPagination(result),
+		}
+		if options.IsSavedQuery && options.SavedQueryName != "" {
+			payload.SavedQuery = options.SavedQueryName
+		}
+		return payload, result.Returned
+	case "ref":
+		payload := QueryRefResult{
+			QueryKind:  "ref",
+			Items:      refQueryItems(result),
 			Pagination: queryPagination(result),
 		}
 		if options.IsSavedQuery && options.SavedQueryName != "" {
@@ -296,6 +331,28 @@ func sectionQueryItems(result *ExecuteResult) []SectionItem {
 			SubtreeLineEnd:  row.SubtreeLineEnd,
 			ParentSectionID: row.ParentSectionID,
 			Projected:       projectedAt(result, i),
+		}
+	}
+	return items
+}
+
+func refQueryItems(result *ExecuteResult) []RefItem {
+	items := make([]RefItem, len(result.Refs))
+	for i, row := range result.Refs {
+		items[i] = RefItem{
+			Num:           result.Offset + i + 1,
+			SourceID:      row.SourceID,
+			SourceType:    row.SourceType,
+			FilePath:      row.FilePath,
+			Line:          row.Line,
+			PositionStart: row.PositionStart,
+			PositionEnd:   row.PositionEnd,
+			Field:         row.Field,
+			RawTarget:     row.RawTarget,
+			Display:       row.Display,
+			TargetID:      row.TargetID,
+			TargetType:    row.TargetType,
+			Projected:     projectedAt(result, i),
 		}
 	}
 	return items

@@ -85,12 +85,12 @@ func TestValidator_IllegalSubqueriesReachCapabilityErrors(t *testing.T) {
 		{
 			query:          "link within(trait:todo)",
 			wantMessage:    "within(trait:todo) is not valid for link queries",
-			wantSuggestion: "trait:todo links(...)",
+			wantSuggestion: "trait:todo at(link ...)",
 		},
 		{
 			query:          "type:project refs(trait:todo)",
-			wantMessage:    "refs() cannot target a trait query",
-			wantSuggestion: "trait:todo refs(...)",
+			wantMessage:    "refs() is no longer supported",
+			wantSuggestion: "contains(ref to(...))",
 		},
 		{
 			query:          "trait:todo within(link .ext==pdf)",
@@ -99,8 +99,8 @@ func TestValidator_IllegalSubqueriesReachCapabilityErrors(t *testing.T) {
 		},
 		{
 			query:          "section refs(link .ext==pdf)",
-			wantMessage:    "refs() cannot target a link query",
-			wantSuggestion: "use links(...)",
+			wantMessage:    "refs() is no longer supported",
+			wantSuggestion: "contains(ref to(...))",
 		},
 	}
 
@@ -157,13 +157,15 @@ func TestValidator_StructuralWithoutSchema(t *testing.T) {
 		query   string
 		wantMsg string
 	}{
-		{"type:project in(type:project)", "in() predicate is only valid for trait and section queries"},
+		{"type:project in(type:project)", "in() predicate is only valid for trait, section, link, and ref queries"},
 		{"type:project at(trait:todo)", "at() predicate is only valid for trait queries"},
-		{"trait:todo refd([[project/raven]])", "refd() predicate is only valid for type queries"},
+		{"trait:todo referenced(ref from([[project/raven]]))", "referenced() predicate is only valid for type and section queries"},
 		{"trait:todo .other==x", "field predicates other than .value are only valid for type queries"},
 		{"section any(.tags, _ == z)", "array predicates are not valid for section queries"},
 		{"section .bogus==1", "section has no field 'bogus'"},
-		{"type:project refd(link .ext==pdf)", "refd() only supports type:..., trait:..., or section subqueries"},
+		{"type:project refs([[people/freya]])", "refs() is no longer supported"},
+		{"type:project refd([[meetings/standup]])", "refd() is no longer supported"},
+		{"type:project links(.ext==pdf)", "links() is no longer supported"},
 		{"type:task .owner==$p", "is not bound by an enclosing query"},
 	}
 	for _, tt := range structurallyIllegal {
@@ -351,12 +353,12 @@ func TestValidator_LinksPredicateRootsAndFields(t *testing.T) {
 	v := NewValidator(sch)
 
 	allowed := []string{
-		"type:project links(.ext==pdf)",
-		"type:meeting links(.is_image==true)",
-		"trait:todo links(.ext==pdf)",
-		"section links(.scheme==url)",
-		`section links(includes(.display, "diagram"))`,
-		`type:project links(.normalized_key=="assets/report.pdf")`,
+		"type:project contains(link .ext==pdf)",
+		"type:meeting contains(link .is_image==true)",
+		"trait:todo at(link .ext==pdf)",
+		"section contains(link .scheme==url)",
+		`section contains(link includes(.display, "diagram"))`,
+		`type:project contains(link .normalized_key=="assets/report.pdf")`,
 	}
 	for _, queryStr := range allowed {
 		t.Run("allowed/"+queryStr, func(t *testing.T) {
@@ -374,9 +376,9 @@ func TestValidator_LinksPredicateRootsAndFields(t *testing.T) {
 		query   string
 		wantMsg string
 	}{
-		{"type:project links(.extension==pdf)", "link has no field 'extension'"},
-		{"type:project links(.is_image==yes)", "link field '.is_image' requires true or false"},
-		{"type:project links(refs([[people/freya]]))", "unsupported link predicate"},
+		{"type:project contains(link .extension==pdf)", "link has no field 'extension'"},
+		{"type:project contains(link .is_image==yes)", "link field '.is_image' requires true or false"},
+		{"type:project contains(link contains(ref to([[people/freya]])))", "contains() predicate is not valid for link queries"},
 	}
 	for _, tt := range rejected {
 		t.Run("rejected/"+tt.query, func(t *testing.T) {
@@ -405,7 +407,7 @@ func TestValidator_TraitRefdRejected(t *testing.T) {
 
 	v := NewValidator(sch)
 
-	q, err := Parse("trait:due refd([[projects/website]])")
+	q, err := Parse("trait:due referenced(ref from([[projects/website]]))")
 	if err != nil {
 		t.Fatalf("failed to parse query: %v", err)
 	}
@@ -414,7 +416,7 @@ func TestValidator_TraitRefdRejected(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected validation error for refd in trait query")
 	}
-	if !strings.Contains(err.Error(), "refd()") {
+	if !strings.Contains(err.Error(), "referenced() predicate is only valid for type and section queries") {
 		t.Fatalf("unexpected error: %v", err)
 	}
 }

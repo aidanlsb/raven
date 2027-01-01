@@ -30,7 +30,7 @@ project: project/midgard-security-review
 If you need todos inside meetings that reference the Midgard security review project, ask your agent or run this query:
 
 ```bash
-rvn query 'trait:todo within(type:meeting refs(project/midgard-security-review))'
+rvn query 'trait:todo within(type:meeting contains(ref to(project/midgard-security-review)))'
 ```
 
 The sections below cover setup.
@@ -204,10 +204,10 @@ The Raven Query Language (RQL) finds notes and traits by their type, fields, and
 
 ```bash
 # Open todos inside meetings that reference the Midgard project
-rvn query 'trait:todo within(type:meeting refs([[project/midgard-security-review]]))'
+rvn query 'trait:todo within(type:meeting contains(ref to([[project/midgard-security-review]])))'
 
 # Items due by July 22 inside those same meetings
-rvn query 'trait:due .value<=2026-07-22 within(type:meeting refs([[project/midgard-security-review]]))'
+rvn query 'trait:due .value<=2026-07-22 within(type:meeting contains(ref to([[project/midgard-security-review]])))'
 ```
 
 Read the first query as: *find `todo` traits that live within a `meeting` that references `project/midgard-security-review`.* Both queries return the task from our note:

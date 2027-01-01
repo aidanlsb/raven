@@ -1,7 +1,6 @@
 package query
 
 import (
-	"strings"
 	"testing"
 )
 
@@ -29,92 +28,12 @@ func TestRefResolvedIDPreferredMatchSQL(t *testing.T) {
 	}
 }
 
-func TestEdgeSourceCondition(t *testing.T) {
+func TestSectionSourceCondition(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name      string
-		edgeAlias string
-		rootAlias string
-		root      QueryType
-		predName  string
-		want      string
-		wantErr   string
-	}{
-		{
-			name:      "object owns every edge in its file",
-			edgeAlias: "l",
-			rootAlias: "o",
-			root:      QueryTypeObject,
-			predName:  "links",
-			want:      "l.file_path = o.file_path",
-		},
-		{
-			name:      "refs object uses the same file condition",
-			edgeAlias: "r",
-			rootAlias: "o",
-			root:      QueryTypeObject,
-			predName:  "refs",
-			want:      "r.file_path = o.file_path",
-		},
-		{
-			name:      "trait uses source line",
-			edgeAlias: "l",
-			rootAlias: "t",
-			root:      QueryTypeTrait,
-			predName:  "links",
-			want:      "l.file_path = t.file_path AND l.line_number = t.line_number",
-		},
-		{
-			name:      "section uses subtree line range",
-			edgeAlias: "l",
-			rootAlias: "s",
-			root:      QueryTypeSection,
-			predName:  "links",
-			want:      "l.file_path = s.file_path AND l.line_number BETWEEN s.line_start AND COALESCE(s.subtree_line_end, 9223372036854775807)",
-		},
-		{
-			name:      "unsupported root keeps predicate name",
-			edgeAlias: "l",
-			rootAlias: "x",
-			root:      QueryTypeLink,
-			predName:  "links",
-			wantErr:   "links() predicate is not supported for link queries",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got, err := edgeSourceCondition(tt.edgeAlias, tt.rootAlias, tt.root, tt.predName)
-			if tt.wantErr != "" {
-				if err == nil || err.Error() != tt.wantErr {
-					t.Fatalf("error = %v, want %q", err, tt.wantErr)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatalf("edgeSourceCondition: %v", err)
-			}
-			if got != tt.want {
-				t.Fatalf("condition = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestEdgeSourceConditionObjectRootSharedShape(t *testing.T) {
-	t.Parallel()
-
-	refsCond, err := edgeSourceCondition("r", "o", QueryTypeObject, "refs")
-	if err != nil {
-		t.Fatalf("refs: %v", err)
-	}
-	linksCond, err := edgeSourceCondition("l", "o", QueryTypeObject, "links")
-	if err != nil {
-		t.Fatalf("links: %v", err)
-	}
-	normalizedLinks := strings.ReplaceAll(linksCond, "l.file_path", "r.file_path")
-	if refsCond != normalizedLinks {
-		t.Fatalf("object-root links condition %q does not match refs condition %q", linksCond, refsCond)
+	got := sectionSourceCondition("r", "s")
+	want := "r.file_path = s.file_path AND r.line_number BETWEEN s.line_start AND COALESCE(s.subtree_line_end, 9223372036854775807)"
+	if got != want {
+		t.Fatalf("condition = %q, want %q", got, want)
 	}
 }

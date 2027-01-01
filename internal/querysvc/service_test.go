@@ -113,7 +113,7 @@ func TestSavedQueryLifecycle(t *testing.T) {
 
 	created, err := Set(rt, SetRequest{
 		Name:        "project-todos",
-		QueryString: "trait:todo refs([[{{args.project}}]])",
+		QueryString: "trait:todo at(ref to([[{{args.project}}]]))",
 		Args:        []string{"project"},
 		Description: "Todos linked to a project",
 	})
@@ -128,7 +128,7 @@ func TestSavedQueryLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get() unexpected error: %v", err)
 	}
-	if got.Query.Name != "project-todos" || got.Query.Query != "trait:todo refs([[{{args.project}}]])" {
+	if got.Query.Name != "project-todos" || got.Query.Query != "trait:todo at(ref to([[{{args.project}}]]))" {
 		t.Fatalf("Get() = %#v", got.Query)
 	}
 
@@ -138,7 +138,7 @@ func TestSavedQueryLifecycle(t *testing.T) {
 	}
 	wantList := []SavedQueryInfo{{
 		Name:        "project-todos",
-		Query:       "trait:todo refs([[{{args.project}}]])",
+		Query:       "trait:todo at(ref to([[{{args.project}}]]))",
 		Args:        []string{"project"},
 		Description: "Todos linked to a project",
 	}}
@@ -148,7 +148,7 @@ func TestSavedQueryLifecycle(t *testing.T) {
 
 	unchanged, err := Set(rt, SetRequest{
 		Name:        "project-todos",
-		QueryString: "trait:todo refs([[{{args.project}}]])",
+		QueryString: "trait:todo at(ref to([[{{args.project}}]]))",
 		Args:        []string{"project"},
 		Description: "Todos linked to a project",
 	})
@@ -161,7 +161,7 @@ func TestSavedQueryLifecycle(t *testing.T) {
 
 	updated, err := Set(rt, SetRequest{
 		Name:        "project-todos",
-		QueryString: "trait:todo refs([[{{args.project}}]]) .value==todo",
+		QueryString: "trait:todo at(ref to([[{{args.project}}]])) .value==todo",
 		Args:        []string{"project"},
 	})
 	if err != nil {
@@ -350,18 +350,18 @@ func TestValidateInputDeclarations(t *testing.T) {
 		},
 		{
 			name:         "template inputs fully declared",
-			query:        "trait:todo refs([[{{args.project}}]])",
+			query:        "trait:todo at(ref to([[{{args.project}}]]))",
 			declaredArgs: []string{"project"},
 		},
 		{
 			name:         "template inputs missing declarations",
-			query:        "trait:todo refs([[{{args.project}}]])",
+			query:        "trait:todo at(ref to([[{{args.project}}]]))",
 			declaredArgs: nil,
 			expectErr:    true,
 		},
 		{
 			name:         "template inputs partially declared",
-			query:        "trait:todo refs([[{{args.project}}]]) .value=={{args.status}}",
+			query:        "trait:todo at(ref to([[{{args.project}}]])) .value=={{args.status}}",
 			declaredArgs: []string{"project"},
 			expectErr:    true,
 		},
@@ -372,7 +372,7 @@ func TestValidateInputDeclarations(t *testing.T) {
 		},
 		{
 			name:         "legacy inputs alias still accepted",
-			query:        "trait:todo refs([[{{inputs.project}}]]) .value=={{inputs.status}}",
+			query:        "trait:todo at(ref to([[{{inputs.project}}]])) .value=={{inputs.status}}",
 			declaredArgs: []string{"project", "status"},
 		},
 	}
@@ -395,7 +395,7 @@ func TestValidateInputDeclarations(t *testing.T) {
 
 func TestExtractSavedQueryInputRefs(t *testing.T) {
 	t.Parallel()
-	got := extractSavedQueryInputRefs(`trait:todo refs([[{{args.project}}]]) .value=={{inputs.status}} \{{args.ignored}} {{args.project}}`)
+	got := extractSavedQueryInputRefs(`trait:todo at(ref to([[{{args.project}}]])) .value=={{inputs.status}} \{{args.ignored}} {{args.project}}`)
 	want := []string{"project", "status"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("extractSavedQueryInputRefs() = %#v, want %#v", got, want)
@@ -405,15 +405,15 @@ func TestExtractSavedQueryInputRefs(t *testing.T) {
 func TestResolveQueryString(t *testing.T) {
 	t.Parallel()
 	query := &config.SavedQuery{
-		Query: "trait:todo refs([[{{args.project}}]])",
+		Query: "trait:todo at(ref to([[{{args.project}}]]))",
 	}
 
 	got, err := ResolveQueryString("project-todos", query, map[string]string{"project": "projects/raven"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got != "trait:todo refs([[projects/raven]])" {
-		t.Fatalf("resolved query = %q, want %q", got, "trait:todo refs([[projects/raven]])")
+	if got != "trait:todo at(ref to([[projects/raven]]))" {
+		t.Fatalf("resolved query = %q, want %q", got, "trait:todo at(ref to([[projects/raven]]))")
 	}
 
 	_, err = ResolveQueryString("project-todos", query, nil)
@@ -425,14 +425,14 @@ func TestResolveQueryString(t *testing.T) {
 	}
 
 	legacyQuery := &config.SavedQuery{
-		Query: "trait:todo refs([[{{inputs.project}}]])",
+		Query: "trait:todo at(ref to([[{{inputs.project}}]]))",
 	}
 	got, err = ResolveQueryString("project-todos", legacyQuery, map[string]string{"project": "projects/raven"})
 	if err != nil {
 		t.Fatalf("unexpected error for legacy query syntax: %v", err)
 	}
-	if got != "trait:todo refs([[projects/raven]])" {
-		t.Fatalf("resolved legacy query = %q, want %q", got, "trait:todo refs([[projects/raven]])")
+	if got != "trait:todo at(ref to([[projects/raven]]))" {
+		t.Fatalf("resolved legacy query = %q, want %q", got, "trait:todo at(ref to([[projects/raven]]))")
 	}
 
 	_, err = ResolveQueryString("empty", &config.SavedQuery{}, nil)
@@ -462,8 +462,8 @@ func TestResolveSavedQuery(t *testing.T) {
 
 func TestNormalizeSavedQueryTemplateVars(t *testing.T) {
 	t.Parallel()
-	got := normalizeSavedQueryTemplateVars(`trait:todo refs([[{{args.project}}]]) .value=={{args.status}} \{{args.literal}}`)
-	want := `trait:todo refs([[{{inputs.project}}]]) .value=={{inputs.status}} \{{args.literal}}`
+	got := normalizeSavedQueryTemplateVars(`trait:todo at(ref to([[{{args.project}}]])) .value=={{args.status}} \{{args.literal}}`)
+	want := `trait:todo at(ref to([[{{inputs.project}}]])) .value=={{inputs.status}} \{{args.literal}}`
 	if got != want {
 		t.Fatalf("normalizeSavedQueryTemplateVars() = %q, want %q", got, want)
 	}

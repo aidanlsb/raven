@@ -23,6 +23,7 @@ func TestValidator_LinkPredicates(t *testing.T) {
 		`link includes(.raw_target, "docs/")`,
 		`link matches(.display, "guide|manual")`,
 		"link within(type:project)",
+		"link in(type:project)",
 		`link within(section includes(.title, "Tasks"))`,
 	}
 	for _, queryStr := range allowed {
@@ -43,17 +44,16 @@ func TestValidator_LinkPredicates(t *testing.T) {
 	}{
 		{"link .unknown==x", "link has no field 'unknown'"},
 		{`link includes(.line, "1")`, "string function predicates are not valid for link field '.line'"},
-		{"link in(type:project)", "in() predicate is not valid for link queries"},
-		{"link refs([[project/raven]])", "refs() predicate is not valid for link queries"},
-		{"link links(.ext==pdf)", "links() predicate is not valid for link queries"},
-		{"link refd(type:project)", "refd() predicate is not valid for link queries"},
+		{"link contains(ref to([[project/raven]]))", "contains() predicate is not valid for link queries"},
+		{"link contains(link .ext==pdf)", "contains() predicate is not valid for link queries"},
+		{"link referenced(ref from(type:project))", "referenced() predicate is not valid for link queries"},
 		{`link content("guide")`, "content() predicate is not valid for link queries"},
 		{"link any(.ext, _ == pdf)", "array predicates are not valid for link queries"},
 		{"link .is_image>0", "link field '.is_image' only supports == and !="},
 		{"link .line==abc", "link field '.line' requires a numeric value"},
 		{"link exists(.ext)", "exists() is not valid for link field '.ext'"},
 		{"link !exists(.ext)", "!exists() is not valid for link field '.ext'"},
-		{"type:project links(exists(.ext))", "exists() is not valid for link field '.ext'"},
+		{"type:project contains(link exists(.ext))", "exists() is not valid for link field '.ext'"},
 	}
 	for _, tt := range rejected {
 		t.Run("rejected/"+tt.query, func(t *testing.T) {
@@ -96,7 +96,7 @@ func TestValidator_LinkRootAndLinksPredicateShareFieldGrammar(t *testing.T) {
 
 	for _, queryStr := range []string{
 		`link .source_id=="projects/raven"`,
-		`type:project links(.source_id=="projects/raven")`,
+		`type:project contains(link .source_id=="projects/raven")`,
 	} {
 		q, err := Parse(queryStr)
 		if err != nil {

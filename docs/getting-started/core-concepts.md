@@ -199,7 +199,7 @@ Some example queries:
 rvn query 'type:project .status==active'
 
 # Todos linked to a specific project
-rvn query 'trait:todo within(type:meeting refs([[project/midgard-security-review]]))'
+rvn query 'trait:todo within(type:meeting contains(ref to([[project/midgard-security-review]])))'
 
 # Overdue items
 rvn query 'trait:due .value<today'

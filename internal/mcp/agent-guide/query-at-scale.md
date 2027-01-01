@@ -39,7 +39,7 @@ raven_invoke(command="query", args={"query_string":"type:project .status==archiv
 ## 4. Narrow before reading files
 
 ```text
-raven_invoke(command="query", args={"query_string":"type:meeting refs([[project/website]])", "limit":20})
+raven_invoke(command="query", args={"query_string":"type:meeting contains(ref to([[project/website]]))", "limit":20})
 raven_invoke(command="read", args={"reference":"meeting/team-sync", "raw":true})
 ```
 

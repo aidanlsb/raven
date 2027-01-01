@@ -17,12 +17,13 @@ import (
 var queryCmd = &cobra.Command{
 	Use:   "query <query-string>",
 	Short: "Run a query using the Raven query language",
-	Long: `Query items, sections, traits, or outgoing link edges using the Raven query language.
+	Long: `Query items, sections, traits, reference edges, or outgoing link edges using the Raven query language.
 
 Query roots:
   type:<type> [predicates]    Query items of a type
   section [predicates]        Query heading-derived sections
   trait:<name> [predicates]   Query traits by name
+  ref [predicates]            Query indexed Raven reference mentions
   link [predicates]           Query indexed outgoing Markdown link edges
 
 Predicates for type queries:
@@ -33,14 +34,13 @@ Predicates for type queries:
   includes(.field, "text") Substring match
   has(trait:...)      Has a directly scoped trait
   has(section...)     Has a directly scoped section
+  has(ref ...)        Has a directly sourced reference mention
+  has(link ...)       Has a directly sourced file or URL link
   contains(trait:...) Recursively contains a matching trait
   contains(section...) Recursively contains a matching section
-  refs([[target]])      References a specific target
-  refs(type:...)      References an item matching nested type query
-  links(.ext==pdf)      Contains a matching outgoing file or URL link
-  refd([[source]])      Referenced by a specific source
-  refd(type:...)      Referenced by an item matching nested type query
-  refd(trait:...)       Referenced by a trait matching nested trait query
+  contains(ref to(...)) File contains a matching reference mention
+  contains(link ...)    File contains a matching outgoing file or URL link
+  referenced(ref ...)   Referenced by a matching ref edge
   content("term")       Full-text search on item content
 
 Predicates for trait queries:
@@ -51,17 +51,26 @@ Predicates for trait queries:
   within(type:...)   Any scope matches nested type query
   within(section...) Any scope matches nested section query
   at(trait:...)        Co-located with trait matching nested trait query
-  refs([[target]])     Line contains reference to target
-  refs(type:...)     Line references an item matching nested type query
-  links(.ext==pdf)     Line contains a matching file or URL link
+  at(ref to(...))      Line contains a matching reference mention
+  at(link ...)         Line contains a matching file or URL link
   content("term")      Line content contains term
 
 Predicates for section queries:
   .title==Tasks        Section field equals value
   within(type:...)     Any containing scope matches nested query
   contains(trait:...)  Recursively contains a matching trait
-  refs([[target]])     Subtree contains a reference to target
-  links(.ext==pdf)     Subtree contains a matching file or URL link
+  has(ref ...)         Section directly contains a matching reference
+  contains(ref to(...)) Subtree contains a matching reference mention
+  contains(link ...)   Subtree contains a matching file or URL link
+  referenced(ref ...)  Section is referenced by a matching ref edge
+
+Predicates for ref queries:
+  to([[target]])         Target matches a wikilink, type/section query, or binding
+  from([[source]])       Source matches a wikilink, type/section query, or binding
+  in(type:...)           Direct source scope matches nested query
+  within(type:...)       Recursive source scope matches nested query
+  .field==owner          Frontmatter field name equals value
+  .raw_target=="..."     Authored target equality
 
 Predicates for link queries:
   .ext==pdf              Link target extension equals value
@@ -71,15 +80,16 @@ Predicates for link queries:
   .raw_target=="..."     Case-sensitive authored target equality
   includes(.raw_target, "text") String match on the authored target
   includes(.display, "text") String match on the display or alt text
+  in(type:...)           Direct source scope matches a type query
   within(type:...)       Source file matches a type query
   within(section ...)    Link occurs in a matching section subtree
 
-For refs() and links(), type roots inspect the whole file (including
-section-fragment source IDs such as objectId#slug), section roots inspect
-the complete subtree, and trait roots inspect only the trait's source line.
+contains(ref)/contains(link) on type roots inspect the whole file (including
+section-fragment source IDs such as objectId#slug). Section roots inspect
+the complete subtree. Trait roots use at(ref)/at(link) for the source line.
 All link fields are present, so exists()/!exists() are invalid; use an empty
-comparison such as .ext=="" when appropriate. Link has no in(); use
-trait:<name> links(...) rather than link within(trait:<name>).
+comparison such as .ext=="" when appropriate. The link root keeps URLs and
+files only; Raven references use the ref root.
 
 Boolean operators:
   !pred            NOT

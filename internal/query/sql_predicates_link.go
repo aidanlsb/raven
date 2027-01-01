@@ -9,7 +9,7 @@ import (
 )
 
 // buildLinkPredicateSQL builds the shared field predicate grammar over a link
-// row. Both links(...) and the link query root consume this implementation.
+// row. The link query root and link subqueries in has/contains/at consume this implementation.
 func (e *Executor) buildLinkPredicateSQL(pred Predicate, alias string) (string, []interface{}, error) {
 	if err := validateLinkPredicate(pred); err != nil {
 		return "", nil, err
@@ -101,20 +101,62 @@ func buildLinkStringFuncPredicateSQL(p *StringFuncPredicate, alias string) (stri
 	return cond, args, nil
 }
 
-// buildLinksPredicateSQL matches each supported source root to link rows.
-// Object roots include the file object and section-fragment source IDs under
-// it, matching refs(). Traits own links on their source line; sections own
-// links in their complete subtree line range.
-func (e *Executor) buildLinksPredicateSQL(p *LinksPredicate, alias string, root QueryType) (string, []interface{}, error) {
-	if p.LinkPredicate == nil {
-		return "", nil, fmt.Errorf("links() requires a link field predicate")
+// buildLinkInPredicateSQL matches a link whose direct containing scope is the
+// target. Object scope means the link line is outside every section. Section
+// scope means the line sits in that section's direct line range.
+func (e *Executor) buildLinkInPredicateSQL(p *InPredicate, alias string) (string, []interface{}, error) {
+	st := scopeTarget{pred: "in", target: p.Target, targetVar: p.TargetVar, subQuery: p.SubQuery}
+	if e.scopeTargetIsObject(st) {
+		if st.targetVar != "" {
+			bound, err := e.bindingSubject(st.targetVar)
+			if err != nil {
+				return "", nil, err
+			}
+			return wrapNot(linkDirectCondition(alias, bound.alias, QueryTypeObject), p.Negated()), nil, nil
+		}
+		obj := e.nextAlias("in_obj")
+		var where string
+		var args []interface{}
+		var err error
+		if st.target != "" {
+			resolved, resolveErr := e.resolvePredicateTarget("in", st.target, false)
+			if resolveErr != nil {
+				return "", nil, resolveErr
+			}
+			where, args = obj+".id = ?", []interface{}{resolved}
+		} else {
+			where, args, err = e.buildObjectWhereForAlias(st.subQuery, obj)
+			if err != nil {
+				return "", nil, err
+			}
+		}
+		cond := fmt.Sprintf("EXISTS (SELECT 1 FROM objects %s WHERE %s AND %s)", obj, linkDirectCondition(alias, obj, QueryTypeObject), where)
+		return wrapNot(cond, p.Negated()), args, nil
 	}
-	linkCond, args, err := e.buildLinkPredicateSQL(p.LinkPredicate, "l")
-	if err != nil {
-		return "", nil, err
+	sec := e.nextAlias("in_sec")
+	var where string
+	var args []interface{}
+	var err error
+	if st.target != "" {
+		resolved, resolveErr := e.resolvePredicateTarget("in", st.target, false)
+		if resolveErr != nil {
+			return "", nil, resolveErr
+		}
+		where, args = sec+".id = ?", []interface{}{resolved}
+	} else if st.targetVar != "" {
+		bound, bindErr := e.bindingSubject(st.targetVar)
+		if bindErr != nil {
+			return "", nil, bindErr
+		}
+		return wrapNot(linkDirectCondition(alias, bound.alias, QueryTypeSection), p.Negated()), nil, nil
+	} else {
+		where, args, err = e.sectionSubqueryCondition(st.subQuery, sec)
+		if err != nil {
+			return "", nil, err
+		}
 	}
-
-	return edgeMatchSQL(edgeMatch{edge: "l", from: "links l", cond: linkCond, args: args, closed: true, flat: true}, alias, root, "links", p.Negated())
+	cond := fmt.Sprintf("EXISTS (SELECT 1 FROM sections %s WHERE %s AND %s)", sec, linkDirectCondition(alias, sec, QueryTypeSection), where)
+	return wrapNot(cond, p.Negated()), args, nil
 }
 
 // buildLinkWithinPredicateSQL treats the source object and every section whose

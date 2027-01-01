@@ -2,7 +2,7 @@
 
 References connect Raven objects and sections across your vault. Wiki-style
 links are how you point at other notes. They also drive backlinks, query
-predicates like `refs(...)` and `refd(...)`, and automatic updates when you
+predicates like `contains(ref to(...))` and `referenced(ref from(...))`, and automatic updates when you
 move Markdown objects.
 
 ## Syntax
@@ -189,44 +189,44 @@ RQL has predicates for querying the reference graph:
 
 ```bash
 # Objects that reference a target
-rvn query 'type:meeting refs([[person/freya]])'
-rvn query 'type:meeting refs(type:project .status==active)'
+rvn query 'type:meeting contains(ref to([[person/freya]]))'
+rvn query 'type:meeting contains(ref to(type:project .status==active))'
 
 # Named-edge paths (`.` is the current subject)
 rvn query 'type:task .project.status==active'
 rvn query 'type:task .project.company.tier==1'
 
 # Named-edge reverse: bind the outer row with `as $name`, then compare to it
-rvn query 'type:person as $p refd(type:task .owner==$p .status==open)'
-rvn query 'type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))'
+rvn query 'type:person as $p referenced(ref from(type:task .owner==$p .status==open))'
+rvn query 'type:company as $c referenced(ref from(type:project as $p .company==$c referenced(ref from(type:task .project==$p))))'
 
 # A reference field points at an object matching a query
 rvn query 'type:doc oneof(.project, type:project .status==active)'
 rvn query 'type:meeting any(.with, oneof(_, type:person .team==engineering))'
 
 # Objects referenced by a source (any edge)
-rvn query 'type:project refd(type:meeting)'
+rvn query 'type:project referenced(ref from(type:meeting))'
 
 # Traits on lines that reference a target
-rvn query 'trait:todo refs([[person/freya]])'
+rvn query 'trait:todo at(ref to([[person/freya]]))'
 ```
 
 | Predicate | Meaning |
 |-----------|---------|
-| `refs(...)` | Item/trait references a target or query match |
-| `refd(...)` | Item is referenced by a source or query match (`type:<t>` and `section` roots only; not `trait:` or `link`) |
+| `contains(ref to(...))` | Item/trait references a target or query match |
+| `referenced(ref from(...))` | Item is referenced by a source or query match (`type:<t>` and `section` roots only; not `trait:` or `link`) |
 
-`refd(...)` accepts `[[target]]`, `type:...`, `trait:...`, or `section ...` as
-the referencing source, or a binding such as `refd($p)`. Section sources
+`referenced(ref from(...))` accepts `[[target]]`, `type:...`, `trait:...`, or `section ...` as
+the referencing source, or a binding such as `referenced(ref from($p))`. Section sources
 include nested headings. A filter that compares with a binding still requires
 a direct reference. To test where one specific reference points, use
 `oneof(.field, type:...)`, as in
-`type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))`.
+`type:doc oneof(.project, type:project as $p referenced(ref from(type:issue .project==$p .status==open)))`.
 
-`refs()` accepts nested queries, wiki-links, or bare target shorthand. Prefer
+`contains(ref to())` accepts nested queries, wiki-links, or bare target shorthand. Prefer
 canonical IDs in direct targets, especially in saved queries; bare shorthand is
 resolution sugar and can become ambiguous as the vault grows. Direct
-`refs([[target]])` matches a resolved reference on its canonical target id;
+`contains(ref to([[target]]))` matches a resolved reference on its canonical target id;
 unresolved references still match on the stored raw target. A direct target
 that resolves to nothing raises a `QUERY_TARGET_UNRESOLVED` warning. See
 the [query language reference](../querying/query-language.md) for full syntax.
@@ -329,7 +329,7 @@ references. The file/object `rvn move` command rejects section sources.
 
 - [File format](file-format.md): object IDs, sections, and slug generation.
 - [File links](../using-your-vault/file-links.md): non-Markdown files.
-- [Query language](../querying/query-language.md): `refs()`, `refd()`, and
+- [Query language](../querying/query-language.md): `contains(ref to())`, `referenced(ref from())`, and
   structural predicates.
 - [Common commands](../using-your-vault/common-commands.md): `rvn backlinks`,
   `rvn outlinks`, `rvn resolve`, and `rvn check`.

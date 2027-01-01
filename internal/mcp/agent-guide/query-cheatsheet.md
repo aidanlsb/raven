@@ -18,7 +18,7 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `any(.field, _ == value)` (explicit)
 - List membership: `oneof(.field, [a, b, c])` (this is set membership, NOT the scope predicate `in(...)`)
 - Query membership: `oneof(.project, type:project .status==active)` (where one reference points)
-  - `type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))`
+  - `type:doc oneof(.project, type:project as $p referenced(ref from(type:issue .project==$p .status==open)))`
   - `trait:project oneof(.value, type:project .status==active)` (the trait's own value)
   - `type:meeting any(.with, oneof(_, type:person .team==engineering))` (reference arrays)
   - `!oneof(...)` includes missing references; add `exists(.project)` to exclude them
@@ -31,17 +31,20 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `type:task any(.collaborators, .team==infra)`
   - `type:task .due>.created` (RHS path, not the literal `".created"`)
 - Named bindings: `as $name` right after a root names its row; use `$name` anywhere inside.
-  - `type:person as $p refd(type:task .owner==$p .status==open)`
-  - `type:company as $c refd(type:project as $p .company==$c refd(type:task .project==$p))` (multi-hop reverse)
-  - `type:person as $p refd(type:task any(.collaborators, _==$p))`
+  - `type:person as $p referenced(ref from(type:task .owner==$p .status==open))`
+  - `type:company as $c referenced(ref from(type:project as $p .company==$c referenced(ref from(type:task .project==$p))))` (multi-hop reverse)
+  - `type:person as $p referenced(ref from(type:task any(.collaborators, _==$p)))`
   - `type:task as $t any(.collaborators, _==$t.owner)`
-  - Binding targets: `within($p)`, `in($s)`, `refs($p)`, `refd($p)` take object/section bindings; `has($t)`, `contains($t)` take section/trait bindings; `at($t)` takes a trait binding
+  - Binding targets: `within($p)`, `in($s)`, `contains(ref to($p))`, `referenced(ref from($p))` take object/section bindings; `has($t)`, `contains($t)` take section/trait/ref/link bindings; `at($t)` takes a trait, ref, or link binding
   - `trait:todo as $t within(section contains(trait:priority at($t)))` (correlated across levels)
   - Unused bindings warn with `QUERY_BINDING_UNUSED`; unresolved literal targets warn with `QUERY_TARGET_UNRESOLVED`
 - References:
-  - `refs([[target]])` (objects/traits that reference target; any edge)
-  - `refs(type:project .status==active)`
-  - `links(.ext==pdf)` (type/section/trait has a matching non-Raven outgoing link)
+  - `contains(ref to([[target]]))` (objects/sections that reference target)
+  - `at(ref to([[target]]))` (traits whose line references target)
+  - `contains(ref to(type:project .status==active))`
+  - `contains(link .ext==pdf)` (type/section has a matching non-Raven outgoing link)
+  - `at(link .ext==pdf)` (trait line has a matching non-Raven outgoing link)
+  - `ref to([[person/x]]) within(type:meeting)`
   - Upward scope (on `trait:`/`section`) — direct: `in([[target]])`, `in(type:...)`, `in(section ...)`
   - Upward scope (on `trait:`/`section`), plus source scope on `link` — recursive: `within([[target]])`, `within(type:...)`, `within(section ...)`
   - Downward scope (on `type:`/`section`): `has(section ...)`, `has(trait:...)`, `contains(section ...)`, `contains(trait:...)`
@@ -49,17 +52,18 @@ Quick reference for common Raven Query Language (RQL) patterns.
 
 **Scope is root-dependent, and traits attach to the nearest section.** Lead with the forgiving forms: `type:project contains(trait:todo ...)` (not `has`) and `trait:todo within(type:project)` (not `in`). A `@todo` under `## Tasks` is not directly on the project object, so `has`/`in` (direct-only) usually return nothing.
 
-`links(...)` and the bare `link` root share `.source_id`, `.source_type`,
+`contains(link ...)` / `at(link ...)` and the bare `link` root share `.source_id`, `.source_type`,
 `.file_path`, `.line`, `.position_start`, `.position_end`, `.raw_target`,
 `.display`, `.is_image`, `.scheme`, `.ext`, and `.normalized_key`. The root
-returns edge rows; `links(...)` filters type/section/trait source rows.
+returns edge rows; `contains(link ...)` filters type/section source rows and
+`at(link ...)` filters trait lines.
 
 ## Sub-queries
 
 Nest queries inside predicates to filter by related objects or traits:
 
-- `refs(type:project .status == active)`
-- `within(type:meeting refs([[project/raven]]))`
+- `contains(ref to(type:project .status == active))`
+- `within(type:meeting contains(ref to([[project/raven]])))`
 - `has(trait:due .value < today)`
 - `in(type:project .status == active)`
 
@@ -73,7 +77,7 @@ Combine predicates with boolean operators:
 - `(...)` = grouping
 
 Example:
-- `trait:todo (.value == todo | .value == doing) !refs([[project/legacy]])`
+- `trait:todo (.value == todo | .value == doing) !at(ref to([[project/legacy]]))`
 
 If a question is vague, clarify the intended result kind first. If two
 interpretations are both plausible, run small bounded samples and explain the
@@ -84,7 +88,7 @@ difference instead of returning several unbounded result sets.
 - Open todos for a project page:
   - `trait:todo within([[project/raven]]) .value != done`
 - Todos referencing a project:
-  - `trait:todo refs([[project/raven]]) .value != done`
+  - `trait:todo at(ref to([[project/raven]])) .value != done`
 - Open todos in briefs:
   - `trait:todo .value == todo within(type:brief)`
 - Real traits, not prose mentions:

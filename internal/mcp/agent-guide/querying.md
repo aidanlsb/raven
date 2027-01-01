@@ -9,11 +9,13 @@ Every query starts with one root:
 - `type:<t>` — file-backed objects
 - `section` — Markdown heading sections
 - `trait:<name>` — trait instances
+- `ref` — Raven reference mentions (body wikilinks and frontmatter ref fields)
 - `link` — outgoing Markdown file/URL link edges
 
-Use `links(...)` on `type:`, `section`, or `trait:` to filter source rows by
-outgoing non-Raven links. Use `sort(.field)` or `sort(.field, asc|desc)` at
-the top level to order results (repeatable).
+Use `contains(ref ...)` / `contains(link ...)` on `type:` and `section`, and
+`at(ref ...)` / `at(link ...)` on `trait:`, to filter source rows by edges.
+Use `sort(.field)` or `sort(.field, asc|desc)` at the top level to order
+results (repeatable).
 
 If you are unsure what types or traits exist:
 
@@ -31,10 +33,10 @@ raven_invoke(command="schema", args={"subcommand":"traits"})
 
 ## Choosing the retrieval tool
 
-- `query` — real Raven items, real trait instances, or outgoing link-edge rows; filter by type/section/trait/link, fields, scope, references, and links.
+- `query` — real Raven items, real trait instances, reference-edge rows, or outgoing link-edge rows; filter by type/section/trait/ref/link, fields, scope, references, and links.
 - `search` — you only know a text fragment and do not yet know the type, trait, or structure. Returns file/snippet matches; it does NOT distinguish a real `@todo` trait from prose that mentions `@todo`. For real traits use `query "trait:todo"`.
-- `backlinks <reference>` — incoming references to one object or section (structured equivalent: `query "... refd(...)"`; `read` also appends backlinks).
-- `outlinks <reference>` — outgoing references from one object (structured equivalent: `query "... refs(...)"`).
+- `backlinks <reference>` — incoming references to one object or section (structured equivalent: `query "... referenced(ref from(...))"`; `read` also appends backlinks).
+- `outlinks <reference>` — outgoing references from one object (structured equivalent: `query "... contains(ref to(...))"`).
 - `resolve <reference>` — map an accepted reference input to its canonical object ID without reading content; use that ID in authored references.
 - `read <reference>` — full file content once you have identified the object.
 - `objects` — cheap index-backed corpus of every object (`id`, `type`, `name`, `file_path`, no bodies). Page with `limit`/`offset`. Use for fuzzy pickers; do not use it as a substitute for structured `query`.
@@ -62,10 +64,10 @@ For the complete root/predicate capability matrix, invoke
 raven_invoke(command="query", args={"query_string":"type:project .status==active"})
 raven_invoke(command="query", args={"query_string":"type:project sort(.title, desc)"})
 raven_invoke(command="query", args={"query_string":"trait:todo .value==todo"})
-raven_invoke(command="query", args={"query_string":"type:meeting refs([[project/website]])"})
+raven_invoke(command="query", args={"query_string":"type:meeting at(ref to([[project/website]]))"})
 raven_invoke(command="query", args={"query_string":"type:task .project.status==active"})
-raven_invoke(command="query", args={"query_string":"type:person as $p refd(type:task .owner==$p .status==open)"})
-raven_invoke(command="query", args={"query_string":"type:doc oneof(.project, type:project as $p refd(type:issue .project==$p .status==open))"})
+raven_invoke(command="query", args={"query_string":"type:person as $p referenced(ref from(type:task .owner==$p .status==open))"})
+raven_invoke(command="query", args={"query_string":"type:doc oneof(.project, type:project as $p referenced(ref from(type:issue .project==$p .status==open)))"})
 raven_invoke(command="query", args={"query_string":"trait:todo as $t within(section contains(trait:priority at($t)))"})
 raven_invoke(command="query", args={"query_string":"link .ext==pdf within(type:project)"})
 ```
@@ -149,10 +151,10 @@ run the section query with `ids=true`, then pass those IDs as `object_ids` to
 Do not use query `apply` on section results. Invoke `section_move` separately
 for each intended `file#slug`.
 
-Use `links(...)` on type, section, or trait roots to filter by outgoing non-Raven
-links, for example `type:project links(.ext==pdf)` or
-`trait:todo links(.is_image==true)`.
-For both `refs(...)` and `links(...)`, a type root covers the whole file
+Use `contains(link ...)` on type and section roots, and `at(link ...)` on
+trait roots, to filter by outgoing non-Raven links, for example
+`type:project contains(link .ext==pdf)` or `trait:todo at(link .is_image==true)`.
+For both refs and links, a type root covers the whole file
 (including section-fragment `source_id` values such as `objectId#slug`), a
 section root covers the complete section subtree, and a trait root covers only
 the trait's source line.
@@ -171,11 +173,14 @@ Equality on `.normalized_key` and `.raw_target` is case-sensitive; equality on
 other string link fields remains case-insensitive. Every link field is present,
 so `exists()`/`!exists()` are rejected; use `.ext==""` for an empty extension.
 `link --ids` projects `source_id` once per edge. Link rows are outgoing-only
-and do not support `refs()`, `refd()`, `in()`, `content()`, arrays, or
-`--apply`; there is no `linkd()` inverse because external files and URLs are
-leaf targets.
-The `link` root has no `in()`. Use `trait:<name> links(...)` to find trait lines
-with matching links, not `link within(trait:<name>)`.
+and do not support `contains(ref to())`, `referenced(ref ...)`, `content()`, arrays, or
+`--apply`; there is no inverse because external files and URLs are leaf targets.
+Use `in(...)` for direct source scope. Use `trait:<name> at(link ...)` to find
+trait lines with matching links, not `link within(trait:<name>)`.
+
+The bare `ref` root returns Raven reference mentions. Filter with `to(...)`,
+`from(...)`, `in(...)`, and `within(...)`. Example:
+`ref to([[person/x]]) within(type:meeting)`.
 
 If you see SQLite/FTS errors during full-text search, treat them as query-syntax issues and simplify or quote punctuation-heavy terms.
 
@@ -229,7 +234,7 @@ results. Results keep their usual shape. A trait or link query fails with
 `INVALID_INPUT`; wrap it in an object or section query instead.
 
 ```text
-raven_invoke(command="search", args={"query":"pricing decisions", "filter":"type:meeting refs([[project/website]])"})
+raven_invoke(command="search", args={"query":"pricing decisions", "filter":"type:meeting contains(ref to([[project/website]]))"})
 raven_invoke(command="search", args={"query":"open risks", "filter":"section .title==Risks"})
 ```
 
