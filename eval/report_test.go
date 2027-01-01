@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func intPtr(n int) *int    { return &n }
@@ -118,6 +119,71 @@ func pythonCommand(t *testing.T) string {
 	}
 	t.Fatal("python is required for the external-agent contract test")
 	return ""
+}
+
+func TestAppendJSONLReadableAfterEachWrite(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "report.jsonl")
+	f, existing, err := openReport(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(existing) != 0 {
+		t.Fatalf("existing = %d", len(existing))
+	}
+	first := Record{Mode: ModeFiles, CaseID: "one", Pass: true}
+	if err := appendJSONL(f, first); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadJSONL(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].CaseID != "one" {
+		t.Fatalf("after first write = %+v", got)
+	}
+	second := Record{Mode: ModeFiles, CaseID: "two", Pass: false}
+	if err := appendJSONL(f, second); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err = ReadJSONL(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[1].CaseID != "two" {
+		t.Fatalf("after second write = %+v", got)
+	}
+}
+
+func TestReadJSONLDropsTruncatedLastLine(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "report.jsonl")
+	body := "{\"mode\":\"files\",\"case_id\":\"one\",\"pass\":true}\n{\"mode\":\"files\",\"case_id\":\"tw"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadJSONL(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].CaseID != "one" {
+		t.Fatalf("records = %+v", got)
+	}
+	sum := Summarize(got)
+	if len(sum.Modes) != 1 || sum.Modes[0].Cases != 1 || sum.Modes[0].Passed != 1 {
+		t.Fatalf("summary = %+v", sum)
+	}
+}
+
+func TestFormatProgress(t *testing.T) {
+	t.Parallel()
+	got := FormatProgress(ModeKeyword, "people-count", 3, 45, "pass", 1200*time.Millisecond)
+	if got != "keyword people-count 3/45 pass 1.2s" {
+		t.Fatalf("progress = %q", got)
+	}
 }
 
 func TestJSONNullStats(t *testing.T) {

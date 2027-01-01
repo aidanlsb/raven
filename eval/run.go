@@ -2,6 +2,7 @@ package eval
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,8 @@ type Options struct {
 	EmbeddingsEndpoint string
 	Model              string
 	GitSHA             string
+	Resume             bool
+	Progress           io.Writer
 }
 
 // Check validates the fixture and cases without calling a model.
@@ -87,26 +90,41 @@ func Run(opts Options) ([]Record, error) {
 		modes = []string{ModeFiles, ModeKeyword, ModeSemantic}
 	}
 
+	progress := opts.Progress
+	if progress == nil {
+		progress = os.Stderr
+	}
+
+	var report *os.File
 	var records []Record
+	done := map[string]bool{}
+	if opts.OutPath != "" {
+		f, existing, err := openReport(opts.OutPath, opts.Resume)
+		if err != nil {
+			return nil, err
+		}
+		report = f
+		defer report.Close()
+		records = existing
+		done = completedKeys(existing)
+	}
+
 	for _, mode := range modes {
-		modeRecords, err := runMode(opts, cases, refDate, mode)
+		modeRecords, err := runMode(opts, cases, refDate, mode, done, report, progress)
+		records = append(records, modeRecords...)
 		if err != nil {
 			return records, err
 		}
-		records = append(records, modeRecords...)
 	}
-	if opts.OutPath != "" {
-		if err := os.MkdirAll(filepath.Dir(opts.OutPath), 0o755); err != nil {
-			return records, err
-		}
-		if err := WriteJSONL(opts.OutPath, records); err != nil {
+	if report != nil {
+		if err := report.Sync(); err != nil {
 			return records, err
 		}
 	}
 	return records, nil
 }
 
-func runMode(opts Options, cases []Case, refDate, mode string) ([]Record, error) {
+func runMode(opts Options, cases []Case, refDate, mode string, done map[string]bool, report *os.File, progress io.Writer) ([]Record, error) {
 	work, err := os.MkdirTemp("", "raven-eval-*")
 	if err != nil {
 		return nil, err
@@ -144,7 +162,13 @@ func runMode(opts Options, cases []Case, refDate, mode string) ([]Record, error)
 	}
 
 	var records []Record
-	for _, c := range cases {
+	total := len(cases)
+	for i, c := range cases {
+		index := i + 1
+		if done[recordKey(mode, c.ID)] {
+			fmt.Fprintln(progress, FormatProgress(mode, c.ID, index, total, "skip", 0))
+			continue
+		}
 		start := time.Now()
 		rec := Record{
 			GitSHA:   opts.GitSHA,
@@ -155,7 +179,8 @@ func runMode(opts Options, cases []Case, refDate, mode string) ([]Record, error)
 			HasRQL:   len(c.RQL) > 0,
 		}
 		result, err := runner.Answer(c)
-		rec.WallMS = time.Since(start).Milliseconds()
+		elapsed := time.Since(start)
+		rec.WallMS = elapsed.Milliseconds()
 		rec.ToolCalls = result.ToolCalls
 		rec.UsedRQL = result.UsedRQL
 		rec.InputTokens = result.InputTokens
@@ -165,12 +190,17 @@ func runMode(opts Options, cases []Case, refDate, mode string) ([]Record, error)
 		rec.Abstain = result.Answer.Abstain
 		if err != nil {
 			rec.Error = err.Error()
-			records = append(records, rec)
-			continue
+		} else {
+			grade := Grade(c, result.Answer)
+			rec.Pass = grade.Pass
+			rec.Reasons = grade.Reasons
 		}
-		grade := Grade(c, result.Answer)
-		rec.Pass = grade.Pass
-		rec.Reasons = grade.Reasons
+		if report != nil {
+			if err := appendJSONL(report, rec); err != nil {
+				return records, err
+			}
+		}
+		fmt.Fprintln(progress, FormatProgress(mode, c.ID, index, total, caseStatus(rec), elapsed))
 		records = append(records, rec)
 	}
 	return records, nil

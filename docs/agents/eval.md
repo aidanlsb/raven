@@ -116,11 +116,20 @@ whether the agent called `rvn query` on cases that have a reference query,
 when the agent reports that fact. That rate is a separate metric. It is not a
 pass condition.
 
-Each case writes one JSONL row with the git SHA, agent name, mode, pass flag,
-whether a reference query exists, whether the agent used `rvn query`,
-tool-call count, input tokens, output tokens, and wall time. Missing stats are
-`null`. The runner then prints a short table of pass rate, RQL-use rate, and
-cost by mode and category.
+Each finished case appends one JSONL row to the report and flushes it to disk
+before the next case starts. A killed or crashed run keeps every completed
+row. The row holds the git SHA, agent name, mode, pass flag, whether a
+reference query exists, whether the agent used `rvn query`, tool-call count,
+input tokens, output tokens, and wall time. Missing stats are `null`.
+
+As each case finishes, the runner prints one progress line to stderr: mode,
+case id, index and total for that mode, pass or fail, and elapsed time. When
+the run ends, it reads the report file and prints a short table of pass rate,
+RQL-use rate, and cost by mode and category.
+
+`--resume` skips a case when the report already has a row for that mode and
+case id. Use it to continue a stopped run against the same `--out` file. A
+fresh run without `--resume` replaces the report.
 
 ## How to run
 
@@ -153,6 +162,7 @@ Useful flags, passed through `EVAL_ARGS`:
 
 ```bash
 make eval EVAL_ARGS='--modes files,keyword --out eval/out/report.jsonl'
+make eval EVAL_ARGS='--resume --out eval/out/report.jsonl'
 ```
 
 Reports land in `eval/out/report.jsonl` unless you set `--out`.

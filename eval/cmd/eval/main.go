@@ -23,6 +23,7 @@ func run(args []string) error {
 	out := fs.String("out", "", "JSONL report path (default eval/out/report.jsonl)")
 	modes := fs.String("modes", "files,keyword,semantic", "comma-separated modes: files, keyword, semantic")
 	rvnPath := fs.String("rvn", "", "path to the rvn binary")
+	resume := fs.Bool("resume", false, "skip cases already present in the report")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -41,6 +42,8 @@ func run(args []string) error {
 		ExternalCmd:        os.Getenv("EVAL_AGENT_CMD"),
 		EmbeddingsEndpoint: strings.TrimSpace(os.Getenv("EVAL_EMBEDDINGS_ENDPOINT")),
 		Model:              strings.TrimSpace(os.Getenv("EVAL_AGENT_NAME")),
+		Resume:             *resume,
+		Progress:           os.Stderr,
 	}
 	if opts.OutPath == "" {
 		opts.OutPath = filepath.Join(root, "eval", "out", "report.jsonl")
@@ -84,14 +87,19 @@ func run(args []string) error {
 		return fmt.Errorf("rvn binary not found at %s; run make build", opts.RvnPath)
 	}
 
-	records, err := eval.Run(opts)
-	if err != nil {
-		return err
+	_, runErr := eval.Run(opts)
+	records, readErr := eval.ReadJSONL(opts.OutPath)
+	if readErr != nil && runErr == nil {
+		return readErr
 	}
-	sum := eval.Summarize(records)
-	eval.WriteSummary(os.Stdout, sum)
-	fmt.Printf("wrote %s\n", opts.OutPath)
-	return nil
+	if len(records) > 0 {
+		eval.WriteSummary(os.Stdout, eval.Summarize(records))
+		fmt.Printf("wrote %s\n", opts.OutPath)
+	}
+	if runErr != nil {
+		return runErr
+	}
+	return readErr
 }
 
 func splitModes(s string) []string {

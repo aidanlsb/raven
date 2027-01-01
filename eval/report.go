@@ -1,11 +1,15 @@
 package eval
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
+	"time"
 )
 
 // Record is one JSONL row for a case in one mode.
@@ -38,13 +42,129 @@ func WriteJSONL(path string, records []Record) error {
 		return err
 	}
 	defer f.Close()
-	enc := json.NewEncoder(f)
 	for _, rec := range records {
-		if err := enc.Encode(rec); err != nil {
+		if err := appendJSONL(f, rec); err != nil {
 			return err
 		}
 	}
-	return nil
+	return f.Sync()
+}
+
+// ReadJSONL loads records from a JSONL report. A truncated last line from a
+// killed run is dropped so completed rows stay usable.
+func ReadJSONL(path string) ([]Record, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	var lines []string
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	for sc.Scan() {
+		lines = append(lines, sc.Text())
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	var records []Record
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		rec, err := parseRecordLine(line)
+		if err != nil {
+			if i == len(lines)-1 {
+				// A crash can leave a partial last line. Keep the completed rows.
+				return records, nil
+			}
+			return nil, fmt.Errorf("%s:%d: %w", path, i+1, err)
+		}
+		records = append(records, rec)
+	}
+	return records, nil
+}
+
+func parseRecordLine(line string) (Record, error) {
+	var rec Record
+	if err := json.Unmarshal([]byte(line), &rec); err != nil {
+		return Record{}, err
+	}
+	return rec, nil
+}
+
+func appendJSONL(f *os.File, rec Record) error {
+	data, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	return f.Sync()
+}
+
+func openReport(path string, resume bool) (*os.File, []Record, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, nil, err
+	}
+	var existing []Record
+	if resume {
+		recs, err := ReadJSONL(path)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, nil, err
+		}
+		existing = recs
+		if err := WriteJSONL(path, existing); err != nil {
+			return nil, nil, err
+		}
+	}
+	flags := os.O_CREATE | os.O_WRONLY
+	if resume {
+		flags |= os.O_APPEND
+	} else {
+		flags |= os.O_TRUNC
+	}
+	f, err := os.OpenFile(path, flags, 0o644)
+	if err != nil {
+		return nil, nil, err
+	}
+	return f, existing, nil
+}
+
+func recordKey(mode, caseID string) string {
+	return mode + "\t" + caseID
+}
+
+func completedKeys(records []Record) map[string]bool {
+	done := make(map[string]bool, len(records))
+	for _, rec := range records {
+		if rec.CaseID == "" {
+			continue
+		}
+		done[recordKey(rec.Mode, rec.CaseID)] = true
+	}
+	return done
+}
+
+// FormatProgress is the one-line stderr status for a finished or skipped case.
+func FormatProgress(mode, caseID string, index, total int, status string, elapsed time.Duration) string {
+	return fmt.Sprintf("%s %s %d/%d %s %s", mode, caseID, index, total, status, formatElapsed(elapsed))
+}
+
+func formatElapsed(d time.Duration) string {
+	if d < time.Second {
+		return fmt.Sprintf("%dms", d.Milliseconds())
+	}
+	return fmt.Sprintf("%.1fs", d.Seconds())
+}
+
+func caseStatus(rec Record) string {
+	if rec.Pass {
+		return "pass"
+	}
+	return "fail"
 }
 
 // Summary is pass rate and cost by mode and category.
