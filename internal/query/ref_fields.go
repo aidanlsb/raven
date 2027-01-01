@@ -22,6 +22,7 @@ var refFieldTypes = map[string]schema.FieldType{
 	"display":        schema.FieldTypeString,
 	"target_id":      schema.FieldTypeString,
 	"target_type":    schema.FieldTypeString,
+	"resolution":     schema.FieldTypeString,
 }
 
 func availableRefFields() []string {
@@ -65,6 +66,8 @@ func refColumnExpr(alias, field string) (string, bool) {
 		return alias + ".target_id", true
 	case "target_type":
 		return refTargetTypeExpr(alias), true
+	case "resolution":
+		return alias + ".resolution_status", true
 	default:
 		return "", false
 	}

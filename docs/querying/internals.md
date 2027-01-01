@@ -31,7 +31,7 @@ Every parsed query has exactly one root kind:
 | `ref` | reference-edge query with no type name | `refs` |
 | `link` | link-edge query with no type name | `links` |
 
-The root kind determines which predicates are legal, which SQL builder runs, and what the command response contains. `ref` and `link` are leaf roots: their rows are edges rather than file entities, and source scoping uses indexed source IDs/positions. `ref` covers Raven wikilinks and frontmatter ref fields. `link` covers external files and URLs only. Avoid adding predicates that silently change the result kind; compose them through nested queries instead.
+The root kind determines which predicates are legal, which SQL builder runs, and what the command response contains. `ref` and `link` are leaf roots: their rows are edges rather than file entities, and source scoping uses indexed source IDs/positions. `ref` covers Raven wikilinks and frontmatter ref fields. Each ref row includes `.resolution` from `refs.resolution_status`: `resolved`, `ambiguous`, or `missing`. `link` covers external files and URLs only. Avoid adding predicates that silently change the result kind; compose them through nested queries instead.
 
 `sort(.field)` / `sort(.field, asc|desc)` is not a predicate. The parser
 collects repeatable top-level clauses onto `Query.OrderBy` (`[]SortField` in

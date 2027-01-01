@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Objects and sections accept `referenced(ref ...)`, true when some matching
   ref edge points at the row. Example:
   `type:person referenced(ref from(type:meeting))`.
+- Ref rows expose `.resolution`: `resolved`, `ambiguous`, or `missing`.
+  Query broken or ambiguous mentions with `ref .resolution==missing` or
+  `type:project contains(ref .resolution!=resolved)`. `rvn backlinks` and
+  `rvn outlinks` JSON include the same `resolution` field.
 
 ### Changed
 - **Breaking:** `refs(...)`, `refd(...)`, and `links(...)` are removed.

@@ -45,6 +45,8 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `contains(link .ext==pdf)` (type/section has a matching non-Raven outgoing link)
   - `at(link .ext==pdf)` (trait line has a matching non-Raven outgoing link)
   - `ref to([[person/x]]) within(type:meeting)`
+  - `ref .resolution==missing` (`resolved`, `ambiguous`, or `missing`)
+  - `type:project contains(ref .resolution!=resolved)`
   - Upward scope (on `trait:`/`section`) — direct: `in([[target]])`, `in(type:...)`, `in(section ...)`
   - Upward scope (on `trait:`/`section`), plus source scope on `link` — recursive: `within([[target]])`, `within(type:...)`, `within(section ...)`
   - Downward scope (on `type:`/`section`): `has(section ...)`, `has(trait:...)`, `contains(section ...)`, `contains(trait:...)`

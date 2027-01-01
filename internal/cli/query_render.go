@@ -219,6 +219,7 @@ func refsFromItems(items []querysvc.RefItem) []model.Ref {
 			Display:       item.Display,
 			TargetID:      item.TargetID,
 			TargetType:    item.TargetType,
+			Resolution:    item.Resolution,
 		})
 	}
 	return results

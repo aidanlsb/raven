@@ -179,8 +179,11 @@ Use `in(...)` for direct source scope. Use `trait:<name> at(link ...)` to find
 trait lines with matching links, not `link within(trait:<name>)`.
 
 The bare `ref` root returns Raven reference mentions. Filter with `to(...)`,
-`from(...)`, `in(...)`, and `within(...)`. Example:
-`ref to([[person/x]]) within(type:meeting)`.
+`from(...)`, `in(...)`, and `within(...)`. `.resolution` is `resolved`,
+`ambiguous`, or `missing`. Examples:
+`ref to([[person/x]]) within(type:meeting)`,
+`ref .resolution==missing`,
+`type:project contains(ref .resolution!=resolved)`.
 
 If you see SQLite/FTS errors during full-text search, treat them as query-syntax issues and simplify or quote punctuation-heavy terms.
 

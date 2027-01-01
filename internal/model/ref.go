@@ -31,6 +31,9 @@ type Ref struct {
 	// TargetType is the Raven type of TargetID, or "section".
 	TargetType *string `json:"target_type,omitempty"`
 
+	// Resolution is the index resolution_status: resolved, ambiguous, or missing.
+	Resolution string `json:"resolution"`
+
 	// RowID is the index row identity of a ref read by a query. It is stable
 	// only within one index snapshot and is never serialized.
 	RowID int64 `json:"-"`

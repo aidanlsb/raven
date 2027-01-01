@@ -56,7 +56,7 @@ subject to schema field types; the per-root sections on this page give details.
 
 | Predicate / family | `type:<t>` | `section` | `trait:<name>` | `ref` | `link` |
 |--------------------|:----------:|:---------:|:--------------:|:-----:|:------:|
-| Field compares (`==`, `!=`, `<`, `>`, `<=`, `>=`), `exists(.field)` | yes (schema fields) | yes (built-in section fields) | yes (`.value` only) | yes (built-in ref fields; `exists()` only on nullable fields) | compares only; `exists()` is rejected because every link field is present |
+| Field compares (`==`, `!=`, `<`, `>`, `<=`, `>=`), `exists(.field)` | yes (schema fields) | yes (built-in section fields) | yes (`.value` only) | yes (built-in ref fields, including `.resolution`; `exists()` only on nullable fields) | compares only; `exists()` is rejected because every link field is present |
 | `oneof(.field, [...])` | yes | yes | yes (`.value`) | yes | yes |
 | `oneof(.ref, type:...)`: reference membership | yes (`ref` fields) | no | yes (`.value` of a `ref` trait) | no | no |
 | String funcs (`includes`, `startswith`, `endswith`, `matches`) | yes (string fields) | yes (non-numeric fields) | yes (`.value` only) | yes (string fields) | yes (string fields) |
@@ -737,6 +737,12 @@ stay on the `link` root. Result rows expose:
 | `.display` | string | Display text of a body wikilink |
 | `.target_id` | string | Resolved object or section id |
 | `.target_type` | string | Raven type of the resolved target, or `section` |
+| `.resolution` | string | Index status: `resolved`, `ambiguous`, or `missing` |
+
+`.resolution` is always present, so `exists()` and `!exists()` are rejected.
+`resolved` means the mention points at one indexed object or section.
+`ambiguous` means more than one candidate matched. `missing` means no
+candidate matched.
 
 `to(...)` filters the target. `from(...)` filters the source. `in(...)` and
 `within(...)` filter source scope the same way they do for traits.
@@ -745,6 +751,8 @@ stay on the `link` root. Result rows expose:
 ref to([[person/x]]) within(type:meeting)
 ref from(type:meeting)
 ref .field==owner
+ref .resolution==missing
+type:project contains(ref .resolution!=resolved)
 ```
 
 ## `referenced(ref ...)`

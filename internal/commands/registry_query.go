@@ -104,9 +104,10 @@ matching links, use trait:<name> at(link ...), not link within(trait:<name>).
 Ref rows are Raven reference mentions: body wikilinks and frontmatter ref
 fields. They expose .source_id, .source_type, .file_path, .line,
 .position_start, .position_end, .field, .raw_target, .display, .target_id,
-and .target_type. Filter the target with to(...), the source with from(...),
-and the source scope with in(...) or within(...). The link root keeps
-external URLs and files only.
+.target_type, and .resolution. .resolution is resolved, ambiguous, or missing.
+Filter the target with to(...), the source with from(...), and the source
+scope with in(...) or within(...). The link root keeps external URLs and
+files only.
 
 Projections (--project) return values from related rows alongside each result.
 Bind the primary root with as $name, then map each output name to an RQL query

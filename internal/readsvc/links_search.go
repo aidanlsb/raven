@@ -68,6 +68,7 @@ func queryRefEdges(rt *vaultruntime.Runtime, queryString string, includePosition
 			FilePath:    row.FilePath,
 			Line:        row.Line,
 			DisplayText: row.Display,
+			Resolution:  row.Resolution,
 		}
 		if includePositions {
 			ref.PositionStart = row.PositionStart

@@ -71,7 +71,7 @@ var (
 		table:     "refs",
 		alias:     "r",
 		rowColumns: "r.source_id, " + refSourceTypeExpr("r") + ", r.file_path, r.line_number, r.position_start, r.position_end, " +
-			"r.field_name, r.target_raw, r.display_text, r.target_id, " + refTargetTypeExpr("r") + ", r.id",
+			"r.field_name, r.target_raw, r.display_text, r.target_id, " + refTargetTypeExpr("r") + ", r.resolution_status, r.id",
 		idColumn:   "r.source_id",
 		orderBy:    "r.file_path, r.line_number, r.position_start, r.id",
 		typeColumn: "",

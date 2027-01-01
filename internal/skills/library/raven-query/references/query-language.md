@@ -17,6 +17,7 @@ type:project .status==active
 section .title==Tasks
 trait:due .value<today
 ref to([[person/x]]) within(type:meeting)
+ref .resolution==missing
 link .ext==pdf within(type:project)
 ```
 
@@ -30,7 +31,7 @@ Scope/structural predicates are root-dependent. Predicates rejected for a root p
 
 | Predicate / family | `type:<t>` | `section` | `trait:<name>` | `ref` | `link` |
 |--------------------|:----------:|:---------:|:--------------:|:-----:|:------:|
-| Field compares, `exists(.field)` | yes | yes (built-in fields) | yes (`.value`) | yes (nullable fields only for `exists()`) | compares only; `exists()` is rejected |
+| Field compares, `exists(.field)` | yes | yes (built-in fields) | yes (`.value`) | yes (built-in fields, including `.resolution`; nullable fields only for `exists()`) | compares only; `exists()` is rejected |
 | `oneof(.field, [...])` | yes | yes | yes (`.value`) | yes | yes |
 | `oneof(.ref, type:...)` | yes (`ref` fields) | no | yes (`ref` `.value`) | no | no |
 | String funcs (`includes`/`startswith`/`endswith`/`matches`) | yes | yes (non-numeric) | yes (`.value`) | yes (string fields) | yes (string fields) |

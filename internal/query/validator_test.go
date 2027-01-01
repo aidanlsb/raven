@@ -166,6 +166,7 @@ func TestValidator_StructuralWithoutSchema(t *testing.T) {
 		{"type:project refs([[people/freya]])", "refs() is no longer supported"},
 		{"type:project refd([[meetings/standup]])", "refd() is no longer supported"},
 		{"type:project links(.ext==pdf)", "links() is no longer supported"},
+		{"ref exists(.resolution)", "exists() is not valid for ref field '.resolution'"},
 		{"type:task .owner==$p", "is not bound by an enclosing query"},
 	}
 	for _, tt := range structurallyIllegal {
@@ -190,6 +191,8 @@ func TestValidator_StructuralWithoutSchema(t *testing.T) {
 	allowed := []string{
 		"type:project",
 		"trait:todo",
+		"ref .resolution==missing",
+		"type:project contains(ref .resolution!=resolved)",
 		"type:project has(trait:todo)",
 		"section .title==Intro",
 		// Schema-dependent: unknown type/trait/field cannot be caught without a schema.

@@ -147,6 +147,7 @@ type RefItem struct {
 	Display       *string          `json:"display,omitempty"`
 	TargetID      *string          `json:"target_id,omitempty"`
 	TargetType    *string          `json:"target_type,omitempty"`
+	Resolution    string           `json:"resolution"`
 	Projected     map[string][]any `json:"projected,omitempty"`
 }
 
@@ -352,6 +353,7 @@ func refQueryItems(result *ExecuteResult) []RefItem {
 			Display:       row.Display,
 			TargetID:      row.TargetID,
 			TargetType:    row.TargetType,
+			Resolution:    row.Resolution,
 			Projected:     projectedAt(result, i),
 		}
 	}

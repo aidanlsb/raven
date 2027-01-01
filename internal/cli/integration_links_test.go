@@ -58,6 +58,10 @@ Follow up with [[people/alice]].
 
 	backlinks := v.RunCLI("backlinks", "people/alice").MustSucceed(t)
 	backlinks.AssertResultCount(t, "items", 1)
+	item := backlinks.DataList("items")[0].(map[string]interface{})
+	if item["resolution"] != "resolved" {
+		t.Fatalf("backlinks resolution = %#v, want resolved", item["resolution"])
+	}
 
 	for _, query := range []string{
 		"type:person referenced(ref from([[projects/site]]))",

@@ -110,6 +110,7 @@ func scanRefRows(rows *sql.Rows) ([]model.Ref, error) {
 			&display,
 			&targetID,
 			&targetType,
+			&r.Resolution,
 			&r.RowID,
 		); err != nil {
 			return model.Ref{}, err

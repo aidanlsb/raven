@@ -1,8 +1,13 @@
 package query
 
 import (
+	"database/sql"
 	"slices"
 	"testing"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/aidanlsb/raven/internal/indexschema"
 )
 
 func TestRefRootQueries(t *testing.T) {
@@ -62,6 +67,54 @@ func TestRefRootKeyExamples(t *testing.T) {
 	people := queryIDs(t, e, "type:person referenced(ref from(type:meeting))")
 	if !slices.Equal(people, []string{"person/x"}) {
 		t.Fatalf("referenced from meeting = %v, want [person/x]", people)
+	}
+}
+
+func TestRefResolutionQueries(t *testing.T) {
+	t.Parallel()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(indexschema.SchemaSQL); err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`
+		INSERT INTO objects (id, file_path, type, fields, line_start) VALUES
+			('projects/site', 'projects/site.md', 'project', '{}', 1),
+			('projects/clean', 'projects/clean.md', 'project', '{}', 1),
+			('person/x', 'person/x.md', 'person', '{}', 1);
+		INSERT INTO refs (source_id, target_id, target_raw, resolution_status, file_path, line_number) VALUES
+			('projects/site', 'person/x', 'person/x', 'resolved', 'projects/site.md', 4),
+			('projects/site', NULL, 'ghost', 'missing', 'projects/site.md', 5),
+			('projects/site', NULL, 'dup', 'ambiguous', 'projects/site.md', 6),
+			('projects/clean', 'person/x', 'person/x', 'resolved', 'projects/clean.md', 4);
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := NewExecutor(db)
+
+	missing, err := e.Run(mustParse(t, "ref .resolution==missing"), RunRequest{})
+	if err != nil {
+		t.Fatalf("Run missing: %v", err)
+	}
+	if len(missing.Refs) != 1 || missing.Refs[0].RawTarget != "ghost" || missing.Refs[0].Resolution != "missing" {
+		t.Fatalf("missing refs = %#v", missing.Refs)
+	}
+
+	broken := queryIDs(t, e, "type:project contains(ref .resolution!=resolved)")
+	if !slices.Equal(broken, []string{"projects/site"}) {
+		t.Fatalf("contains unresolved = %v, want [projects/site]", broken)
+	}
+
+	ambiguous, err := e.Run(mustParse(t, "ref .resolution==ambiguous"), RunRequest{})
+	if err != nil {
+		t.Fatalf("Run ambiguous: %v", err)
+	}
+	if len(ambiguous.Refs) != 1 || ambiguous.Refs[0].Resolution != "ambiguous" {
+		t.Fatalf("ambiguous refs = %#v", ambiguous.Refs)
 	}
 }
 
