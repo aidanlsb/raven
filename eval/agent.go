@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 )
 
@@ -66,7 +67,7 @@ func (r *Runner) answerExternal(c Case) (AgentResult, error) {
 	if r.Tools.Mode == ModeFiles {
 		rvnPath = ""
 	}
-	cmd := exec.Command("sh", "-c", r.ExternalCmd)
+	cmd := agentShellCommand(r.ExternalCmd)
 	cmd.Env = append(os.Environ(),
 		"EVAL_VAULT_PATH="+r.Tools.VaultPath,
 		"EVAL_MODE="+r.Tools.Mode,
@@ -104,6 +105,13 @@ func (r *Runner) answerExternal(c Case) (AgentResult, error) {
 	result.InputTokens = extra.InputTokens
 	result.OutputTokens = extra.OutputTokens
 	return result, nil
+}
+
+func agentShellCommand(cmdline string) *exec.Cmd {
+	if runtime.GOOS == "windows" {
+		return exec.Command("cmd", "/C", cmdline)
+	}
+	return exec.Command("sh", "-c", cmdline)
 }
 
 func parseAgentAnswer(raw string) AgentAnswer {

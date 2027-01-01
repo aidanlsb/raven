@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -62,17 +64,23 @@ func TestParseAgentAnswerJSON(t *testing.T) {
 func TestExternalAgentContract(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	script := filepath.Join(dir, "agent.sh")
-	body := `#!/bin/sh
-printf '%s\n' "{\"answer\":\"$EVAL_QUESTION\",\"sources\":[],\"abstain\":false,\"tool_calls\":3,\"used_rql\":true}"
+	script := filepath.Join(dir, "agent.py")
+	body := `import json, os
+print(json.dumps({
+    "answer": os.environ.get("EVAL_QUESTION", ""),
+    "sources": [],
+    "abstain": False,
+    "tool_calls": 3,
+    "used_rql": True,
+}))
 `
-	if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	runner := &Runner{
-		ExternalCmd:  script,
+		ExternalCmd:  pythonCommand(t, script),
 		ReferenceDay: "2026-03-18",
-		Tools:        Toolset{Mode: ModeKeyword, VaultPath: dir, RvnPath: "/bin/false"},
+		Tools:        Toolset{Mode: ModeKeyword, VaultPath: dir, RvnPath: "rvn"},
 	}
 	result, err := runner.Answer(Case{Question: "How many people?"})
 	if err != nil {
@@ -95,6 +103,28 @@ printf '%s\n' "{\"answer\":\"$EVAL_QUESTION\",\"sources\":[],\"abstain\":false,\
 	if _, err := missing.Answer(Case{Question: "q"}); err == nil {
 		t.Fatal("expected EVAL_AGENT_CMD requirement")
 	}
+}
+
+func pythonCommand(t *testing.T, script string) string {
+	t.Helper()
+	candidates := []string{"python3", "python"}
+	if runtime.GOOS == "windows" {
+		candidates = []string{"python", "python3"}
+	}
+	for _, name := range candidates {
+		if _, err := exec.LookPath(name); err == nil {
+			return name + " " + quoteCmdArg(script)
+		}
+	}
+	t.Fatal("python is required for the external-agent contract test")
+	return ""
+}
+
+func quoteCmdArg(path string) string {
+	if runtime.GOOS == "windows" {
+		return `"` + path + `"`
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'"'"'`) + "'"
 }
 
 func TestJSONNullStats(t *testing.T) {

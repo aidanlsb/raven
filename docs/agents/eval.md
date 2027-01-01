@@ -65,7 +65,8 @@ rules. It does not contain case metadata.
 ## Agent command contract
 
 `EVAL_AGENT_CMD` runs once per question, with the working directory set to the
-temporary vault. The runner sets:
+temporary vault. On Unix the runner uses `sh -c`. On Windows it uses `cmd /C`.
+The runner sets:
 
 | Variable | Meaning |
 |---|---|
