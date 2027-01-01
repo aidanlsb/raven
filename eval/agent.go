@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"runtime"
 	"strings"
 )
 
@@ -27,6 +26,7 @@ type Runner struct {
 	ExternalCmd  string
 	Tools        Toolset
 	ReferenceDay string
+	Env          []string
 }
 
 // Answer asks the configured agent one question.
@@ -50,9 +50,9 @@ func AgentPrompt(question, referenceDay, mode string) (system, user string) {
 	case ModeFiles:
 		b.WriteString("Mode: files only. You may list, read, and grep Markdown files. rvn is not available.\n")
 	case ModeKeyword:
-		b.WriteString("Mode: rvn with keyword search. You may use rvn query, search, read, backlinks, outlinks, and objects. Search is keyword-only.\n")
+		b.WriteString("Mode: rvn with keyword search. You may use rvn query, search, read, backlinks, outlinks, and objects. Search is keyword-only. rvn is already pinned to this vault.\n")
 	case ModeSemantic:
-		b.WriteString("Mode: rvn with semantic search. You may use rvn query, search, read, backlinks, outlinks, and objects. Search can use meaning as well as keywords.\n")
+		b.WriteString("Mode: rvn with semantic search. You may use rvn query, search, read, backlinks, outlinks, and objects. Search can use meaning as well as keywords. rvn is already pinned to this vault.\n")
 	}
 	b.WriteString("When finished, reply with JSON only:\n")
 	b.WriteString(`{"answer":"...","sources":["type/doc/example.md"],"abstain":false}` + "\n")
@@ -68,7 +68,11 @@ func (r *Runner) answerExternal(c Case) (AgentResult, error) {
 		rvnPath = ""
 	}
 	cmd := agentShellCommand(r.ExternalCmd)
-	cmd.Env = append(os.Environ(),
+	baseEnv := r.Env
+	if len(baseEnv) == 0 {
+		baseEnv = os.Environ()
+	}
+	cmd.Env = append(baseEnv,
 		"EVAL_VAULT_PATH="+r.Tools.VaultPath,
 		"EVAL_MODE="+r.Tools.Mode,
 		"EVAL_QUESTION="+c.Question,
@@ -105,15 +109,6 @@ func (r *Runner) answerExternal(c Case) (AgentResult, error) {
 	result.InputTokens = extra.InputTokens
 	result.OutputTokens = extra.OutputTokens
 	return result, nil
-}
-
-func agentShellCommand(cmdline string) *exec.Cmd {
-	if runtime.GOOS == "windows" {
-		// /S keeps the command line intact so a quoted script path is not
-		// nested or rewritten by cmd.exe.
-		return exec.Command("cmd", "/S", "/C", cmdline)
-	}
-	return exec.Command("sh", "-c", cmdline)
 }
 
 func parseAgentAnswer(raw string) AgentAnswer {

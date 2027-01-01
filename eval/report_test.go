@@ -104,6 +104,31 @@ print(json.dumps({
 	if _, err := missing.Answer(Case{Question: "q"}); err == nil {
 		t.Fatal("expected EVAL_AGENT_CMD requirement")
 	}
+
+	quotedDir := t.TempDir()
+	quotedScript := filepath.Join(quotedDir, "agent.py")
+	if err := os.WriteFile(quotedScript, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	quoted := &Runner{
+		ExternalCmd:  pythonCommand(t) + " " + quoteCmdArg(quotedScript),
+		ReferenceDay: "2026-03-18",
+		Tools:        Toolset{Mode: ModeKeyword, VaultPath: dir, RvnPath: "rvn"},
+	}
+	quotedResult, err := quoted.Answer(Case{Question: "Quoted path?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quotedResult.Answer.Answer != "Quoted path?" {
+		t.Fatalf("quoted answer = %q", quotedResult.Answer.Answer)
+	}
+}
+
+func quoteCmdArg(path string) string {
+	if runtime.GOOS == "windows" {
+		return `"` + path + `"`
+	}
+	return "'" + strings.ReplaceAll(path, "'", `'"'"'`) + "'"
 }
 
 func pythonCommand(t *testing.T) string {
@@ -195,5 +220,8 @@ func TestJSONNullStats(t *testing.T) {
 	}
 	if !strings.Contains(string(data), `"input_tokens":null`) {
 		t.Fatalf("json = %s", data)
+	}
+	if !strings.Contains(string(data), `"has_rql":false`) {
+		t.Fatalf("has_rql should be present and false, got %s", data)
 	}
 }

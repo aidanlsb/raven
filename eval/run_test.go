@@ -25,6 +25,11 @@ func TestRunWritesReportIncrementally(t *testing.T) {
 	if len(records) != 45 {
 		t.Fatalf("records = %d, want 45", len(records))
 	}
+	for _, rec := range records {
+		if rec.Error != "" {
+			t.Fatalf("case %s: %s", rec.CaseID, rec.Error)
+		}
+	}
 	got, err := ReadJSONL(out)
 	if err != nil {
 		t.Fatal(err)
@@ -51,8 +56,14 @@ func TestRunResumeSkipsCompletedCases(t *testing.T) {
 	out := filepath.Join(dir, "report.jsonl")
 	logPath := filepath.Join(dir, "asked.txt")
 	opts := filesRunOptions(t, root, out, loggingAbstainAgentCmd(t, logPath), io.Discard)
-	if _, err := Run(opts); err != nil {
+	firstRecords, err := Run(opts)
+	if err != nil {
 		t.Fatal(err)
+	}
+	for _, rec := range firstRecords {
+		if rec.Error != "" {
+			t.Fatalf("case %s: %s", rec.CaseID, rec.Error)
+		}
 	}
 	first, err := os.ReadFile(logPath)
 	if err != nil {
@@ -171,7 +182,7 @@ func loggingAbstainAgentCmd(t *testing.T, logPath string) string {
 with open(%q, "a", encoding="utf-8") as f:
     f.write("asked\n")
 print(json.dumps({"answer":"","sources":[],"abstain":True}))
-`, logPath))
+`, filepath.ToSlash(logPath)))
 }
 
 func slowAbstainAgentCmd(t *testing.T) string {

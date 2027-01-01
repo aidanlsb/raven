@@ -51,6 +51,12 @@ The runner copies the vault and asks the same questions in three modes:
    Semantic search uses Magpie. Set `EVAL_EMBEDDINGS_ENDPOINT` if Magpie is not
    at `http://127.0.0.1:8182/v1`. The suite sends no API key.
 
+In keyword and semantic modes, `rvn` is pinned to the temporary vault copy.
+The runner gives the agent an isolated Raven config and an `rvn` wrapper that
+always passes that vault path. The host's default vault is not used. Before
+the first question, the runner asks the same wrapper which vault is current
+and aborts if it is not the temporary copy.
+
 The agent under test is always a local command in `EVAL_AGENT_CMD`. That
 command handles its own auth. The eval suite does not take an API key.
 
@@ -65,7 +71,8 @@ rules. It does not contain case metadata.
 ## Agent command contract
 
 `EVAL_AGENT_CMD` runs once per question, with the working directory set to the
-temporary vault. On Unix the runner uses `sh -c`. On Windows it uses `cmd /S /C`.
+temporary vault. On Unix the runner uses `sh -c`. On Windows it uses `cmd /S /C`
+and leaves quoted paths in the command unchanged.
 The runner sets:
 
 | Variable | Meaning |
@@ -75,7 +82,7 @@ The runner sets:
 | `EVAL_REFERENCE_DATE` | Pinned date, `2026-03-18` |
 | `EVAL_MODE` | `files`, `keyword`, or `semantic` |
 | `EVAL_PROMPT` | Question, date, and tool rules, with no answer key |
-| `EVAL_RVN` | Path to `rvn`, or empty in files mode |
+| `EVAL_RVN` | Path to the pinned `rvn` wrapper, or empty in files mode |
 
 The command must print JSON on stdout:
 
@@ -119,8 +126,9 @@ pass condition.
 Each finished case appends one JSONL row to the report and flushes it to disk
 before the next case starts. A killed or crashed run keeps every completed
 row. The row holds the git SHA, agent name, mode, pass flag, whether a
-reference query exists, whether the agent used `rvn query`, tool-call count,
-input tokens, output tokens, and wall time. Missing stats are `null`.
+reference query exists (`has_rql` is true or false), whether the agent used
+`rvn query`, tool-call count, input tokens, output tokens, and wall time.
+Missing stats are `null`.
 
 As each case finishes, the runner prints one progress line to stderr: mode,
 case id, index and total for that mode, pass or fail, and elapsed time. When
