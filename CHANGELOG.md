@@ -20,6 +20,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - After `notifications/cancelled`, `rvn mcp serve` sends no response for that
   in-flight request, including no tool error result. Concurrent requests such
   as `ping` are still answered.
+- **Breaking:** Retired RQL syntax fails as ordinary unknown or invalid input.
+  This includes `refs(...)`, `refd(...)`, `links(...)`, `notnull()`,
+  `isnull()`, brace subqueries, `object:` roots, `.field==*`, `_` as a
+  navigation target, keyword-style predicates such as `has:todo`, and the
+  `|>` pipeline operator.
+  Use `contains(ref to(...))` or `at(ref to(...))` for outgoing references,
+  `referenced(ref from(...))` for incoming references, and `contains(link ...)`
+  or `at(link ...)` for outgoing file and URL links.
+  Query docs, the MCP agent guide, and the `raven-query` skill no longer
+  describe retired forms or name replacements. Bumped shipped skill
+  `raven-query` to 8.
+- `rvn backlinks` and `rvn outlinks` run `ref to([[id]])` and
+  `ref from([[id]])`. JSON still returns reference items. `--apply` is not
+  supported for `ref` queries, matching `link` queries.
+- Trait-line reverse queries such as `type:person refd(trait:related)` are
+  gone. Find the trait lines with `trait:related at(ref to(...))`, or filter
+  the mention with `referenced(ref .field==related)`.
 
 ### Added
 - RQL has a `ref` root. Each row is one Raven reference mention: a body
@@ -38,19 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Query broken or ambiguous mentions with `ref .resolution==missing` or
   `type:project contains(ref .resolution!=resolved)`. `rvn backlinks` and
   `rvn outlinks` JSON include the same `resolution` field.
-
-### Changed
-- **Breaking:** `refs(...)`, `refd(...)`, and `links(...)` are removed.
-  Use `contains(ref to(...))` or `at(ref to(...))` for outgoing references,
-  `referenced(ref from(...))` for incoming references, and `contains(link ...)`
-  or `at(link ...)` for outgoing file and URL links. Retired predicates still
-  parse so the validator can name the replacement.
-- `rvn backlinks` and `rvn outlinks` run `ref to([[id]])` and
-  `ref from([[id]])`. JSON still returns reference items. `--apply` is not
-  supported for `ref` queries, matching `link` queries.
-- Trait-line reverse queries such as `type:person refd(trait:related)` are
-  gone. Find the trait lines with `trait:related at(ref to(...))`, or filter
-  the mention with `referenced(ref .field==related)`.
 
 ## [v0.4.0] - 2026-12-25
 

@@ -369,13 +369,9 @@ func (e *Executor) collectRefFieldAmbiguityPredicate(queryType QueryType, typeNa
 		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)
 	case *ContainsPredicate:
 		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)
-	case *RefsPredicate:
-		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)
 	case *WithinPredicate:
 		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)
 	case *AtPredicate:
-		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)
-	case *RefdPredicate:
 		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)
 	case *MembershipPredicate:
 		return e.collectRefFieldAmbiguityKeys(p.SubQuery, keys)

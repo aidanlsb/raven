@@ -38,10 +38,6 @@ func shellPipeQueryError(pos int) error {
 	)
 }
 
-func unsupportedSelfReferenceError() error {
-	return fmt.Errorf("self-reference '_' is no longer supported; write an explicit target or subquery instead")
-}
-
 func looksLikeShellPipeCommand(tok, next Token) bool {
 	if tok.Type != TokenIdent {
 		return false
@@ -76,10 +72,7 @@ func startsQueryRoot(curr, peek Token) bool {
 	switch strings.ToLower(curr.Value) {
 	case "section", "link", "ref":
 		return true
-	case "type", "trait", "object":
-		// `object:` is recognized so nested calls such as within(object:project)
-		// reach parseQuery and emit the legacy-root migration error instead of
-		// a generic "expected ')'" parse failure.
+	case "type", "trait":
 		return peek.Type == TokenColon
 	default:
 		return false
@@ -134,9 +127,6 @@ func (p *Parser) parseQuery() (*Query, error) {
 	}
 
 	queryKind := strings.ToLower(p.curr.Value)
-	if queryKind == "object" {
-		return nil, fmt.Errorf("legacy 'object:' queries are no longer supported; use 'type:'")
-	}
 	p.advance()
 
 	if queryKind == "section" || queryKind == "link" || queryKind == "ref" {
@@ -161,9 +151,6 @@ func (p *Parser) parseQuery() (*Query, error) {
 			return nil, err
 		}
 		query.Predicate = pred
-		if p.curr.Type == TokenPipeline {
-			return nil, fmt.Errorf("pipeline operator '|>' is no longer supported")
-		}
 		return &query, nil
 	}
 
@@ -201,11 +188,6 @@ func (p *Parser) parseQuery() (*Query, error) {
 		return nil, err
 	}
 	query.Predicate = pred
-
-	// Pipeline (|>) was removed from the query language.
-	if p.curr.Type == TokenPipeline {
-		return nil, fmt.Errorf("pipeline operator '|>' is no longer supported")
-	}
 
 	return &query, nil
 }
@@ -376,9 +358,6 @@ func init() {
 		"within":     func(p *Parser, neg bool) (Predicate, error) { return p.parseScopeNavFuncPredicate(neg, "within") },
 		"contains":   (*Parser).parseContainsFuncPredicate,
 		"has":        (*Parser).parseHasFuncPredicate,
-		"refs":       (*Parser).parseRefsFuncPredicate,
-		"links":      (*Parser).parseLinksFuncPredicate,
-		"refd":       (*Parser).parseRefdFuncPredicate,
 		"to":         (*Parser).parseToFuncPredicate,
 		"from":       (*Parser).parseFromFuncPredicate,
 		"referenced": (*Parser).parseReferencedFuncPredicate,
@@ -388,10 +367,6 @@ func init() {
 
 // parseAtomicPredicate parses a single predicate without boolean composition.
 func (p *Parser) parseAtomicPredicate(negated bool) (Predicate, error) {
-	if p.curr.Type == TokenLBrace {
-		return nil, fmt.Errorf("brace subqueries are no longer supported; write nested queries directly (e.g., has(trait:due .value<today))")
-	}
-
 	if p.curr.Type == TokenDot {
 		p.advance()
 		return p.parseFieldPredicate(negated)
@@ -409,20 +384,10 @@ func (p *Parser) parseAtomicPredicate(negated bool) (Predicate, error) {
 		}
 
 		if p.peek.Type == TokenLParen {
-			if keyword == "notnull" {
-				return nil, fmt.Errorf("notnull() is no longer supported; use exists(.field)")
-			}
-			if keyword == "isnull" {
-				return nil, fmt.Errorf("isnull() is no longer supported; use !exists(.field)")
-			}
 			if parseFn, ok := predicateFuncRegistry[keyword]; ok {
 				p.advance()
 				return parseFn(p, negated)
 			}
-		}
-
-		if p.peek.Type == TokenColon {
-			return nil, fmt.Errorf("keyword-style predicates are invalid; use function-call predicates (e.g., has(...), contains(...), content(...))")
 		}
 
 		if keyword == "sort" {
@@ -527,9 +492,6 @@ func (p *Parser) parseNavFuncArgument(kind string) (navFuncArgument, error) {
 	if err := p.expect(TokenLParen); err != nil {
 		return navFuncArgument{}, err
 	}
-	if p.curr.Type == TokenLBrace {
-		return navFuncArgument{}, fmt.Errorf("brace subqueries are no longer supported; use %s(type:...) or %s([[target]])", kind, kind)
-	}
 
 	if p.curr.Type == TokenRef {
 		target := p.curr.Value
@@ -560,10 +522,6 @@ func (p *Parser) parseNavFuncArgument(kind string) (navFuncArgument, error) {
 			}
 			return navFuncArgument{target: target}, nil
 		}
-	}
-
-	if p.curr.Type == TokenUnderscore {
-		return navFuncArgument{}, unsupportedSelfReferenceError()
 	}
 
 	if p.curr.Type != TokenIdent {
@@ -602,139 +560,6 @@ func (p *Parser) parseNavFuncPredicate(negated bool, kind string, buildFn func(b
 func (p *Parser) parseScopeNavFuncPredicate(negated bool, kind string) (Predicate, error) {
 	// in(type:...), within(section ...), or ...([[target]])
 	return p.parseNavFuncPredicate(negated, kind, buildScopeNavPredicate)
-}
-
-func (p *Parser) parseRefsFuncPredicate(negated bool) (Predicate, error) {
-	// refs([[target]]) or refs(type:...)
-	if err := p.expect(TokenLParen); err != nil {
-		return nil, err
-	}
-	if p.curr.Type == TokenLBrace {
-		return nil, fmt.Errorf("brace subqueries are no longer supported; use refs(type:...)")
-	}
-	if p.curr.Type == TokenRef {
-		target := p.curr.Value
-		p.advance()
-		if err := p.expect(TokenRParen); err != nil {
-			return nil, err
-		}
-		return &RefsPredicate{basePredicate: basePredicate{negated: negated}, Target: target}, nil
-	}
-	if p.curr.Type == TokenVar {
-		name, err := p.parseBindingTarget("refs")
-		if err != nil {
-			return nil, err
-		}
-		if err := p.expect(TokenRParen); err != nil {
-			return nil, err
-		}
-		return &RefsPredicate{basePredicate: basePredicate{negated: negated}, TargetVar: name}, nil
-	}
-	if p.curr.Type == TokenUnderscore {
-		return nil, unsupportedSelfReferenceError()
-	}
-	if p.curr.Type != TokenIdent {
-		return nil, fmt.Errorf("expected target or type subquery in refs()")
-	}
-	if !startsQueryRoot(p.curr, p.peek) {
-		target := p.curr.Value
-		p.advance()
-		if err := p.expect(TokenRParen); err != nil {
-			return nil, err
-		}
-		return &RefsPredicate{basePredicate: basePredicate{negated: negated}, Target: target}, nil
-	}
-	subq, err := p.parseNestedQuery()
-	if err != nil {
-		return nil, err
-	}
-	if err := p.expect(TokenRParen); err != nil {
-		return nil, err
-	}
-	return &RefsPredicate{basePredicate: basePredicate{negated: negated}, SubQuery: subq}, nil
-}
-
-// parseLinkPredicateExpression is the shared parser entry point for predicates
-// over link rows. The link query root and link subqueries use the same
-// expression grammar rather than maintaining a second field parser.
-func (p *Parser) parseLinkPredicateExpression() (Predicate, error) {
-	return p.parseOrPredicate()
-}
-
-func (p *Parser) parseLinksFuncPredicate(negated bool) (Predicate, error) {
-	if err := p.expect(TokenLParen); err != nil {
-		return nil, err
-	}
-	if p.curr.Type == TokenRParen {
-		return nil, fmt.Errorf("links() requires a link field predicate")
-	}
-	restore := p.disableSort()
-	linkPred, err := p.parseLinkPredicateExpression()
-	restore()
-	if err != nil {
-		return nil, err
-	}
-	if linkPred == nil {
-		return nil, fmt.Errorf("links() requires a link field predicate")
-	}
-	if err := p.expect(TokenRParen); err != nil {
-		return nil, err
-	}
-	return &LinksPredicate{
-		basePredicate: basePredicate{negated: negated},
-		LinkPredicate: linkPred,
-	}, nil
-}
-
-func (p *Parser) parseRefdFuncPredicate(negated bool) (Predicate, error) {
-	// refd([[source]]) or refd(type:...) or refd(trait:...)
-	if err := p.expect(TokenLParen); err != nil {
-		return nil, err
-	}
-	if p.curr.Type == TokenLBrace {
-		return nil, fmt.Errorf("brace subqueries are no longer supported; use refd(type:...) or refd(trait:...)")
-	}
-	if p.curr.Type == TokenRef {
-		target := p.curr.Value
-		p.advance()
-		if err := p.expect(TokenRParen); err != nil {
-			return nil, err
-		}
-		return &RefdPredicate{basePredicate: basePredicate{negated: negated}, Target: target}, nil
-	}
-	if p.curr.Type == TokenVar {
-		name, err := p.parseBindingTarget("refd")
-		if err != nil {
-			return nil, err
-		}
-		if err := p.expect(TokenRParen); err != nil {
-			return nil, err
-		}
-		return &RefdPredicate{basePredicate: basePredicate{negated: negated}, TargetVar: name}, nil
-	}
-	if p.curr.Type == TokenUnderscore {
-		return nil, unsupportedSelfReferenceError()
-	}
-	if p.curr.Type != TokenIdent {
-		return nil, fmt.Errorf("expected source or subquery in refd()")
-	}
-	if !startsQueryRoot(p.curr, p.peek) {
-		target := p.curr.Value
-		p.advance()
-		if err := p.expect(TokenRParen); err != nil {
-			return nil, err
-		}
-		return &RefdPredicate{basePredicate: basePredicate{negated: negated}, Target: target}, nil
-	}
-	subq, err := p.parseNestedQuery()
-	if err != nil {
-		return nil, err
-	}
-	// Unlike most predicates, refd accepts both type and trait subqueries.
-	if err := p.expect(TokenRParen); err != nil {
-		return nil, err
-	}
-	return &RefdPredicate{basePredicate: basePredicate{negated: negated}, SubQuery: subq}, nil
 }
 
 func (p *Parser) parseToFuncPredicate(negated bool) (Predicate, error) {
@@ -797,12 +622,6 @@ func (p *Parser) parseAtFuncPredicate(negated bool) (Predicate, error) {
 func (p *Parser) parseQueryOrBindingArg(kind, expectedKind string) (*Query, string, error) {
 	if err := p.expect(TokenLParen); err != nil {
 		return nil, "", err
-	}
-	if p.curr.Type == TokenLBrace {
-		return nil, "", fmt.Errorf("brace subqueries are no longer supported; drop braces and write %s directly", expectedKind)
-	}
-	if p.curr.Type == TokenUnderscore {
-		return nil, "", unsupportedSelfReferenceError()
 	}
 	if p.curr.Type == TokenVar {
 		name, err := p.parseBindingTarget(kind)

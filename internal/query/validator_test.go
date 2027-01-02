@@ -88,19 +88,9 @@ func TestValidator_IllegalSubqueriesReachCapabilityErrors(t *testing.T) {
 			wantSuggestion: "trait:todo at(link ...)",
 		},
 		{
-			query:          "type:project refs(trait:todo)",
-			wantMessage:    "refs() is no longer supported",
-			wantSuggestion: "contains(ref to(...))",
-		},
-		{
 			query:          "trait:todo within(link .ext==pdf)",
 			wantMessage:    "link queries cannot be within() targets",
 			wantSuggestion: "not Raven scopes",
-		},
-		{
-			query:          "section refs(link .ext==pdf)",
-			wantMessage:    "refs() is no longer supported",
-			wantSuggestion: "contains(ref to(...))",
 		},
 	}
 
@@ -163,9 +153,6 @@ func TestValidator_StructuralWithoutSchema(t *testing.T) {
 		{"trait:todo .other==x", "field predicates other than .value are only valid for type queries"},
 		{"section any(.tags, _ == z)", "array predicates are not valid for section queries"},
 		{"section .bogus==1", "section has no field 'bogus'"},
-		{"type:project refs([[people/freya]])", "refs() is no longer supported"},
-		{"type:project refd([[meetings/standup]])", "refd() is no longer supported"},
-		{"type:project links(.ext==pdf)", "links() is no longer supported"},
 		{"ref exists(.resolution)", "exists() is not valid for ref field '.resolution'"},
 		{"type:task .owner==$p", "is not bound by an enclosing query"},
 	}

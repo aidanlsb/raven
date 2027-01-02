@@ -23,7 +23,6 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
   subqueries, `|` branches, or parentheses.
 - To relate a nested row to an outer one, bind the outer root with `as $name`
   and use `$name` inside (`type:person as $p referenced(ref from(type:task .owner==$p))`).
-  There is no `this`.
 - When each result needs related values (a todo's due date, a project's open
   issues), use `--project` on one query rather than a query per row. Bind the
   primary root and give each projection a query that uses the binding plus a

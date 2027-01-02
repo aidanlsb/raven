@@ -140,28 +140,6 @@ type ContainsPredicate struct {
 
 func (ContainsPredicate) predicateNode() {}
 
-// RefsPredicate is the retired outgoing-reference predicate. The parser still
-// accepts it so the validator can name the replacement.
-// Syntax: refs([[target]]), refs(target), refs(type:<name> ...), refs($binding)
-type RefsPredicate struct {
-	basePredicate
-	Target    string
-	TargetVar string
-	SubQuery  *Query
-}
-
-func (RefsPredicate) predicateNode() {}
-
-// LinksPredicate is the retired outgoing-link predicate. The parser still
-// accepts it so the validator can name the replacement.
-// Syntax: links(.ext==pdf), links(.is_image==true)
-type LinksPredicate struct {
-	basePredicate
-	LinkPredicate Predicate
-}
-
-func (LinksPredicate) predicateNode() {}
-
 // ToPredicate filters ref rows by their resolved or raw target.
 // Syntax: to([[target]]), to(target), to(type:<name> ...), to(section ...), to($binding)
 type ToPredicate struct {
@@ -337,18 +315,6 @@ type AtPredicate struct {
 }
 
 func (AtPredicate) predicateNode() {}
-
-// RefdPredicate is the retired incoming-reference predicate. The parser still
-// accepts it so the validator can name the replacement.
-// Syntax: refd(type:type ...), refd(trait:name ...), refd([[target]]), refd(target), refd($binding)
-type RefdPredicate struct {
-	basePredicate
-	Target    string
-	TargetVar string
-	SubQuery  *Query
-}
-
-func (RefdPredicate) predicateNode() {}
 
 // MembershipPredicate tests whether a reference resolves to an object that
 // matches a type query. The literal-list form of oneof() expands to field

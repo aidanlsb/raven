@@ -1,6 +1,7 @@
 package query
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -209,15 +210,78 @@ func TestParseContainsLinkPredicate(t *testing.T) {
 	}
 }
 
-func TestParseRetiredReferencePredicates(t *testing.T) {
+func TestParseRetiredSyntaxFailsAsUnknownOrInvalid(t *testing.T) {
 	t.Parallel()
 	for _, input := range []string{
-		"type:project refs([[people/freya]])",
-		"type:project refd([[meetings/standup]])",
-		"type:project links(.ext==pdf)",
+		"type:project notnull(.email)",
+		"type:project isnull(.email)",
+		"type:project {trait:due}",
+		"type:project has({trait:due})",
+		"object:project",
+		"type:project .status==*",
+		"type:project |> count",
+		"type:project has:todo",
+		`type:project content:"search"`,
+		"section within(object:project)",
 	} {
-		if _, err := Parse(input); err != nil {
-			t.Fatalf("Parse(%q): %v", input, err)
+		_, err := Parse(input)
+		if err == nil {
+			t.Fatalf("Parse(%q) succeeded, want unknown or invalid error", input)
+		}
+		msg := err.Error()
+		for _, banned := range []string{
+			"no longer supported",
+			"use exists(",
+			"use !exists(",
+			"use 'type:'",
+			"use function-call",
+			"write nested queries",
+			"drop braces",
+		} {
+			if strings.Contains(msg, banned) {
+				t.Fatalf("Parse(%q) error = %q, want ordinary unknown or invalid error", input, msg)
+			}
+		}
+	}
+
+	_, notnullErr := Parse("type:project notnull(.email)")
+	_, unknownErr := Parse("type:project notapredicate(.email)")
+	if notnullErr == nil || unknownErr == nil {
+		t.Fatal("expected unknown-predicate errors for notnull() and notapredicate()")
+	}
+	want := strings.Replace(unknownErr.Error(), "notapredicate", "notnull", 1)
+	if notnullErr.Error() != want {
+		t.Fatalf("notnull() error = %q, want %q", notnullErr, want)
+	}
+}
+
+func TestParseRetiredReferencePredicatesFailAsUnknown(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		retired string
+		keyword string
+	}{
+		{"type:project refs([[people/freya]])", "refs"},
+		{"type:project refd([[meetings/standup]])", "refd"},
+		{"type:project links(.ext==pdf)", "links"},
+		{"type:project refs(trait:todo)", "refs"},
+		{"section refs(link .ext==pdf)", "refs"},
+	} {
+		unknown := strings.Replace(tt.retired, tt.keyword, "notapredicate", 1)
+		_, retiredErr := Parse(tt.retired)
+		_, unknownErr := Parse(unknown)
+		if retiredErr == nil {
+			t.Fatalf("Parse(%q) succeeded, want unknown-predicate error", tt.retired)
+		}
+		if unknownErr == nil {
+			t.Fatalf("Parse(%q) succeeded, want unknown-predicate error", unknown)
+		}
+		want := strings.Replace(unknownErr.Error(), "notapredicate", tt.keyword, 1)
+		if retiredErr.Error() != want {
+			t.Fatalf("Parse(%q) error = %q, want %q", tt.retired, retiredErr, want)
+		}
+		if !strings.Contains(retiredErr.Error(), "unexpected identifier '"+tt.keyword+"'") {
+			t.Fatalf("Parse(%q) error = %q, want generic unknown-predicate error", tt.retired, retiredErr)
 		}
 	}
 }

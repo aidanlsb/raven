@@ -72,7 +72,7 @@ raven_invoke(command="query", args={"query_string":"trait:todo as $t within(sect
 raven_invoke(command="query", args={"query_string":"link .ext==pdf within(type:project)"})
 ```
 
-Use `refd` for incoming references. Section sources include their full
+Use `referenced(ref from(...))` for incoming references. Section sources include their full
 subtree. To test where one specific reference points, use
 `oneof(<reference>, type:...)`: `.project` for a ref field, `.value` for a ref
 trait, or `_` inside `any`/`all`/`none` for a ref array. Body mentions never
@@ -81,13 +81,13 @@ qualify. Missing references never match, and `!oneof(...)` includes them.
 To relate a nested row to an outer one, name the outer row with `as $name`
 right after its root and use `$name` inside: `$name.field` in comparisons,
 `.ref==$name` or `_==$name` for identity, or `$name` as the target of `in`,
-`within`, `refs`, `refd` (object/section bindings), `has`, `contains`
-(section/trait), or `at` (trait). Example:
+`within`, `to`, `from` (object/section bindings), `has`, `contains`
+(section/trait/ref/link), or `at` (trait/ref/link). Example:
 `type:task as $t any(.collaborators, _==$t.owner)`. A `$name` that no
 enclosing query binds is a validation error.
 
 Two query warnings change how to read a result. `QUERY_TARGET_UNRESOLVED`
-means a literal target in `in`/`within`/`refs`/`refd` resolved to nothing, so
+means a literal target in `in`/`within`/`to`/`from` resolved to nothing, so
 an empty result says nothing about the vault; fix the target.
 `QUERY_BINDING_UNUSED` means a declared `$name` is never used, which usually
 means a missing correlation.

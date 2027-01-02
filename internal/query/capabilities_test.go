@@ -30,14 +30,6 @@ func representativePredicate(kind predKind) Predicate {
 		return &InPredicate{Target: "projects/website"}
 	case predKindWithin:
 		return &WithinPredicate{Target: "projects/website"}
-	case predKindRefs:
-		return &RefsPredicate{Target: "projects/website"}
-	case predKindLinks:
-		return &LinksPredicate{
-			LinkPredicate: &FieldPredicate{Field: "ext", Value: "pdf", CompareOp: CompareEq},
-		}
-	case predKindRefd:
-		return &RefdPredicate{Target: "projects/website"}
 	case predKindContent:
 		return &ContentPredicate{SearchTerm: "term"}
 	case predKindAt:
@@ -59,7 +51,7 @@ var allRoots = []QueryType{QueryTypeObject, QueryTypeTrait, QueryTypeSection, Qu
 
 var allPredKinds = []predKind{
 	predKindField, predKindStringFunc, predKindArray, predKindHas, predKindContains,
-	predKindIn, predKindWithin, predKindRefs, predKindLinks, predKindRefd, predKindContent, predKindAt,
+	predKindIn, predKindWithin, predKindContent, predKindAt,
 	predKindMembership, predKindTo, predKindFrom, predKindReferenced,
 }
 
@@ -76,9 +68,6 @@ func TestCapabilityMatrix_LegalityIsSingleSourced(t *testing.T) {
 				t.Fatalf("no representative predicate for kind %d", kind)
 			}
 			_, disallowed := disallowedPredicates[root][kind]
-			if _, retired := retiredPredicateCapability(kind); retired {
-				disallowed = true
-			}
 			verr := predicateAllowedAtRoot(root, pred)
 			if disallowed && verr == nil {
 				t.Fatalf("root=%v kind=%d: expected matrix to reject but it allowed", root, kind)
@@ -142,12 +131,6 @@ func TestCapabilityMatrix_ExecutorMatchesValidatorForIllegalCombos(t *testing.T)
 
 	for root, rules := range disallowedPredicates {
 		for kind, want := range rules {
-			checkIllegal(root, kind, want)
-		}
-	}
-	for _, root := range allRoots {
-		for _, kind := range []predKind{predKindRefs, predKindRefd, predKindLinks} {
-			want, _ := retiredPredicateCapability(kind)
 			checkIllegal(root, kind, want)
 		}
 	}

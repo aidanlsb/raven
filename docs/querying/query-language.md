@@ -229,7 +229,6 @@ link within(section .title==Resources)
 | Result sort | `sort(.field)` / `sort(.field, asc\|desc)` | `sort(.title, desc)`, `sort(.priority, desc) sort(.title)` |
 
 Notes:
-- `.field==*` / `!.field==*` are not supported. Use `exists(.field)` / `!exists(.field)`.
 - String functions are case-insensitive by default. Pass `true` as a third argument for case-sensitive matching.
 - `matches()` accepts either a quoted pattern or regex literal (`/pattern/`).
 - `.` is always a property of the current subject. Unquoted `.created` on the

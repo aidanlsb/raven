@@ -530,22 +530,22 @@ func TestParseNavigationPredicateErrors(t *testing.T) {
 		{
 			name:    "scope nav rejects brace subqueries",
 			input:   "section in({type:date})",
-			wantErr: "brace subqueries are no longer supported; use in(type:...) or in([[target]])",
+			wantErr: "expected scope query or target in in()",
 		},
 		{
 			name:    "trait scope nav rejects brace subqueries",
 			input:   "trait:due in({type:meeting})",
-			wantErr: "brace subqueries are no longer supported; use in(type:...) or in([[target]])",
+			wantErr: "expected scope query or target in in()",
 		},
 		{
 			name:    "scope nav rejects self reference",
 			input:   "section in(_)",
-			wantErr: "self-reference '_' is no longer supported; write an explicit target or subquery instead",
+			wantErr: "expected scope query or target in in()",
 		},
 		{
 			name:    "trait scope nav rejects self reference",
 			input:   "trait:due in(_)",
-			wantErr: "self-reference '_' is no longer supported; write an explicit target or subquery instead",
+			wantErr: "expected scope query or target in in()",
 		},
 		{
 			name:    "scope nav requires target or subquery",

@@ -105,8 +105,11 @@ func TestParseRejectsLegacyObjectRoot(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected parse error, got nil")
 	}
-	if !strings.Contains(err.Error(), "legacy 'object:' queries are no longer supported; use 'type:'") {
+	if !strings.Contains(err.Error(), "invalid query type: object") {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if strings.Contains(err.Error(), "use 'type:'") {
+		t.Fatalf("error = %q, want ordinary invalid-input error", err)
 	}
 }
 
@@ -126,11 +129,9 @@ func TestParseRejectsLegacyObjectRootInSubqueries(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected parse error, got nil")
 			}
-			if !strings.Contains(err.Error(), "legacy 'object:' queries are no longer supported; use 'type:'") {
-				t.Fatalf("error = %q, want legacy object: migration hint", err)
-			}
-			if strings.Contains(err.Error(), "expected ')'") {
-				t.Fatalf("error = %q, should not be a generic parenthesis error", err)
+			msg := err.Error()
+			if strings.Contains(msg, "no longer supported") || strings.Contains(msg, "use 'type:'") {
+				t.Fatalf("error = %q, want ordinary unknown or invalid error", msg)
 			}
 		})
 	}
