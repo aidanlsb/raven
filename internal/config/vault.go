@@ -74,8 +74,6 @@ func (vc *VaultConfig) UnmarshalYAML(value *yaml.Node) error {
 		switch key.Value {
 		case "daily_directory":
 			return fmt.Errorf("daily_directory is no longer supported; use directories.daily instead")
-		case "search":
-			return fmt.Errorf("search is no longer supported; semantic search was removed")
 		}
 	}
 	vc.DailyDirectory = vc.GetDailyDirectory()

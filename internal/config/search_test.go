@@ -3,11 +3,10 @@ package config
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-func TestRemovedSearchConfig(t *testing.T) {
+func TestUnknownSearchConfigKeysAreIgnored(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
@@ -16,6 +15,7 @@ func TestRemovedSearchConfig(t *testing.T) {
 	}{
 		{name: "search embeddings", yaml: "search:\n  embeddings:\n    endpoint: http://localhost:8080/v1\n"},
 		{name: "empty search block", yaml: "search: {}\n"},
+		{name: "other unknown key", yaml: "not_a_raven_key: true\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -24,9 +24,8 @@ func TestRemovedSearchConfig(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "raven.yaml"), []byte(tt.yaml), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			_, err := LoadVaultConfig(dir)
-			if err == nil || !strings.Contains(err.Error(), "semantic search was removed") {
-				t.Fatalf("error = %v, want semantic search was removed", err)
+			if _, err := LoadVaultConfig(dir); err != nil {
+				t.Fatalf("LoadVaultConfig() error = %v, want unknown keys ignored", err)
 			}
 		})
 	}

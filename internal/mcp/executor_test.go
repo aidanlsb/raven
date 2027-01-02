@@ -24,8 +24,8 @@ func TestExecuteToolDirectEmbedRemoved(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected unknown command error for removed embed")
 	}
-	if !strings.Contains(err.Error(), "semantic search was removed") {
-		t.Fatalf("expected semantic search was removed, got: %v", err)
+	if !strings.Contains(err.Error(), "unknown command") {
+		t.Fatalf("expected unknown command error for embed, got: %v", err)
 	}
 }
 

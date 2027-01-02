@@ -60,12 +60,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** Semantic search is removed. `rvn embed`, `rvn search --mode`,
   `search.embeddings` in `raven.yaml`, the HTTP embeddings client, and
   `.raven/embeddings.db` are gone. `rvn search` is keyword search again.
-  A leftover `search` key in `raven.yaml` fails with a config error that
-  semantic search was removed. `rvn embed` fails as an unknown command with
-  the same message. Keyword search and `rvn reindex` are unchanged. If a vault
-  still has `.raven/embeddings.db`, Raven leaves that file alone; you can
-  delete it. The index version is now 20, so Raven rebuilds `.raven/index.db`
-  the first time you use it after upgrading.
+  Keyword search and `rvn reindex` are unchanged. If a vault still has
+  `.raven/embeddings.db`, Raven leaves that file alone; you can delete it.
+  The index version is now 20, so Raven rebuilds `.raven/index.db` the first
+  time you use it after upgrading.
 
 ## [v0.4.0] - 2026-12-25
 

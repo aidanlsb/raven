@@ -85,7 +85,7 @@ func validateRequest(_ context.Context, req commandexec.Request) (commandexec.Re
 	if !ok {
 		return req, commandexec.Failure(
 			"COMMAND_NOT_FOUND",
-			unknownCommandMessage(req.CommandID),
+			"unknown command: "+req.CommandID,
 			map[string]interface{}{"command": req.CommandID},
 			"Choose a registered command and retry",
 		), false
@@ -161,11 +161,4 @@ func validateRequest(_ context.Context, req commandexec.Request) (commandexec.Re
 func normalizedBoolArg(args map[string]interface{}, name string) bool {
 	value, ok := args[name].(bool)
 	return ok && value
-}
-
-func unknownCommandMessage(commandID string) string {
-	if removed := commands.RemovedCommandMessage(commandID); removed != "" {
-		return removed
-	}
-	return "unknown command: " + commandID
 }

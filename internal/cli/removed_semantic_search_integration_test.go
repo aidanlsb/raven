@@ -19,29 +19,30 @@ func TestIntegration_RemovedEmbedCommand(t *testing.T) {
 
 	result := v.RunCLI("embed")
 	if result.OK {
-		t.Fatal("expected rvn embed to fail after semantic search was removed")
+		t.Fatal("expected rvn embed to fail as an unknown command")
 	}
-	raw := result.RawJSON
-	if result.Error != nil {
-		raw += result.Error.Message + result.Error.Suggestion
+	if result.ExitCode == 0 {
+		t.Fatalf("expected non-zero exit for unknown embed command, got 0; out=%s", result.RawJSON)
 	}
-	if !strings.Contains(raw, "semantic search was removed") {
-		t.Fatalf("embed error = %s, want semantic search was removed", result.RawJSON)
+	raw := strings.ToLower(result.RawJSON)
+	if result.Error != nil && result.Error.Code == "COMMAND_NOT_FOUND" {
+		return
 	}
+	if strings.Contains(raw, "unknown command") {
+		return
+	}
+	t.Fatalf("expected unknown command / COMMAND_NOT_FOUND for embed, got: %s", result.RawJSON)
 }
 
-func TestIntegration_RemovedSearchEmbeddingsConfig(t *testing.T) {
+func TestIntegration_LeftoverSearchConfigIsIgnored(t *testing.T) {
 	t.Parallel()
 	v := testutil.NewTestVault(t).
 		WithSchema(testutil.MinimalSchema()).
 		WithRavenYAML("search:\n  embeddings:\n    endpoint: http://localhost:8080/v1\n").
+		WithFile("notes/hello.md", "Hello world.\n").
 		Build()
 
-	result := v.RunCLI("search", "notes")
-	result.MustFail(t, "CONFIG_INVALID")
-	if result.Error == nil || !strings.Contains(result.Error.Message, "semantic search was removed") {
-		t.Fatalf("config error = %#v, want semantic search was removed", result.Error)
-	}
+	v.RunCLI("search", "Hello").MustSucceed(t)
 }
 
 func TestIntegration_LeftoverEmbeddingsDBIsUntouched(t *testing.T) {

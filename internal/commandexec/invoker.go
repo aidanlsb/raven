@@ -1,10 +1,6 @@
 package commandexec
 
-import (
-	"context"
-
-	"github.com/aidanlsb/raven/internal/commands"
-)
+import "context"
 
 // ValidateFunc can normalize or reject a request before handler dispatch.
 type ValidateFunc func(context.Context, Request) (Request, Result, bool)
@@ -67,13 +63,9 @@ func (i *Invoker) Execute(ctx context.Context, req Request) Result {
 
 	handler, ok := i.handlers.Lookup(req.CommandID)
 	if !ok {
-		message := "unknown command: " + req.CommandID
-		if removed := commands.RemovedCommandMessage(req.CommandID); removed != "" {
-			message = removed
-		}
 		return Failure(
 			"COMMAND_NOT_FOUND",
-			message,
+			"unknown command: "+req.CommandID,
 			map[string]interface{}{"command": req.CommandID},
 			"Choose a registered command and retry",
 		)
