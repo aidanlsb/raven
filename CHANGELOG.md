@@ -43,8 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `refs(...)`, `refd(...)`, and `links(...)` are removed.
   Use `contains(ref to(...))` or `at(ref to(...))` for outgoing references,
   `referenced(ref from(...))` for incoming references, and `contains(link ...)`
-  or `at(link ...)` for outgoing file and URL links. Retired predicates still
-  parse so the validator can name the replacement.
+  or `at(link ...)` for outgoing file and URL links.
 - `rvn backlinks` and `rvn outlinks` run `ref to([[id]])` and
   `ref from([[id]])`. JSON still returns reference items. `--apply` is not
   supported for `ref` queries, matching `link` queries.

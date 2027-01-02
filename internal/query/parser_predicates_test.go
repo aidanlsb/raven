@@ -1,6 +1,7 @@
 package query
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -209,15 +210,33 @@ func TestParseContainsLinkPredicate(t *testing.T) {
 	}
 }
 
-func TestParseRetiredReferencePredicates(t *testing.T) {
+func TestParseRetiredReferencePredicatesFailAsUnknown(t *testing.T) {
 	t.Parallel()
-	for _, input := range []string{
-		"type:project refs([[people/freya]])",
-		"type:project refd([[meetings/standup]])",
-		"type:project links(.ext==pdf)",
+	for _, tt := range []struct {
+		retired string
+		keyword string
+	}{
+		{"type:project refs([[people/freya]])", "refs"},
+		{"type:project refd([[meetings/standup]])", "refd"},
+		{"type:project links(.ext==pdf)", "links"},
+		{"type:project refs(trait:todo)", "refs"},
+		{"section refs(link .ext==pdf)", "refs"},
 	} {
-		if _, err := Parse(input); err != nil {
-			t.Fatalf("Parse(%q): %v", input, err)
+		unknown := strings.Replace(tt.retired, tt.keyword, "notapredicate", 1)
+		_, retiredErr := Parse(tt.retired)
+		_, unknownErr := Parse(unknown)
+		if retiredErr == nil {
+			t.Fatalf("Parse(%q) succeeded, want unknown-predicate error", tt.retired)
+		}
+		if unknownErr == nil {
+			t.Fatalf("Parse(%q) succeeded, want unknown-predicate error", unknown)
+		}
+		want := strings.Replace(unknownErr.Error(), "notapredicate", tt.keyword, 1)
+		if retiredErr.Error() != want {
+			t.Fatalf("Parse(%q) error = %q, want %q", tt.retired, retiredErr, want)
+		}
+		if !strings.Contains(retiredErr.Error(), "unexpected identifier '"+tt.keyword+"'") {
+			t.Fatalf("Parse(%q) error = %q, want generic unknown-predicate error", tt.retired, retiredErr)
 		}
 	}
 }

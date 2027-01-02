@@ -28,9 +28,6 @@ const (
 	predKindContains
 	predKindIn
 	predKindWithin
-	predKindRefs
-	predKindLinks
-	predKindRefd
 	predKindContent
 	predKindAt
 	predKindMembership
@@ -56,12 +53,6 @@ func predicateKindOf(pred Predicate) predKind {
 		return predKindIn
 	case *WithinPredicate:
 		return predKindWithin
-	case *RefsPredicate:
-		return predKindRefs
-	case *LinksPredicate:
-		return predKindLinks
-	case *RefdPredicate:
-		return predKindRefd
 	case *ContentPredicate:
 		return predKindContent
 	case *AtPredicate:
@@ -87,33 +78,10 @@ type predicateCapability struct {
 	suggestion string
 }
 
-const (
-	retiredRefsMessage     = "refs() is no longer supported"
-	retiredRefsSuggestion  = "Use contains(ref to(...)) on type and section queries, or at(ref to(...)) on trait queries"
-	retiredRefdMessage     = "refd() is no longer supported"
-	retiredRefdSuggestion  = "Use referenced(ref from(...)) on type and section queries"
-	retiredLinksMessage    = "links() is no longer supported"
-	retiredLinksSuggestion = "Use contains(link ...) on type and section queries, or at(link ...) on trait queries"
-)
-
-func retiredPredicateCapability(kind predKind) (predicateCapability, bool) {
-	switch kind {
-	case predKindRefs:
-		return predicateCapability{message: retiredRefsMessage, suggestion: retiredRefsSuggestion}, true
-	case predKindRefd:
-		return predicateCapability{message: retiredRefdMessage, suggestion: retiredRefdSuggestion}, true
-	case predKindLinks:
-		return predicateCapability{message: retiredLinksMessage, suggestion: retiredLinksSuggestion}, true
-	default:
-		return predicateCapability{}, false
-	}
-}
-
 // disallowedPredicates lists, per query root, the predicate kinds that are not
 // legal there together with the user-facing explanation. A (root, kind) pair
 // that is absent from this table is legal (subject to the finer value-level
-// checks performed elsewhere). Retired refs/refd/links predicates are rejected
-// for every root by retiredPredicateCapability.
+// checks performed elsewhere).
 var disallowedPredicates = map[QueryType]map[predKind]predicateCapability{
 	QueryTypeObject: {
 		predKindIn: {
@@ -263,9 +231,6 @@ func predicateAllowedAtRoot(root QueryType, pred Predicate) *ValidationError {
 	kind := predicateKindOf(pred)
 	if kind == predKindComposite {
 		return nil
-	}
-	if retired, ok := retiredPredicateCapability(kind); ok {
-		return &ValidationError{Message: retired.message, Suggestion: retired.suggestion}
 	}
 	if rules, ok := disallowedPredicates[root]; ok {
 		if entry, ok := rules[kind]; ok {
