@@ -19,7 +19,6 @@ import (
 	"github.com/aidanlsb/raven/internal/configsvc"
 	"github.com/aidanlsb/raven/internal/paths"
 	"github.com/aidanlsb/raven/internal/schema"
-	"github.com/aidanlsb/raven/internal/versioninfo"
 )
 
 // ServerOptions configures an MCP server from typed launch settings.
@@ -49,8 +48,13 @@ type Server struct {
 
 	sendMu     sync.Mutex
 	inFlightMu sync.Mutex
-	inFlight   map[string]context.CancelFunc
+	inFlight   map[string]*inFlightRequest
 	runWG      sync.WaitGroup
+}
+
+type inFlightRequest struct {
+	cancel    context.CancelFunc
+	cancelled bool
 }
 
 // Request represents a JSON-RPC 2.0 request.
@@ -59,6 +63,8 @@ type Request struct {
 	ID      interface{}      `json:"id,omitempty"`
 	Method  string           `json:"method"`
 	Params  *json.RawMessage `json:"params,omitempty"`
+
+	modern bool
 }
 
 // Response represents a JSON-RPC 2.0 response.
@@ -259,12 +265,24 @@ func (s *Server) handleRequest(req *Request) {
 	// Check if this is a notification (no ID means no response expected)
 	isNotification := req.ID == nil
 
+	proto, rpcErr := s.classifyRequest(req)
+	req.modern = proto.modern
+	if rpcErr != nil {
+		if isNotification {
+			return
+		}
+		s.sendRPCError(req.ID, rpcErr)
+		return
+	}
+
 	switch req.Method {
 	case "initialize":
 		s.handleInitialize(req)
 	case "initialized", "notifications/initialized":
 		// Client notification, no response needed
 		return
+	case "server/discover":
+		s.handleDiscover(req)
 	case "tools/list":
 		s.handleToolsList(req)
 	case "tools/call":
@@ -274,37 +292,42 @@ func (s *Server) handleRequest(req *Request) {
 	case "resources/read":
 		s.handleResourcesRead(req)
 	case "ping":
-		s.sendResult(req.ID, map[string]interface{}{})
+		if req.modern {
+			s.sendError(req.ID, rpcMethodNotFound, "Method not found", req.Method)
+			return
+		}
+		s.sendResult(req, map[string]interface{}{})
 	case "notifications/cancelled":
 		s.handleCancelledNotification(req)
 		return
 	default:
 		// Only send error for requests, not notifications
 		if !isNotification {
-			s.sendError(req.ID, -32601, "Method not found", req.Method)
+			s.sendError(req.ID, rpcMethodNotFound, "Method not found", req.Method)
 		}
 	}
 }
 
 func (s *Server) handleInitialize(req *Request) {
-	version := versioninfo.CurrentVersionInfoFromExecutable(s.executable).Version
 	result := map[string]interface{}{
-		"protocolVersion": "2024-11-05",
-		"capabilities": ServerCapabilities{
-			Tools:     &ToolsCapability{},
-			Resources: &ResourcesCapability{},
-		},
-		"serverInfo": ServerInfo{
-			Name:    "raven-mcp",
-			Version: version,
-		},
+		"protocolVersion": negotiateLegacyProtocolVersion(requestedInitializeVersion(req)),
+		"capabilities":    s.serverCapabilities(),
+		"serverInfo":      s.serverImplementation(),
 	}
-	s.sendResult(req.ID, result)
+	s.sendResult(req, result)
+}
+
+func (s *Server) handleDiscover(req *Request) {
+	s.sendResult(req, map[string]interface{}{
+		"supportedVersions": []string{protocolVersionModern},
+		"capabilities":      s.serverCapabilities(),
+		"instructions":      modernDiscoverInstructions(),
+	})
 }
 
 func (s *Server) handleToolsList(req *Request) {
 	tools := GenerateToolSchemas()
-	s.sendResult(req.ID, map[string]interface{}{"tools": tools})
+	s.sendResult(req, map[string]interface{}{"tools": tools})
 }
 
 func (s *Server) handleToolsCall(ctx context.Context, req *Request) {
@@ -321,13 +344,22 @@ func (s *Server) handleToolsCall(ctx context.Context, req *Request) {
 	}
 
 	result, isError := s.callToolWithContext(ctx, params.Name, params.Arguments)
-	s.sendResult(req.ID, ToolResult{
+	s.sendResult(req, ToolResult{
 		Content: []ToolContent{{Type: "text", Text: result}},
 		IsError: isError,
 	})
 }
 
 func (s *Server) dispatchToolCall(req *Request) {
+	proto, rpcErr := s.classifyRequest(req)
+	req.modern = proto.modern
+	if rpcErr != nil {
+		if req.ID != nil {
+			s.sendRPCError(req.ID, rpcErr)
+		}
+		return
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 
 	requestKey, tracked := requestIDKey(req.ID)
@@ -372,9 +404,9 @@ func (s *Server) trackInFlight(requestKey string, cancel context.CancelFunc) {
 	s.inFlightMu.Lock()
 	defer s.inFlightMu.Unlock()
 	if s.inFlight == nil {
-		s.inFlight = make(map[string]context.CancelFunc)
+		s.inFlight = make(map[string]*inFlightRequest)
 	}
-	s.inFlight[requestKey] = cancel
+	s.inFlight[requestKey] = &inFlightRequest{cancel: cancel}
 }
 
 func (s *Server) untrackInFlight(requestKey string) {
@@ -387,12 +419,32 @@ func (s *Server) untrackInFlight(requestKey string) {
 }
 
 func (s *Server) cancelInFlight(requestKey string) {
+	// Hold sendMu while marking cancelled so a response cannot slip out after
+	// the cancellation is recorded.
+	s.sendMu.Lock()
 	s.inFlightMu.Lock()
-	cancel := s.inFlight[requestKey]
+	req := s.inFlight[requestKey]
+	var cancel context.CancelFunc
+	if req != nil {
+		req.cancelled = true
+		cancel = req.cancel
+	}
 	s.inFlightMu.Unlock()
+	s.sendMu.Unlock()
 	if cancel != nil {
 		cancel()
 	}
+}
+
+func (s *Server) responseSuppressed(id interface{}) bool {
+	requestKey, ok := requestIDKey(id)
+	if !ok {
+		return false
+	}
+	s.inFlightMu.Lock()
+	defer s.inFlightMu.Unlock()
+	req := s.inFlight[requestKey]
+	return req != nil && req.cancelled
 }
 
 func requestIDKey(id interface{}) (string, bool) {
@@ -479,7 +531,7 @@ func (s *Server) handleResourcesList(req *Request) {
 	if resErr == nil {
 		result["vault_context"] = vaultContextFromResolution(res)
 	}
-	s.sendResult(req.ID, result)
+	s.sendResult(req, result)
 }
 
 func (s *Server) handleResourcesRead(req *Request) {
@@ -598,7 +650,7 @@ func (s *Server) handleResourcesRead(req *Request) {
 	if vaultCtx != nil {
 		result["vault_context"] = vaultCtx
 	}
-	s.sendResult(req.ID, result)
+	s.sendResult(req, result)
 }
 
 // vaultContextFromResolution converts an internal vaultResolution into the
@@ -825,11 +877,32 @@ func (s *Server) validateResolvedVaultPath(vaultPath string) (string, error) {
 	return resolved, nil
 }
 
-func (s *Server) sendResult(id interface{}, result interface{}) {
+func (s *Server) sendResult(req *Request, result interface{}) {
+	id := interface{}(nil)
+	if req != nil {
+		id = req.ID
+	}
+	if req != nil && req.modern {
+		modern, err := s.modernizeResult(req, result)
+		if err != nil {
+			s.sendError(id, -32603, "Internal error", err.Error())
+			return
+		}
+		result = modern
+	}
 	resp := Response{
 		JSONRPC: "2.0",
 		ID:      id,
 		Result:  result,
+	}
+	s.send(resp)
+}
+
+func (s *Server) sendRPCError(id interface{}, rpcErr *RPCError) {
+	resp := Response{
+		JSONRPC: "2.0",
+		ID:      id,
+		Error:   rpcErr,
 	}
 	s.send(resp)
 }
@@ -850,6 +923,10 @@ func (s *Server) sendError(id interface{}, code int, message, data string) {
 func (s *Server) send(v interface{}) {
 	s.sendMu.Lock()
 	defer s.sendMu.Unlock()
+
+	if resp, ok := v.(Response); ok && s.responseSuppressed(resp.ID) {
+		return
+	}
 
 	data, err := json.Marshal(v)
 	if err != nil {

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `rvn mcp serve` speaks MCP `2026-07-28`. Modern requests carry the protocol
+  version and client capabilities in `_meta`. The server implements
+  `server/discover`, returns `resultType` on results, and includes `ttlMs` and
+  `cacheScope` on `server/discover`, `tools/list`, `resources/list`, and
+  `resources/read`. Tools stay in a stable order. Clients that still send the
+  older `initialize` handshake keep working: Raven negotiates
+  `2024-11-05`, `2025-03-26`, `2025-06-18`, or `2025-11-25` and serves that
+  handshake-era dialect. The three MCP tools and their Raven behavior are
+  unchanged.
+- After `notifications/cancelled`, `rvn mcp serve` sends no response for that
+  in-flight request, including no tool error result. Concurrent requests such
+  as `ping` are still answered.
+
 ### Added
 - RQL has a `ref` root. Each row is one Raven reference mention: a body
   wikilink or a frontmatter `ref`/`ref[]` field. Rows expose `.source_id`,
