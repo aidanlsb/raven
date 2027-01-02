@@ -34,10 +34,10 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
 
 ## Choosing query vs search
 
-- `rvn query`: returns schema-aware item rows, real trait rows, or outgoing
-  link-edge rows. Use when you know the type, field names, trait names, or link
-  target/source criteria. Supports predicates and pagination; object and trait
-  queries support bulk apply.
+- `rvn query`: returns schema-aware item rows, section rows, real trait rows,
+  reference-edge rows, or outgoing link-edge rows. Use when you know the type,
+  field names, trait names, or link target/source criteria. Supports predicates
+  and pagination; object and trait queries support bulk apply.
 - `rvn search`: returns file/snippet matches ranked by relevance. Use when you
   don't yet know the right type or structural context. A search for `@todo`
   matches literal prose too; use `rvn query 'trait:todo ...'` when you need real

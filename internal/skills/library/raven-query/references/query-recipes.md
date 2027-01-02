@@ -25,6 +25,9 @@ rvn query 'type:meeting any(.with, oneof(_, type:person .team==engineering))' --
 rvn query 'section within(type:project .status==active)' --json
 rvn query 'type:project contains(trait:todo .value==todo)' --json
 rvn query 'trait:todo .value==todo within(type:project .status==active)' --json
+rvn query 'ref from(type:task) .field==owner' --json
+rvn query 'ref .resolution==missing' --json
+rvn query 'type:project contains(ref .resolution!=resolved)' --json
 ```
 
 ## Outgoing links
@@ -33,6 +36,7 @@ rvn query 'trait:todo .value==todo within(type:project .status==active)' --json
 rvn query 'type:project contains(link .ext==pdf)' --json
 rvn query 'trait:todo at(link .is_image==true)' --json
 rvn query 'link .ext==pdf within(type:project)' --json
+rvn query 'link in(type:project)' --json
 ```
 
 Use `contains(link ...)` when the results should remain source entities; use the bare

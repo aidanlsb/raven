@@ -37,6 +37,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trait-line reverse queries such as `type:person refd(trait:related)` are
   gone. Find the trait lines with `trait:related at(ref to(...))`, or filter
   the mention with `referenced(ref .field==related)`.
+- Query docs, the MCP agent guide, and the `raven-query` skill now describe
+  the `ref` root, `contains(ref ...)`, `at(ref ...)`, `referenced(ref ...)`,
+  `.field` filtering, `.resolution`, and `link in(...)`. Bumped shipped skill
+  `raven-query` to 10.
 
 ### Added
 - RQL has a `ref` root. Each row is one Raven reference mention: a body

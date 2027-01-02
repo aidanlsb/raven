@@ -64,7 +64,7 @@ For the complete root/predicate capability matrix, invoke
 raven_invoke(command="query", args={"query_string":"type:project .status==active"})
 raven_invoke(command="query", args={"query_string":"type:project sort(.title, desc)"})
 raven_invoke(command="query", args={"query_string":"trait:todo .value==todo"})
-raven_invoke(command="query", args={"query_string":"type:meeting at(ref to([[project/website]]))"})
+raven_invoke(command="query", args={"query_string":"type:meeting contains(ref to([[project/website]]))"})
 raven_invoke(command="query", args={"query_string":"type:task .project.status==active"})
 raven_invoke(command="query", args={"query_string":"type:person as $p referenced(ref from(type:task .owner==$p .status==open))"})
 raven_invoke(command="query", args={"query_string":"type:doc oneof(.project, type:project as $p referenced(ref from(type:issue .project==$p .status==open)))"})
@@ -179,9 +179,11 @@ Use `in(...)` for direct source scope. Use `trait:<name> at(link ...)` to find
 trait lines with matching links, not `link within(trait:<name>)`.
 
 The bare `ref` root returns Raven reference mentions. Filter with `to(...)`,
-`from(...)`, `in(...)`, and `within(...)`. `.resolution` is `resolved`,
-`ambiguous`, or `missing`. Examples:
+`from(...)`, `in(...)`, and `within(...)`. `.field` names a frontmatter
+`ref`/`ref[]` field and is absent on body wikilinks. `.resolution` is
+`resolved`, `ambiguous`, or `missing`. Examples:
 `ref to([[person/x]]) within(type:meeting)`,
+`ref from(type:task) .field==owner`,
 `ref .resolution==missing`,
 `type:project contains(ref .resolution!=resolved)`.
 
