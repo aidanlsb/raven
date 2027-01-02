@@ -163,7 +163,6 @@ Key flags:
 - `--type` / `-t`: filter results to a specific type
 - `--limit` / `-n`: maximum results (default 20)
 - `--offset`: number of matches to skip
-- `--mode`: `keyword`, `semantic`, or `hybrid`
 - `--filter`: an RQL query or saved query name; search only the text of what it returns
 
 #### Search within query results
@@ -183,28 +182,7 @@ single lines, so the filter must return objects or sections; a `trait:` or
 `link` query fails with `INVALID_INPUT`. To search notes that contain a trait,
 wrap it: `--filter 'type:meeting contains(trait:todo)'`.
 
-`--filter` works with `--type` and with every `--mode`.
-
-#### Semantic search
-
-If `raven.yaml` sets [`search.embeddings`](configuration.md#search), search
-adds semantic search.
-
-```bash
-rvn search "how do we decide pricing"                  # Hybrid (default)
-rvn search "how do we decide pricing" --mode semantic  # Semantic only
-rvn search '"team meeting"' --mode keyword             # Keyword only
-```
-
-Semantic search ignores quotes, `NOT`, and `*`. Use `--mode keyword` when you
-need that syntax.
-
-If the embedding provider is down, a search without `--mode` falls back to
-keywords and warns you. A search with `--mode semantic` or `--mode hybrid` fails.
-
-Search embeds only the query. After notes change, run `rvn embed` so semantic
-matches stay current. If some text has no vector, search warns with
-`EMBEDDINGS_INCOMPLETE`.
+`--filter` works with `--type`.
 
 ### `rvn backlinks`
 
@@ -683,22 +661,6 @@ Manual `rvn reindex` is still the right tool after:
 rvn reindex                                      # Incremental (changed files only)
 rvn reindex --full                               # Complete rebuild of .raven/index.db
 rvn reindex --dry-run                            # Show what would be reindexed
-```
-
-Reindex never contacts an embedding endpoint and never writes
-`.raven/embeddings.db`. After content or schema changes, run `rvn embed` when
-`search.embeddings` is configured.
-
-### `rvn embed`
-
-Refresh semantic-search vectors in `.raven/embeddings.db`. Run this after
-`rvn reindex` when `raven.yaml` sets `search.embeddings`. Incremental embed
-reuses vectors whose content hash and model already exist, embeds only new or
-changed text, and prunes stale rows.
-
-```bash
-rvn embed                                        # Embed missing or changed text
-rvn embed --full                                 # Rebuild .raven/embeddings.db
 ```
 
 Applied Raven mutations are guarded by a disposable changed-file journal at

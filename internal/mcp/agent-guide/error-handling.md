@@ -100,23 +100,7 @@ Retry the original command only after reindex succeeds. `reindex` uses
 wipe-and-rebuild for index schema upgrades; `dry-run` reports the required work
 without replacing the on-disk index.
 
-## 9. Embedding failures
-
-These apply only to vaults that use, or are asked to use, `search.embeddings`:
-
-- `EMBEDDINGS_NOT_CONFIGURED`: a search named `semantic` or `hybrid`, but the vault
-  has no `search.embeddings.endpoint`. Retry with `mode` set to `keyword`, or
-  without `mode`.
-- `EMBEDDING_FAILED`: the endpoint failed, or the vault has no embeddings yet. Read
-  the suggestion. Use `mode` `keyword` if you need an answer now.
-- `EMBEDDINGS_UNAVAILABLE` warning: the endpoint failed. Search returned keyword
-  matches only, or `embed` left some text without embeddings.
-- `EMBEDDINGS_INCOMPLETE` warning: some text has no usable embedding, so matches by
-  meaning may be missing. This includes a provider model or dimension change.
-  Run `embed`, or `embed` with `full` if the warning says so. `full` embeds
-  the whole vault again, which can cost money, so ask the user first.
-
-## 10. Trait update failures
+## 9. Trait update failures
 
 - `TRAIT_NOT_FOUND`: the named trait is not in `schema.yaml`, or a trait ID
   target is gone from the index. For the old two-argument form
@@ -132,7 +116,7 @@ These apply only to vaults that use, or are asked to use, `search.embeddings`:
   `heading`, or `blank`. Use a different body line, or a section/object ref to
   insert a new trait line.
 
-## 11. Recovery loop for check/repair tasks
+## 10. Recovery loop for check/repair tasks
 
 ```text
 raven_invoke(command="check")

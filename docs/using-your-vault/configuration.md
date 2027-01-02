@@ -320,57 +320,6 @@ entry back to its mirrored path after an explicit `--confirm`, and
 available if `behavior` is later changed to `permanent`. The configured trash
 directory is always excluded from managed content indexing.
 
-### `search`
-
-`search.embeddings` turns on semantic search. Without it, `rvn search` is
-keyword only.
-
-```yaml
-search:
-  embeddings:
-    endpoint: http://localhost:8080/v1
-    api_key_env: EMBEDDING_API_KEY
-```
-
-| Key | Type | Default | Notes |
-|-----|------|---------|-------|
-| `endpoint` | string | required | Base URL of an embedding service. Raven posts to `<endpoint>/embeddings` |
-| `api_key_env` | string | unset | Name of the environment variable that holds the API key. Do not put the key itself in `raven.yaml`. Unset means Raven sends no `Authorization` header |
-
-The endpoint must accept this request:
-
-```json
-{"input": ["..."], "input_type": "query"}
-```
-
-`input_type` is `query` for a search string and `document` for note text. The
-response must include an opaque `model` identity and one embedding per input:
-
-```json
-{"model": "example-embed", "data": [{"index": 0, "embedding": [0.01, 0.02]}]}
-```
-
-Raven stores that `model` string with each vector in `.raven/embeddings.db`. If
-the provider later returns a different identity or a different vector length,
-Raven does not mix the old and new vectors. Run `rvn embed` so the vault is
-embedded again.
-
-**Privacy.** Raven sends the text of your notes and your search queries to the
-endpoint. A local endpoint keeps that text on your machine. A hosted endpoint
-receives all of it. Check this block before you open a vault that someone else
-configured, because it decides where note text and the named API key go.
-
-After you add or change this block, run `rvn reindex` and then `rvn embed`. The
-first embed can be slow. Later `rvn embed` runs reuse vectors whose content hash
-and model already exist, and send only new or changed text to the endpoint.
-
-`rvn embed --full` discards `.raven/embeddings.db` and embeds the whole vault
-again. `rvn reindex --full` rebuilds the index and leaves cached vectors in
-place. Raven creates `.raven/embeddings.db` only when you run `rvn embed`.
-
-Raven embeds the type, name, body, and the `string`, `enum`, and `ref` fields of
-each note. It leaves out other field types and keys the schema does not define.
-
 ### `queries`
 
 Saved query registry used by `rvn query <name>`.

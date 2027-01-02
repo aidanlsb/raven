@@ -18,6 +18,17 @@ func TestExecuteToolDirectUnknownTool(t *testing.T) {
 	}
 }
 
+func TestExecuteToolDirectEmbedRemoved(t *testing.T) {
+	t.Parallel()
+	_, err := ExecuteToolDirect("", "embed", nil)
+	if err == nil {
+		t.Fatal("expected unknown command error for removed embed")
+	}
+	if !strings.Contains(err.Error(), "semantic search was removed") {
+		t.Fatalf("expected semantic search was removed, got: %v", err)
+	}
+}
+
 func TestExecuteToolDirectUpsertRemoved(t *testing.T) {
 	t.Parallel()
 	_, err := ExecuteToolDirect("", "upsert", nil)

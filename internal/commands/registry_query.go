@@ -434,27 +434,10 @@ Use --filter with an RQL query or saved query name to search only the text of
 what that query returns. Object results cover the whole note, sections
 included. Section results cover the section and its subsections. The filter
 must return objects or sections; trait and link queries fail with
-INVALID_INPUT. Results keep their usual shape, and --filter works in every
-mode.
+INVALID_INPUT. Results keep their usual shape.
 JSON includes total, returned, offset, limit, and has_more (plus next_offset
 when has_more is true), the same pagination contract as query. Page with
 --limit/--offset.
-
-Semantic search: when raven.yaml sets search.embeddings, search is hybrid by
-default, merging keyword and semantic matches. Use --mode to choose:
-- keyword: full-text matches only. Use it for exact phrases, boolean operators,
-  and prefix queries, because semantic matches ignore that syntax.
-- semantic: the 100 closest notes and sections.
-- hybrid: both, merged by rank.
-
-A mode you name either runs or fails: EMBEDDINGS_NOT_CONFIGURED when the vault
-has no embedding endpoint, EMBEDDING_FAILED when the endpoint fails or the vault
-has no embeddings yet. Run rvn embed after reindex to refresh vectors. Without
---mode, those failures fall back to keyword search with an
-EMBEDDINGS_UNAVAILABLE or EMBEDDINGS_INCOMPLETE warning. With
-embeddings configured, JSON reports the mode that ran. Semantic and hybrid items add score (higher is better); rank is
-null for semantic-only matches. Scores are not comparable between
-modes or models.
 
 In an interactive terminal, bare 'rvn search' launches Raven's picker over
 indexed files. Non-interactive use still requires a query string.` + barePickerInsertModeHelp,
@@ -467,11 +450,9 @@ indexed files. Non-interactive use still requires a query string.` + barePickerI
 			{Name: "offset", Description: "Number of matches to skip before returning results", Type: FlagTypeInt},
 			{Name: "type", Short: "t", Description: "Filter by object type", Type: FlagTypeString},
 			{Name: "filter", Description: "RQL query or saved query name; search only the text of the objects or sections it returns", Type: FlagTypeString, Examples: []string{"type:meeting contains(ref to([[project/website]]))", "active-projects"}},
-			{Name: "mode", Description: "Search mode: keyword, semantic, or hybrid (default: hybrid when search.embeddings is configured, otherwise keyword)", Type: FlagTypeString, Examples: []string{"keyword", "semantic", "hybrid"}},
 		},
 		Examples: []string{
 			"rvn search \"meeting notes\" --json",
-			"rvn search \"how do we decide pricing\" --mode semantic --json",
 			"rvn search \"project*\" --type project --json",
 			"rvn search \"pricing\" --filter 'type:meeting contains(ref to([[project/website]]))' --json",
 			"rvn search '\"world tree\"' --limit 5 --json",

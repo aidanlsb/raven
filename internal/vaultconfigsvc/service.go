@@ -1,8 +1,6 @@
 package vaultconfigsvc
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/aidanlsb/raven/internal/codes"
@@ -32,14 +30,6 @@ type DeletionInfo struct {
 	TrashDir string `json:"trash_dir"`
 }
 
-// EmbeddingsInfo is a view of the effective search.embeddings configuration.
-type EmbeddingsInfo struct {
-	Endpoint        string `json:"endpoint"`
-	APIKeyEnv       string `json:"api_key_env,omitempty"`
-	Database        string `json:"database"`
-	DatabasePresent bool   `json:"database_present"`
-}
-
 // ShowResult contains the full vault configuration summary.
 type ShowResult struct {
 	ConfigPath             string          `json:"config_path"`
@@ -50,7 +40,6 @@ type ShowResult struct {
 	Directories            DirectoriesInfo `json:"directories"`
 	Capture                CaptureInfo     `json:"capture"`
 	Deletion               DeletionInfo    `json:"deletion"`
-	Embeddings             *EmbeddingsInfo `json:"embeddings,omitempty"`
 	QueriesCount           int             `json:"queries_count"`
 	ProtectedPrefixes      []string        `json:"protected_prefixes"`
 	ProtectedPrefixesCount int             `json:"protected_prefixes_count"`
@@ -138,15 +127,6 @@ func Show(rt *vaultruntime.Runtime) (*ShowResult, error) {
 	directories := showDirectories(cfg)
 	capture := cfg.GetCaptureConfig()
 	deletion := cfg.GetDeletionConfig()
-	var embeddings *EmbeddingsInfo
-	if embeddingsCfg := cfg.GetEmbeddingsConfig(); embeddingsCfg != nil {
-		embeddings = &EmbeddingsInfo{
-			Endpoint:        embeddingsCfg.Endpoint,
-			APIKeyEnv:       embeddingsCfg.APIKeyEnv,
-			Database:        ".raven/embeddings.db",
-			DatabasePresent: embeddingsDatabasePresent(rt.VaultPath),
-		}
-	}
 	return &ShowResult{
 		ConfigPath:             configPath,
 		Exists:                 exists,
@@ -156,7 +136,6 @@ func Show(rt *vaultruntime.Runtime) (*ShowResult, error) {
 		Directories:            directories,
 		Capture:                CaptureInfo{Destination: capture.Destination, Heading: capture.Heading},
 		Deletion:               DeletionInfo{Behavior: deletion.Behavior, TrashDir: deletion.TrashDir},
-		Embeddings:             embeddings,
 		QueriesCount:           len(cfg.Queries),
 		ProtectedPrefixes:      protected,
 		ProtectedPrefixesCount: len(protected),
@@ -165,11 +144,6 @@ func Show(rt *vaultruntime.Runtime) (*ShowResult, error) {
 		ProtectedPrefixesUsed:  len(protected) > 0,
 		ExcludeUsed:            len(exclude) > 0,
 	}, nil
-}
-
-func embeddingsDatabasePresent(vaultPath string) bool {
-	_, err := os.Stat(filepath.Join(vaultPath, ".raven", "embeddings.db"))
-	return err == nil
 }
 
 // GetDirectories returns the directories configuration view and metadata.

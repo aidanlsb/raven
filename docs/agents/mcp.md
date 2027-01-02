@@ -467,19 +467,6 @@ Use dedicated vault-config commands for supported `raven.yaml` settings instead 
 }
 ```
 
-When the vault configures `search.embeddings`, search is hybrid by default. Pass
-`mode` to pick `keyword`, `semantic`, or `hybrid`:
-
-```json
-{
-  "command": "search",
-  "args": {
-    "query": "how do we decide pricing",
-    "mode": "semantic"
-  }
-}
-```
-
 Pass `filter` an RQL query or saved query name to search only the text of the
 objects or sections it returns:
 
@@ -728,7 +715,7 @@ write it delegates to.
 4. Use `edit` only for content markdown files; use dedicated commands for `raven.yaml`, `schema.yaml`, and templates.
 5. Single-object writes apply immediately (`dry-run` to preview); bulk and query-driven mutations stay preview-first and need `confirm`. Read `meta.mutation.phase` (`applied`/`preview`) to confirm whether a write happened.
 6. Copy external non-Markdown files into the vault directly; use `move` for in-vault relocation so file links are rewritten.
-7. Index-backed reads refresh out-of-band Markdown edits automatically. Reindex after schema-level structural changes, non-Markdown copies, or when `auto_reindex` is false. When `search.embeddings` is configured, run `embed` after reindex to refresh `.raven/embeddings.db`.
+7. Index-backed reads refresh out-of-band Markdown edits automatically. Reindex after schema-level structural changes, non-Markdown copies, or when `auto_reindex` is false.
 8. Treat `raven_describe` as the authority for argument shape.
 
 ## Related resources

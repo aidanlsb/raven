@@ -17,7 +17,8 @@ package indexschema
 // v17: Folded field_refs into refs with nullable field_name and shared resolution_status
 // v18: Added chunks and embeddings tables for semantic search
 // v19: Moved vectors out of the index into .raven/embeddings.db
-const CurrentDBVersion = 19
+// v20: Removed chunks; semantic search is gone
+const CurrentDBVersion = 20
 
 // ConnectionPragmasSQL applies SQLite performance settings. journal_mode=WAL
 // is persistent; the rest are per-connection and must be reapplied on every open.
@@ -159,21 +160,6 @@ const schemaTablesSQL = `
 		ext TEXT NOT NULL,
 		normalized_key TEXT NOT NULL
 	);
-
-	-- Text units for semantic search. Rows exist whether or not embeddings are
-	-- configured, so enabling them needs no reparse. body_offset is the byte
-	-- offset in text where the note's own words start, after any heading path.
-	CREATE TABLE IF NOT EXISTS chunks (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		scope_id TEXT NOT NULL,
-		file_object_id TEXT NOT NULL,
-		file_path TEXT NOT NULL,
-		title TEXT NOT NULL,
-		file_title TEXT NOT NULL,
-		text TEXT NOT NULL,
-		body_offset INTEGER NOT NULL,
-		hash TEXT NOT NULL
-	);
 `
 
 // AdditiveIndexesSQL creates indexes added without a version bump. They only
@@ -207,9 +193,6 @@ const schemaIndexesSQL = `
 	CREATE INDEX IF NOT EXISTS idx_refs_field_target ON refs(field_name, target_id) WHERE field_name IS NOT NULL;
 	CREATE INDEX IF NOT EXISTS idx_refs_field_raw ON refs(field_name, target_raw) WHERE field_name IS NOT NULL;
 	CREATE INDEX IF NOT EXISTS idx_refs_status ON refs(resolution_status);
-
-	CREATE INDEX IF NOT EXISTS idx_chunks_file ON chunks(file_path);
-	CREATE INDEX IF NOT EXISTS idx_chunks_hash ON chunks(hash);
 
 	CREATE INDEX IF NOT EXISTS idx_links_source ON links(source_id);
 	CREATE INDEX IF NOT EXISTS idx_links_file ON links(file_path);

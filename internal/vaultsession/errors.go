@@ -26,7 +26,11 @@ func mapSetupError(err error) error {
 	if errors.As(err, &setupErr) {
 		switch setupErr.Stage {
 		case vaultruntime.StageConfig:
-			return svcerr.Wrap(codes.ErrConfigInvalid, "failed to load raven.yaml", setupErr.Err).
+			message := "failed to load raven.yaml"
+			if setupErr.Err != nil {
+				message = fmt.Sprintf("failed to load raven.yaml: %v", setupErr.Err)
+			}
+			return svcerr.Wrap(codes.ErrConfigInvalid, message, setupErr.Err).
 				WithSuggestion("Fix raven.yaml and try again")
 		case vaultruntime.StageSchema:
 			return svcerr.Wrap(codes.ErrSchemaInvalid, "failed to load schema", setupErr.Err).

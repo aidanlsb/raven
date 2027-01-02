@@ -25,9 +25,6 @@ type SearchMatchItem struct {
 	LineEnd        *int
 	DirectLineEnd  *int
 	SubtreeLineEnd *int
-	// Score is set for semantic and hybrid search only.
-	Score        *float64
-	SemanticOnly bool
 }
 
 // MarshalJSON reproduces the legacy search-result item shape: object matches
@@ -40,12 +37,6 @@ func (m SearchMatchItem) MarshalJSON() ([]byte, error) {
 		"file_path": m.FilePath,
 		"snippet":   m.Snippet,
 		"rank":      m.Rank,
-	}
-	if m.SemanticOnly {
-		out["rank"] = nil
-	}
-	if m.Score != nil {
-		out["score"] = *m.Score
 	}
 	if m.IsSection {
 		out["is_section"] = true
@@ -60,17 +51,13 @@ func (m SearchMatchItem) MarshalJSON() ([]byte, error) {
 
 // SearchResult is the success payload for the `search` command.
 type SearchResult struct {
-	Query string `json:"query"`
-	// Mode is the search that ran, which is "keyword" when a hybrid search
-	// fell back. It is empty in vaults without embeddings, where keyword search
-	// is the only mode.
-	Mode  string            `json:"mode,omitempty"`
+	Query string            `json:"query"`
 	Items []SearchMatchItem `json:"items"`
 	querysvc.Pagination
 }
 
 // SearchPayload maps index search hits onto the stable search envelope.
-func SearchPayload(query, mode string, matches []model.SearchMatch, total, offset, limit int) SearchResult {
+func SearchPayload(query string, matches []model.SearchMatch, total, offset, limit int) SearchResult {
 	items := make([]SearchMatchItem, len(matches))
 	for i, match := range matches {
 		items[i] = SearchMatchItem{
@@ -80,9 +67,6 @@ func SearchPayload(query, mode string, matches []model.SearchMatch, total, offse
 			Snippet:   match.Snippet,
 			Rank:      match.Rank,
 			IsSection: match.IsSection,
-
-			Score:        match.Score,
-			SemanticOnly: match.SemanticOnly,
 		}
 		if match.IsSection {
 			items[i].FileObjectID = match.FileObjectID
@@ -94,7 +78,6 @@ func SearchPayload(query, mode string, matches []model.SearchMatch, total, offse
 	}
 	return SearchResult{
 		Query:      query,
-		Mode:       mode,
 		Items:      items,
 		Pagination: querysvc.NewPagination(total, len(items), offset, limit),
 	}
@@ -455,13 +438,11 @@ type StatsRevision struct {
 
 // StatsPayload is the success payload for `vault stats`.
 type StatsPayload struct {
-	FileCount         int            `json:"file_count"`
-	ObjectCount       int            `json:"object_count"`
-	RefCount          int            `json:"ref_count"`
-	Revision          *StatsRevision `json:"revision,omitempty"`
-	TraitCount        int            `json:"trait_count"`
-	EmbeddingsDB      string         `json:"embeddings_db,omitempty"`
-	EmbeddingsPresent *bool          `json:"embeddings_present,omitempty"`
+	FileCount   int            `json:"file_count"`
+	ObjectCount int            `json:"object_count"`
+	RefCount    int            `json:"ref_count"`
+	Revision    *StatsRevision `json:"revision,omitempty"`
+	TraitCount  int            `json:"trait_count"`
 }
 
 func (r *StatsResult) Payload() StatsPayload {
@@ -474,7 +455,5 @@ func (r *StatsResult) Payload() StatsPayload {
 	if r.Revision.Generation != "" {
 		payload.Revision = &StatsRevision{Counter: r.Revision.Counter, Generation: r.Revision.Generation}
 	}
-	payload.EmbeddingsDB = r.EmbeddingsDB
-	payload.EmbeddingsPresent = r.EmbeddingsPresent
 	return payload
 }

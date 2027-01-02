@@ -78,6 +78,29 @@ func TestRegistryGeneratedSubtreesMatchRegistryAndHandlers(t *testing.T) {
 	}
 }
 
+func TestRemovedEmbedCommandIsAbsent(t *testing.T) {
+	t.Parallel()
+
+	if _, ok := findCommandByPath(rootCmd, "embed"); ok {
+		t.Fatal("removed embed command is still registered")
+	}
+	if _, ok := commands.EffectiveMeta("embed"); ok {
+		t.Fatal("removed embed command is still in the registry")
+	}
+	handlers := commandexec.NewHandlerRegistry()
+	commandimpl.RegisterAll(handlers)
+	if _, ok := handlers.Lookup("embed"); ok {
+		t.Fatal("removed embed handler is still registered")
+	}
+	search, ok := findCommandByPath(rootCmd, "search")
+	if !ok {
+		t.Fatal("search command is missing")
+	}
+	if search.Flags().Lookup("mode") != nil {
+		t.Fatal("search still exposes retired --mode flag")
+	}
+}
+
 func TestRemovedAssetCommandIsAbsent(t *testing.T) {
 	t.Parallel()
 

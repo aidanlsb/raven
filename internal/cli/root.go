@@ -129,7 +129,7 @@ func Execute() error {
 	restoreSilence := applyCommandSilence(rootCmd, jsonRequested)
 	defer restoreSilence()
 
-	return emitJSONErrorEnvelope(jsonRequested, rootCmd.Execute())
+	return emitJSONErrorEnvelope(jsonRequested, commands.RemovedCLICommandError(rootCmd.Execute()))
 }
 
 func applyCommandSilence(cmd *cobra.Command, jsonRequested bool) func() {

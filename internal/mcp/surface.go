@@ -95,7 +95,7 @@ func (s *Server) callCompactDescribe(args map[string]interface{}) (string, bool)
 	if !ok {
 		return errorEnvelope(
 			"COMMAND_NOT_FOUND",
-			fmt.Sprintf("unknown command: %s", commandRef),
+			unknownMCPCommandMessage(commandRef),
 			"Call raven_discover to find available commands",
 			map[string]interface{}{"command": commandRef},
 		), true
@@ -158,7 +158,7 @@ func (s *Server) callCompactInvokeWithContext(ctx context.Context, args map[stri
 		}
 		return errorEnvelope(
 			"COMMAND_NOT_FOUND",
-			fmt.Sprintf("unknown command: %s", commandRef),
+			unknownMCPCommandMessage(commandRef),
 			"Call raven_discover to find available commands",
 			map[string]interface{}{"command": commandRef},
 		), true
@@ -408,6 +408,13 @@ func invokeWrapperValidationErrorEnvelope(contract commandContract, issues []val
 			"schema_hash":    contract.SchemaHash,
 		},
 	)
+}
+
+func unknownMCPCommandMessage(commandRef string) string {
+	if removed := commands.RemovedCommandMessage(commandRef); removed != "" {
+		return removed
+	}
+	return fmt.Sprintf("unknown command: %s", commandRef)
 }
 
 func commandValidationErrorEnvelope(contract commandContract, rawArgs map[string]interface{}, issues []validationIssue) string {

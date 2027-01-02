@@ -107,9 +107,7 @@ operation interrupted before its paths were known triggers one full vault scan.
 
 Use --full to force a complete rebuild of the entire index.
 
-Reindex updates .raven/index.db only. It never contacts an embedding endpoint
-and never writes .raven/embeddings.db. After content changes, run rvn embed
-when search.embeddings is configured.
+Reindex updates .raven/index.db only.
 
 JSON output includes revision {generation, counter}. Generation is minted
 when the index is built from scratch. Counter is bumped with every
@@ -133,40 +131,6 @@ on-disk index.`,
 		Flags: []FlagMeta{
 			{Name: "full", Description: "Force full reindex of all files (default is incremental)", Type: FlagTypeBool},
 			{Name: "dry-run", Description: "Show what would be reindexed without doing it", Type: FlagTypeBool},
-		},
-	},
-	"embed": {
-		Name:        "embed",
-		Description: "Refresh semantic-search vectors in .raven/embeddings.db",
-		LongDesc: `Embeds indexed vault text when raven.yaml sets search.embeddings.endpoint.
-
-Vectors live in .raven/embeddings.db, keyed by content hash and the provider's
-opaque model identity. Incremental embed reuses vectors whose (content_hash,
-model) already exist, sends only new or changed texts to the endpoint, and
-prunes stale rows. If the provider changes that identity or the vector length,
-embed writes vectors for the new identity instead of mixing incompatible ones.
-
-Use --full to discard .raven/embeddings.db and embed the whole vault again.
-That can be slow on a local endpoint and costs money on a hosted one.
-
-embed does not rebuild .raven/index.db. Run rvn reindex first when the index
-is stale. Batches are saved as they finish, so running embed again resumes an
-interrupted pass. If the provider fails, the command still succeeds with an
-EMBEDDINGS_UNAVAILABLE warning, and keyword search is unaffected. JSON reports
-{model, cached, embedded, missing, full}.
-
-Vaults without search.embeddings fail with EMBEDDINGS_NOT_CONFIGURED. Raven
-does not create .raven/embeddings.db until embed runs.`,
-		Examples: []string{
-			"rvn embed --json",
-			"rvn embed --full --json",
-		},
-		Flags: []FlagMeta{
-			{Name: "full", Description: "Rebuild .raven/embeddings.db from scratch", Type: FlagTypeBool},
-		},
-		UseCases: []string{
-			"Embed new or changed vault text for semantic search",
-			"Rebuild the embeddings cache after a provider model change",
 		},
 	},
 	"check": {
