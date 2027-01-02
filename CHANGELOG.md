@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Use `contains(ref to(...))` or `at(ref to(...))` for outgoing references,
   `referenced(ref from(...))` for incoming references, and `contains(link ...)`
   or `at(link ...)` for outgoing file and URL links.
+  Query docs, the MCP agent guide, and the `raven-query` skill no longer
+  describe retired forms or name replacements. Bumped shipped skill
+  `raven-query` to 8.
 - `rvn backlinks` and `rvn outlinks` run `ref to([[id]])` and
   `ref from([[id]])`. JSON still returns reference items. `--apply` is not
   supported for `ref` queries, matching `link` queries.

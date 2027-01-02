@@ -63,7 +63,7 @@ Section roots inspect the complete section subtree. Trait roots use
 - Scalar membership: `oneof(.field, [a,b,"quoted",[[target]]])`
 - Query membership: `oneof(.project, type:project .status==active)`
 
-Values can be bare identifiers, quoted strings, or wikilink references. `.field==*` is not supported; use `exists(.field)`.
+Values can be bare identifiers, quoted strings, or wikilink references.
 
 ## String predicates
 
