@@ -21,7 +21,7 @@ func run(args []string) error {
 	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
 	checkOnly := fs.Bool("check", false, "validate the fixture vault and cases; do not call a model")
 	out := fs.String("out", "", "JSONL report path (default eval/out/report.jsonl)")
-	modes := fs.String("modes", "files,keyword,semantic", "comma-separated modes: files, keyword, semantic")
+	modes := fs.String("modes", "files,keyword", "comma-separated modes: files, keyword")
 	rvnPath := fs.String("rvn", "", "path to the rvn binary")
 	resume := fs.Bool("resume", false, "skip cases already present in the report")
 	regrade := fs.Bool("regrade", false, "re-grade an existing report against the current cases; do not call the agent")
@@ -34,17 +34,16 @@ func run(args []string) error {
 		return err
 	}
 	opts := eval.Options{
-		RepoRoot:           root,
-		VaultSrc:           filepath.Join(root, "eval", "vault"),
-		CasesPath:          filepath.Join(root, "eval", "cases.yaml"),
-		ReferenceDatePath:  filepath.Join(root, "eval", "REFERENCE_DATE"),
-		OutPath:            *out,
-		Modes:              splitModes(*modes),
-		ExternalCmd:        os.Getenv("EVAL_AGENT_CMD"),
-		EmbeddingsEndpoint: strings.TrimSpace(os.Getenv("EVAL_EMBEDDINGS_ENDPOINT")),
-		Model:              strings.TrimSpace(os.Getenv("EVAL_AGENT_NAME")),
-		Resume:             *resume,
-		Progress:           os.Stderr,
+		RepoRoot:          root,
+		VaultSrc:          filepath.Join(root, "eval", "vault"),
+		CasesPath:         filepath.Join(root, "eval", "cases.yaml"),
+		ReferenceDatePath: filepath.Join(root, "eval", "REFERENCE_DATE"),
+		OutPath:           *out,
+		Modes:             splitModes(*modes),
+		ExternalCmd:       os.Getenv("EVAL_AGENT_CMD"),
+		Model:             strings.TrimSpace(os.Getenv("EVAL_AGENT_NAME")),
+		Resume:            *resume,
+		Progress:          os.Stderr,
 	}
 	if opts.OutPath == "" {
 		opts.OutPath = filepath.Join(root, "eval", "out", "report.jsonl")

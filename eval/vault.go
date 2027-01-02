@@ -81,24 +81,6 @@ func copyFile(src, dest string) error {
 	return err
 }
 
-// WriteEmbeddingsConfig appends a Magpie embeddings endpoint to the copied vault.
-func WriteEmbeddingsConfig(vaultPath, endpoint string) error {
-	path := filepath.Join(vaultPath, "raven.yaml")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	var b strings.Builder
-	b.Write(data)
-	if !strings.HasSuffix(string(data), "\n") {
-		b.WriteByte('\n')
-	}
-	b.WriteString("\nsearch:\n  embeddings:\n    endpoint: ")
-	b.WriteString(endpoint)
-	b.WriteByte('\n')
-	return os.WriteFile(path, []byte(b.String()), 0o644)
-}
-
 // LoadReferenceDate reads the pinned YYYY-MM-DD date.
 func LoadReferenceDate(path string) (string, error) {
 	data, err := os.ReadFile(path)

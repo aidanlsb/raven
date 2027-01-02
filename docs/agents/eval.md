@@ -1,8 +1,7 @@
 # Agent eval suite
 
 The eval suite measures whether an agent can answer vault questions, and what
-that costs. It also compares three retrieval setups so you can see whether
-semantic search earns its place.
+that costs. It compares a files-only setup with keyword search through `rvn`.
 
 The suite lives under `eval/`. `make test` checks the fixture and grader. The
 agent run is `make eval`, which CI does not call.
@@ -41,17 +40,14 @@ RQL-answerable steps of multi-hop cases.
 
 ## Modes
 
-The runner copies the vault and asks the same questions in three modes:
+The runner copies the vault and asks the same questions in two modes:
 
 1. **files.** The agent may list, read, and grep Markdown. `rvn` is not
    available.
 2. **keyword.** The agent may also call `rvn query`, `rvn search --mode keyword`,
    `rvn read`, `rvn backlinks`, `rvn outlinks`, and `rvn objects`.
-3. **semantic.** Same `rvn` tools, with search left on its default hybrid mode.
-   Semantic search uses Magpie. Set `EVAL_EMBEDDINGS_ENDPOINT` if Magpie is not
-   at `http://127.0.0.1:8182/v1`. The suite sends no API key.
 
-In keyword and semantic modes, `rvn` is pinned to the temporary vault copy.
+In keyword mode, `rvn` is pinned to the temporary vault copy.
 The runner gives the agent an isolated Raven config and an `rvn` wrapper that
 always passes that vault path. The host's default vault is not used. Before
 the first question, the runner asks the same wrapper which vault is current
@@ -80,7 +76,7 @@ The runner sets:
 | `EVAL_VAULT_PATH` | Absolute path of the temporary vault copy |
 | `EVAL_QUESTION` | The plain-language question |
 | `EVAL_REFERENCE_DATE` | Pinned date, `2026-03-18` |
-| `EVAL_MODE` | `files`, `keyword`, or `semantic` |
+| `EVAL_MODE` | `files` or `keyword` |
 | `EVAL_PROMPT` | Question, date, and tool rules, with no answer key |
 | `EVAL_RVN` | Path to the pinned `rvn` wrapper, or empty in files mode |
 
@@ -164,14 +160,6 @@ Build `rvn`, set a local agent command, and run the suite:
 make build
 export EVAL_AGENT_CMD='python3 my_agent.py'
 # optional: export EVAL_AGENT_NAME=my-agent
-make eval
-```
-
-To include semantic mode, start Magpie and leave the default endpoint, or set
-it:
-
-```bash
-export EVAL_EMBEDDINGS_ENDPOINT=http://127.0.0.1:8182/v1
 make eval
 ```
 

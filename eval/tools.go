@@ -11,9 +11,8 @@ import (
 )
 
 const (
-	ModeFiles    = "files"
-	ModeKeyword  = "keyword"
-	ModeSemantic = "semantic"
+	ModeFiles   = "files"
+	ModeKeyword = "keyword"
 )
 
 // ToolSpec describes one vault tool. External agents bring their own tools;
@@ -106,10 +105,7 @@ func (t Toolset) Specs() []ToolSpec {
 }
 
 func (t Toolset) searchHelp() string {
-	if t.Mode == ModeSemantic {
-		return "Search vault text with rvn search. Semantic search is available; default hybrid mode is used."
-	}
-	return "Search vault text with rvn search --mode keyword. Semantic search is not available in this mode."
+	return "Search vault text with rvn search --mode keyword."
 }
 
 // Call runs one tool and returns text for the model.
@@ -135,10 +131,7 @@ func (t Toolset) Call(name string, args map[string]any) (string, error) {
 		if t.Mode == ModeFiles {
 			return "", fmt.Errorf("rvn is not available in files mode")
 		}
-		cmdArgs := []string{"search", stringArg(args, "query"), "--json", "--vault-path", t.VaultPath}
-		if t.Mode == ModeKeyword {
-			cmdArgs = append(cmdArgs, "--mode", "keyword")
-		}
+		cmdArgs := []string{"search", stringArg(args, "query"), "--json", "--vault-path", t.VaultPath, "--mode", "keyword"}
 		return t.runRvn(cmdArgs...)
 	case "rvn_read":
 		if t.Mode == ModeFiles {

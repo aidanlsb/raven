@@ -51,8 +51,6 @@ func AgentPrompt(question, referenceDay, mode string) (system, user string) {
 		b.WriteString("Mode: files only. You may list, read, and grep Markdown files. rvn is not available.\n")
 	case ModeKeyword:
 		b.WriteString("Mode: rvn with keyword search. You may use rvn query, search, read, backlinks, outlinks, and objects. Search is keyword-only. rvn is already pinned to this vault.\n")
-	case ModeSemantic:
-		b.WriteString("Mode: rvn with semantic search. You may use rvn query, search, read, backlinks, outlinks, and objects. Search can use meaning as well as keywords. rvn is already pinned to this vault.\n")
 	}
 	b.WriteString("When finished, reply with JSON only:\n")
 	b.WriteString(`{"answer":"...","sources":["type/doc/example.md"],"abstain":false}` + "\n")

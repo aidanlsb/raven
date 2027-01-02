@@ -20,7 +20,7 @@ func TestSummarizeAndJSONL(t *testing.T) {
 	records := []Record{
 		{GitSHA: "abc", Model: "m", Mode: ModeKeyword, CaseID: "a", Category: CategoryStructured, Pass: true, HasRQL: true, UsedRQL: boolPtr(true), ToolCalls: intPtr(2), InputTokens: intPtr(10), OutputTokens: intPtr(4), WallMS: 100},
 		{GitSHA: "abc", Model: "m", Mode: ModeKeyword, CaseID: "b", Category: CategoryAbstention, Pass: false, WallMS: 50},
-		{GitSHA: "abc", Model: "m", Mode: ModeSemantic, Skipped: true, SkipReason: "unused"},
+		{GitSHA: "abc", Model: "m", Mode: ModeFiles, Skipped: true, SkipReason: "unused"},
 	}
 	path := filepath.Join(t.TempDir(), "report.jsonl")
 	if err := WriteJSONL(path, records); err != nil {

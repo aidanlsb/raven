@@ -10,23 +10,20 @@ import (
 	"time"
 )
 
-const defaultMagpieEndpoint = "http://127.0.0.1:8182/v1"
-
 // Options controls one eval run.
 type Options struct {
-	RepoRoot           string
-	VaultSrc           string
-	CasesPath          string
-	ReferenceDatePath  string
-	RvnPath            string
-	OutPath            string
-	Modes              []string
-	ExternalCmd        string
-	EmbeddingsEndpoint string
-	Model              string
-	GitSHA             string
-	Resume             bool
-	Progress           io.Writer
+	RepoRoot          string
+	VaultSrc          string
+	CasesPath         string
+	ReferenceDatePath string
+	RvnPath           string
+	OutPath           string
+	Modes             []string
+	ExternalCmd       string
+	Model             string
+	GitSHA            string
+	Resume            bool
+	Progress          io.Writer
 }
 
 // Check validates the fixture and cases without calling a model.
@@ -82,12 +79,14 @@ func Run(opts Options) ([]Record, error) {
 	if opts.Model == "" {
 		opts.Model = "external"
 	}
-	if strings.TrimSpace(opts.EmbeddingsEndpoint) == "" {
-		opts.EmbeddingsEndpoint = defaultMagpieEndpoint
-	}
 	modes := opts.Modes
 	if len(modes) == 0 {
-		modes = []string{ModeFiles, ModeKeyword, ModeSemantic}
+		modes = []string{ModeFiles, ModeKeyword}
+	}
+	for _, mode := range modes {
+		if mode != ModeFiles && mode != ModeKeyword {
+			return nil, fmt.Errorf("unknown mode %q; want files or keyword", mode)
+		}
 	}
 
 	progress := opts.Progress
@@ -152,18 +151,6 @@ func runMode(opts Options, cases []Case, refDate, mode string, done map[string]b
 			return nil, fmt.Errorf("%s reindex: %w", mode, err)
 		}
 	}
-	if mode == ModeSemantic {
-		if err := WriteEmbeddingsConfig(vault, opts.EmbeddingsEndpoint); err != nil {
-			return nil, err
-		}
-		if err := runRvn(opts.RvnPath, "reindex", "--vault-path", vault, "--json"); err != nil {
-			return nil, fmt.Errorf("semantic reindex: %w", err)
-		}
-		if err := runRvn(opts.RvnPath, "embed", "--vault-path", vault, "--json"); err != nil {
-			return nil, fmt.Errorf("semantic embed: %w", err)
-		}
-	}
-
 	rvnPath := opts.RvnPath
 	var agentEnv []string
 	if mode != ModeFiles {

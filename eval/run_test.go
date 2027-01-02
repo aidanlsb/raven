@@ -13,6 +13,15 @@ import (
 	"time"
 )
 
+func TestRunRejectsUnknownMode(t *testing.T) {
+	root := repoRoot(t)
+	opts := filesRunOptions(t, root, filepath.Join(t.TempDir(), "report.jsonl"), abstainAgentCmd(t), io.Discard)
+	opts.Modes = []string{"semantic"}
+	if _, err := Run(opts); err == nil {
+		t.Fatal("expected unknown mode to fail")
+	}
+}
+
 func TestRunWritesReportIncrementally(t *testing.T) {
 	root := repoRoot(t)
 	out := filepath.Join(t.TempDir(), "report.jsonl")
