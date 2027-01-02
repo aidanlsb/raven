@@ -1,4 +1,4 @@
-.PHONY: all build test test-integration test-all vuln lint fmt check clean install hooks-install hooks-uninstall release-preflight release-next release-auto release-changelog release-tag release eval eval-check
+.PHONY: all build test test-integration test-all vuln lint fmt check clean install hooks-install hooks-uninstall release-preflight release-next release-auto release-changelog release-tag release eval eval-check eval-regrade
 
 COVERAGE_DIR := .tmp/coverage
 COVERAGE_PROFILE := $(COVERAGE_DIR)/unit.out
@@ -40,6 +40,10 @@ eval-check: build
 # Usage: make eval EVAL_ARGS='--modes files,keyword'
 eval: build
 	go run ./eval/cmd/eval $(EVAL_ARGS)
+
+# Re-grade an existing report against the current cases. Does not call an agent.
+eval-regrade:
+	go run ./eval/cmd/eval --regrade $(EVAL_ARGS)
 
 # Scan source and dependencies for reachable known vulnerabilities
 vuln:

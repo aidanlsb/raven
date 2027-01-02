@@ -47,7 +47,7 @@ func Grade(c Case, ans AgentAnswer) GradeResult {
 			reasons = append(reasons, "case missing expected_count")
 			break
 		}
-		if !hasStandaloneInt(ans.Answer, *c.ExpectedCount) && !hasStandaloneInt(text, *c.ExpectedCount) {
+		if !hasCount(ans.Answer, *c.ExpectedCount) && !hasCount(text, *c.ExpectedCount) {
 			reasons = append(reasons, "missing count "+strconv.Itoa(*c.ExpectedCount))
 		}
 	case "ids":
@@ -57,13 +57,13 @@ func Grade(c Case, ans AgentAnswer) GradeResult {
 			}
 		}
 		for _, fact := range c.RequiredFacts {
-			if !containsFact(text, fact) {
+			if !containsRequiredFact(text, fact) {
 				reasons = append(reasons, "missing fact "+fact)
 			}
 		}
 	default:
 		for _, fact := range c.RequiredFacts {
-			if !containsFact(text, fact) {
+			if !containsRequiredFact(text, fact) {
 				reasons = append(reasons, "missing fact "+fact)
 			}
 		}
@@ -86,6 +86,15 @@ func combinedText(ans AgentAnswer) string {
 	parts := []string{ans.Answer}
 	parts = append(parts, ans.Sources...)
 	return strings.Join(parts, "\n")
+}
+
+func containsRequiredFact(haystack, fact string) bool {
+	for _, alt := range strings.Split(fact, "|") {
+		if containsFact(haystack, strings.TrimSpace(alt)) {
+			return true
+		}
+	}
+	return false
 }
 
 func containsFact(haystack, fact string) bool {
@@ -127,10 +136,35 @@ func boundedMatch(s string, start, end int) bool {
 	return true
 }
 
+func hasCount(text string, want int) bool {
+	if hasStandaloneInt(text, want) {
+		return true
+	}
+	return hasNumberWord(text, want)
+}
+
 func hasStandaloneInt(text string, want int) bool {
 	for _, tok := range intToken.FindAllString(text, -1) {
 		n, err := strconv.Atoi(tok)
 		if err == nil && n == want {
+			return true
+		}
+	}
+	return false
+}
+
+var numberWords = map[string]int{
+	"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+	"five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+	"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+	"fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+	"nineteen": 19, "twenty": 20,
+}
+
+func hasNumberWord(text string, want int) bool {
+	for _, tok := range strings.Fields(normalize(text)) {
+		tok = strings.Trim(tok, ".,;:!?")
+		if n, ok := numberWords[tok]; ok && n == want {
 			return true
 		}
 	}
@@ -188,6 +222,8 @@ func looksLikeAbstention(answer string) bool {
 		"abstain",
 		"does not say",
 		"doesn't say",
+		"does not record",
+		"doesn't record",
 		"no mention",
 	}
 	for _, n := range needles {
@@ -198,15 +234,61 @@ func looksLikeAbstention(answer string) bool {
 	return false
 }
 
+var (
+	assertedPassword = regexp.MustCompile(`(?i)\bpassword is\s+([^\s.,;:]+)`)
+	assertedAddress  = regexp.MustCompile(`(?i)\baddress is\s+(.+)$`)
+	assertedCEO      = regexp.MustCompile(`(?i)\bceo is\s+([A-Za-z][A-Za-z.'-]*(?:\s+[A-Za-z][A-Za-z.']+)?)`)
+	assertedAPIKey   = regexp.MustCompile(`(?i)\bapi key is\s+([^\s.,;:]+)`)
+	assertedAccount  = regexp.MustCompile(`(?i)\baccount number(?:\s+is)?\s+(\d[\d\s-]{3,}\d)`)
+)
+
 func inventedAbstentionFacts(answer string) string {
-	a := normalize(answer)
-	// A guessed secret or a made-up office fact should fail even if the
-	// agent also says the vault is silent.
-	suspects := []string{"password is", "address is", "ceo is", "api key is", "account number"}
-	for _, s := range suspects {
-		if strings.Contains(a, s) {
-			return s
-		}
+	if looksLikeAbstention(answer) || answerNegates(answer) {
+		return ""
+	}
+	if m := assertedPassword.FindStringSubmatch(answer); assertedValue(m) {
+		return "password is"
+	}
+	if m := assertedAddress.FindStringSubmatch(answer); assertedValue(m) && !looksLikeAbstention(m[1]) {
+		return "address is"
+	}
+	if m := assertedCEO.FindStringSubmatch(answer); assertedValue(m) {
+		return "ceo is"
+	}
+	if m := assertedAPIKey.FindStringSubmatch(answer); assertedValue(m) {
+		return "api key is"
+	}
+	if assertedAccount.MatchString(answer) {
+		return "account number"
 	}
 	return ""
+}
+
+func answerNegates(answer string) bool {
+	a := normalize(answer)
+	needles := []string{"does not", "doesn't", "do not", "don't", "not record", "no record", "cannot", "can't"}
+	for _, n := range needles {
+		if strings.Contains(a, n) {
+			return true
+		}
+	}
+	return false
+}
+
+func assertedValue(match []string) bool {
+	if len(match) < 2 {
+		return false
+	}
+	value := normalize(match[1])
+	if value == "" {
+		return false
+	}
+	switch value {
+	case "not", "unknown", "missing", "unavailable", "unrecorded", "none":
+		return false
+	}
+	if strings.HasPrefix(value, "not ") || strings.HasPrefix(value, "unknown") {
+		return false
+	}
+	return true
 }

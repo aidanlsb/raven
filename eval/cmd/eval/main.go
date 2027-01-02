@@ -24,6 +24,7 @@ func run(args []string) error {
 	modes := fs.String("modes", "files,keyword,semantic", "comma-separated modes: files, keyword, semantic")
 	rvnPath := fs.String("rvn", "", "path to the rvn binary")
 	resume := fs.Bool("resume", false, "skip cases already present in the report")
+	regrade := fs.Bool("regrade", false, "re-grade an existing report against the current cases; do not call the agent")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -52,6 +53,19 @@ func run(args []string) error {
 		opts.RvnPath = *rvnPath
 	} else {
 		opts.RvnPath = filepath.Join(root, "rvn")
+	}
+
+	if *regrade {
+		if err := eval.RegradeFile(opts.CasesPath, opts.OutPath); err != nil {
+			return err
+		}
+		records, err := eval.ReadJSONL(opts.OutPath)
+		if err != nil {
+			return err
+		}
+		eval.WriteSummary(os.Stdout, eval.Summarize(records))
+		fmt.Printf("regraded %s\n", opts.OutPath)
+		return nil
 	}
 
 	if *checkOnly {

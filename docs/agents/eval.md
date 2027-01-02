@@ -114,9 +114,14 @@ stat fields when the CLI reports them.
 ## Grading
 
 Counts, IDs, required facts, source paths, forbidden facts, and abstention are
-graded with deterministic checks. A count must appear as its own integer, so
-`14` does not satisfy `4`. Name checks use word boundaries, so `Maya Chen`
-does not match `Maya Chen-Lopez`. There is no LLM judge.
+graded with deterministic checks. A count may appear as its own integer or as
+a number word from zero through twenty, so `14` does not satisfy `4`, and
+`Four projects` does satisfy `4`. A required fact may list alternatives with
+`|`, so `retried twice` can satisfy `retry twice|retried twice|retries twice`.
+Name checks use word boundaries, so `Maya Chen` does not match
+`Maya Chen-Lopez`. An abstention may say the vault does not record a field.
+The grader flags an invented secret only when the answer asserts a value.
+There is no LLM judge.
 
 Pass or fail depends on the answer. In the `rvn` modes the report also records
 whether the agent called `rvn query` on cases that have a reference query,
@@ -138,6 +143,10 @@ RQL-use rate, and cost by mode and category.
 `--resume` skips a case when the report already has a row for that mode and
 case id. Use it to continue a stopped run against the same `--out` file. A
 fresh run without `--resume` replaces the report.
+
+`--regrade` reads an existing report, scores each stored answer against the
+current cases, and writes the updated pass flags and reasons back to the same
+file. It does not call the agent. Cost fields stay as recorded.
 
 ## How to run
 
@@ -171,6 +180,7 @@ Useful flags, passed through `EVAL_ARGS`:
 ```bash
 make eval EVAL_ARGS='--modes files,keyword --out eval/out/report.jsonl'
 make eval EVAL_ARGS='--resume --out eval/out/report.jsonl'
+go run ./eval/cmd/eval --regrade --out eval/out/report.jsonl
 ```
 
 Reports land in `eval/out/report.jsonl` unless you set `--out`.

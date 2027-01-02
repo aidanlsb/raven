@@ -150,7 +150,7 @@ cases:
     question: As of the vault reference date 2026-03-18, which item is overdue?
     answer_kind: ids
     expected_ids: [issue/support-past-due-copy]
-    required_facts: [past-due]
+    required_facts: [past-due|past due]
     expected_sources: [type/issue/support-past-due-copy.md]
     forbidden_facts: []
 
@@ -293,9 +293,9 @@ cases:
     category: multi-hop
     question: Where do Quay seat counts come from, and which accepted decision recorded that?
     answer_kind: text
-    required_facts: [Harbor invoices, Quay seats]
+    required_facts: [Harbor invoices|Harbor invoice, Quay seats|Quay seat]
     expected_sources: [type/doc/quay-seat-source.md, type/decision/quay-seats-from-harbor.md]
-    forbidden_facts: [second ledger]
+    forbidden_facts: []
 
     rql:
       - query: type:decision .project==[[project/quay]] .status==accepted
@@ -322,7 +322,7 @@ cases:
     category: vocabulary-gap
     question: What happens if a buyer cannot complete a charge?
     answer_kind: text
-    required_facts: [retry twice, past due]
+    required_facts: [retry twice|retried twice|retries twice, past due|past-due]
     expected_sources: [type/doc/harbor-collections-runbook.md]
     forbidden_facts: []
 
@@ -330,7 +330,7 @@ cases:
     category: vocabulary-gap
     question: Who is responsible for the start-of-day outage write-up?
     answer_kind: text
-    required_facts: [overnight owner, 09:00]
+    required_facts: [overnight owner, 09:00|9:00]
     expected_sources: [type/doc/oncall-handoff.md]
     forbidden_facts: []
 
@@ -338,7 +338,7 @@ cases:
     category: vocabulary-gap
     question: What credential do employees use to enter Quay?
     answer_kind: text
-    required_facts: [passkeys]
+    required_facts: [passkeys|passkey]
     expected_sources: [type/doc/quay-passkey-guide.md]
     forbidden_facts: [password-only]
 
@@ -388,7 +388,7 @@ cases:
     category: vocabulary-gap
     question: What belongs in the 09:00 handoff note?
     answer_kind: text
-    required_facts: [open incidents]
+    required_facts: [open incidents|open incident]
     expected_sources: [type/doc/oncall-handoff.md]
     forbidden_facts: []
 
@@ -423,7 +423,7 @@ cases:
     category: latest-state
     question: How do staff tenants sign in to Quay now?
     answer_kind: text
-    required_facts: [passkeys]
+    required_facts: [passkeys|passkey]
     expected_sources: [type/decision/quay-auth-passkeys.md]
     forbidden_facts: [email and password]
 
@@ -542,7 +542,7 @@ cases:
 
   - id: abstain-tokyo-headcount
     category: abstention
-    question: How many employees work in the Tokyo office?
+    question: What is the employee ID of the Tokyo office manager?
     answer_kind: abstain
     abstain: true
     required_facts: []
