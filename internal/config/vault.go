@@ -54,9 +54,6 @@ type VaultConfig struct {
 
 	// Deletion configures file deletion behavior
 	Deletion *DeletionConfig `yaml:"deletion,omitempty"`
-
-	// Search configures `rvn search`, including optional embeddings.
-	Search *SearchConfig `yaml:"search,omitempty"`
 }
 
 func (vc *VaultConfig) UnmarshalYAML(value *yaml.Node) error {

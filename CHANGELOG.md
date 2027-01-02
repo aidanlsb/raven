@@ -56,6 +56,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `type:project contains(ref .resolution!=resolved)`. `rvn backlinks` and
   `rvn outlinks` JSON include the same `resolution` field.
 
+### Removed
+- **Breaking:** Semantic search is removed. `rvn embed`, `rvn search --mode`,
+  `search.embeddings` in `raven.yaml`, the HTTP embeddings client, and
+  `.raven/embeddings.db` are gone. `rvn search` is keyword search again.
+  Keyword search and `rvn reindex` are unchanged. If a vault still has
+  `.raven/embeddings.db`, Raven leaves that file alone; you can delete it.
+  The index version is now 20, so Raven rebuilds `.raven/index.db` the first
+  time you use it after upgrading. The `raven-query` skill no longer describes
+  semantic search. Bumped shipped skill `raven-query` to 9.
+
 ## [v0.4.0] - 2026-12-25
 
 ### Added

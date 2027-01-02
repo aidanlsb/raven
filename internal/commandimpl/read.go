@@ -44,7 +44,6 @@ func HandleSearch(ctx context.Context, req commandexec.Request) commandexec.Resu
 	result, err := readsvc.Search(ctx, rt, readsvc.SearchRequest{
 		Query:      query,
 		ObjectType: searchType,
-		Mode:       stringArg(req.Args, "mode"),
 		Filter:     stringArg(req.Args, "filter"),
 		Limit:      limit,
 		Offset:     offset,
@@ -57,7 +56,7 @@ func HandleSearch(ctx context.Context, req commandexec.Request) commandexec.Resu
 	for _, warning := range result.Warnings {
 		warnings = append(warnings, commandexec.Warning{Code: warning.Code, Message: warning.Message, Ref: warning.Ref})
 	}
-	payload := readsvc.SearchPayload(query, result.Mode, result.Matches, result.Total, offset, limit)
+	payload := readsvc.SearchPayload(query, result.Matches, result.Total, offset, limit)
 	return withIndexRefreshWarnings(refreshWarnings, commandexec.SuccessWithWarnings(payload, warnings, &commandexec.Meta{Count: len(payload.Items), QueryTimeMs: time.Since(start).Milliseconds()}))
 }
 

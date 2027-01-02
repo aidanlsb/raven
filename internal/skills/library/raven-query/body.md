@@ -43,10 +43,7 @@ This skill is CLI-first. Use MCP as a fallback when CLI access is unavailable, p
   matches literal prose too; use `rvn query 'trait:todo ...'` when you need real
   trait instances. Search supports prefix matching, phrases, and boolean
   operators. JSON includes the same paging fields as query (`total`, `has_more`,
-  `next_offset`); page with `--limit` / `--offset`. If the vault configures
-  `search.embeddings.endpoint`, run `rvn embed` after `rvn reindex`, to enable
-  semantic search; pass `--mode keyword` for phrases and boolean operators, or
-  `--mode semantic` for semantic only. To search inside a known
+  `next_offset`); page with `--limit` / `--offset`. To search inside a known
   set of notes, pass `--filter` an RQL query or saved query name, e.g.
   `rvn search "pricing" --filter 'type:meeting contains(ref to([[project/website]]))'`.
 - `rvn backlinks`/`rvn outlinks`: direct Raven-reference traversal by object or

@@ -2,13 +2,11 @@ package commandimpl
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
 	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/commandexec"
-	"github.com/aidanlsb/raven/internal/embedsvc"
 	"github.com/aidanlsb/raven/internal/initsvc"
 	"github.com/aidanlsb/raven/internal/objectsvc"
 	"github.com/aidanlsb/raven/internal/readsvc"
@@ -62,44 +60,6 @@ func HandleReindex(ctx context.Context, req commandexec.Request) commandexec.Res
 		warnings = append(warnings, commandexec.Warning{Code: code, Message: warning})
 	}
 	return commandexec.SuccessWithWarnings(result.Data(), warnings, &commandexec.Meta{QueryTimeMs: time.Since(start).Milliseconds()})
-}
-
-// HandleEmbed executes the canonical `embed` command.
-func HandleEmbed(ctx context.Context, req commandexec.Request) commandexec.Result {
-	sess, failure := openSession(strings.TrimSpace(req.VaultPath), vaultsession.SchemaFirst())
-	if failure.Error != nil {
-		return failure
-	}
-	defer sess.Close()
-	rt := sess.Runtime()
-
-	start := time.Now()
-	result, err := embedsvc.Run(ctx, rt, embedsvc.RunRequest{
-		Full:     boolArg(req.Args, "full"),
-		Progress: req.Progress,
-	})
-	if err != nil {
-		return commandexec.FromServiceError(err)
-	}
-	warnings := []commandexec.Warning{}
-	switch {
-	case result != nil && result.Warning != "":
-		warnings = append(warnings, commandexec.Warning{
-			Code:    codes.WarnEmbeddingsUnavailable,
-			Message: result.Warning,
-			Ref:     "Keyword search still works. Check search.embeddings in raven.yaml, then run 'rvn embed' to embed the rest",
-		})
-	case result != nil && result.Missing > 0:
-		warnings = append(warnings, commandexec.Warning{
-			Code:    codes.WarnEmbeddingsIncomplete,
-			Message: fmt.Sprintf("the embedding provider rejected %d text(s); semantic search cannot find them", result.Missing),
-		})
-	}
-	data := map[string]interface{}{}
-	if result != nil {
-		data = result.Map()
-	}
-	return commandexec.SuccessWithWarnings(data, warnings, &commandexec.Meta{QueryTimeMs: time.Since(start).Milliseconds()})
 }
 
 // HandleDaily executes the canonical `daily` command.

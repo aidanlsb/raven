@@ -2,11 +2,9 @@ package cli
 
 import (
 	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 
-	"github.com/aidanlsb/raven/internal/codes"
 	"github.com/aidanlsb/raven/internal/commandexec"
 	"github.com/aidanlsb/raven/internal/model"
 	"github.com/aidanlsb/raven/internal/readsvc"
@@ -57,12 +55,6 @@ func renderSearch(_ *cobra.Command, result commandexec.Result) error {
 	if !ok {
 		return handleErrorMsg(ErrInternal, "unexpected search result shape", "")
 	}
-	for _, warning := range result.Warnings {
-		switch warning.Code {
-		case codes.WarnEmbeddingsUnavailable, codes.WarnEmbeddingsIncomplete:
-			fmt.Fprintln(os.Stderr, ui.Warning(warning.Message))
-		}
-	}
 	printSearchResults(payload.Query, searchMatchesFromItems(payload.Items), payload.Total)
 	return nil
 }
@@ -85,8 +77,6 @@ func searchMatchesFromItems(items []readsvc.SearchMatchItem) []model.SearchMatch
 			LineStart:      item.LineStart,
 			LineEnd:        item.LineEnd,
 			SubtreeLineEnd: item.SubtreeLineEnd,
-			Score:          item.Score,
-			SemanticOnly:   item.SemanticOnly,
 		})
 	}
 	return matches

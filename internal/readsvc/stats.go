@@ -10,13 +10,11 @@ import (
 )
 
 type StatsResult struct {
-	FileCount         int
-	ObjectCount       int
-	TraitCount        int
-	RefCount          int
-	Revision          index.Revision
-	EmbeddingsDB      string
-	EmbeddingsPresent *bool
+	FileCount   int
+	ObjectCount int
+	TraitCount  int
+	RefCount    int
+	Revision    index.Revision
 }
 
 func Stats(rt *vaultruntime.Runtime) (*StatsResult, error) {
@@ -41,11 +39,6 @@ func Stats(rt *vaultruntime.Runtime) (*StatsResult, error) {
 	}
 	if rev, revErr := rt.DB.Revision(); revErr == nil {
 		result.Revision = rev
-	}
-	if rt.VaultCfg.GetEmbeddingsConfig() != nil {
-		present := index.EmbeddingsExist(rt.VaultPath)
-		result.EmbeddingsDB = ".raven/embeddings.db"
-		result.EmbeddingsPresent = &present
 	}
 	return result, nil
 }

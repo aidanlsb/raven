@@ -8,7 +8,7 @@ A Raven "vault" is a folder of markdown files, with a few additional features:
 - **Traits.** Inline markers like `@todo` or `@due(2026-07-22)` attach data you can query to a single line.
 - **References.** `[[wiki-style]]` links connect notes to each other, and Raven maintains them as files are renamed or moved.
 - **Queries.** A query language finds notes and traits by type, field, and link.
-- **Search.** `rvn search` does keyword search, plus optional semantic search through an embedding service.
+- **Search.** `rvn search` does keyword search across vault notes.
 - **Stable output.** Every command can return JSON with stable error codes. Bulk changes show a preview and write nothing until you confirm.
 
 Here's an example:
@@ -234,11 +234,6 @@ When you don't know the structure, search text instead:
 ```bash
 rvn search "authentication"
 ```
-
-To add semantic search, point
-[`search.embeddings`](docs/using-your-vault/configuration.md#search) at a local
-or hosted embedding service. Raven sends note text only to that endpoint. See
-[Semantic search](docs/using-your-vault/common-commands.md#semantic-search).
 
 ### 4. Ask your agent
 

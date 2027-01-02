@@ -158,31 +158,6 @@ func TestDatabaseFileUsesWALAndBusyTimeout(t *testing.T) {
 	}
 }
 
-func TestEmbeddingsFileUsesWALAndBusyTimeout(t *testing.T) {
-	t.Parallel()
-
-	vaultDir := t.TempDir()
-	store, err := OpenEmbeddings(vaultDir, true)
-	if err != nil {
-		t.Fatalf("OpenEmbeddings: %v", err)
-	}
-	defer store.Close()
-
-	var journalMode string
-	if err := store.db.QueryRow("PRAGMA journal_mode").Scan(&journalMode); err != nil {
-		t.Fatalf("read journal_mode: %v", err)
-	}
-	if journalMode != "wal" {
-		t.Fatalf("journal_mode = %q, want wal", journalMode)
-	}
-	var busyTimeout int
-	if err := store.db.QueryRow("PRAGMA busy_timeout").Scan(&busyTimeout); err != nil {
-		t.Fatalf("read busy_timeout: %v", err)
-	}
-	if busyTimeout != sqliteBusyTimeoutMillis {
-		t.Fatalf("busy_timeout = %d, want %d", busyTimeout, sqliteBusyTimeoutMillis)
-	}
-}
 func TestOpenWithRebuildLock(t *testing.T) {
 	t.Parallel()
 	vaultDir := t.TempDir()

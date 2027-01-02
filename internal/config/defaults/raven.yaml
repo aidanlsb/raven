@@ -27,14 +27,6 @@ directories:
 # will automatically update the index. Disable if you prefer manual reindexing.
 auto_reindex: true
 
-# Search by meaning (optional). Without this block, search is keyword-only.
-# Run 'rvn reindex' and then 'rvn embed' after changing it. The endpoint receives note text.
-# Raven posts to <endpoint>/embeddings with input and input_type.
-# search:
-#   embeddings:
-#     endpoint: http://localhost:8080/v1
-#     api_key_env: EMBEDDING_API_KEY   # optional; name of the env var, not the key
-
 # Quick capture settings for 'rvn add'
 # capture:
 #   destination: daily      # "daily" (default) or a file path like "inbox.md"

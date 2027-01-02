@@ -123,17 +123,6 @@ func renderVaultConfigShow(_ *cobra.Command, result commandexec.Result) error {
 	fmt.Println(ui.SectionHeader("deletion"))
 	fmt.Printf("%s %s\n", ui.Hint("behavior:"), data.Deletion.Behavior)
 	fmt.Printf("%s %s\n", ui.Hint("trash_dir:"), data.Deletion.TrashDir)
-	if data.Embeddings != nil {
-		fmt.Printf("%s %s\n", ui.Hint("embeddings endpoint:"), data.Embeddings.Endpoint)
-		if data.Embeddings.APIKeyEnv != "" {
-			fmt.Printf("%s %s\n", ui.Hint("embeddings api_key_env:"), data.Embeddings.APIKeyEnv)
-		}
-		state := "absent"
-		if data.Embeddings.DatabasePresent {
-			state = "present"
-		}
-		fmt.Printf("%s %s %s\n", ui.Hint("embeddings db:"), data.Embeddings.Database, ui.Hint("("+state+")"))
-	}
 	fmt.Printf("%s %v\n", ui.Hint("queries:"), data.QueriesCount)
 
 	if len(data.ProtectedPrefixes) == 0 {
