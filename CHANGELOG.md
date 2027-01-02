@@ -63,7 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Keyword search and `rvn reindex` are unchanged. If a vault still has
   `.raven/embeddings.db`, Raven leaves that file alone; you can delete it.
   The index version is now 20, so Raven rebuilds `.raven/index.db` the first
-  time you use it after upgrading.
+  time you use it after upgrading. The `raven-query` skill no longer describes
+  semantic search. Bumped shipped skill `raven-query` to 9.
 
 ## [v0.4.0] - 2026-12-25
 
