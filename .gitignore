@@ -29,6 +29,9 @@ cover.out
 coverage.out
 .tmp/coverage/
 
+# Agent eval reports
+eval/out/
+
 # Environment
 .env
 .env.local

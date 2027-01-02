@@ -21,9 +21,10 @@ func TestWatcherDebouncesRapidWrites(t *testing.T) {
 	var mu sync.Mutex
 	var batches []Batch
 	applied := make(chan struct{}, 8)
+	const debounce = 250 * time.Millisecond
 	w, err := Start(context.Background(), Options{
 		VaultPath: vaultPath,
-		Debounce:  40 * time.Millisecond,
+		Debounce:  debounce,
 		Apply: func(_ context.Context, batch Batch) error {
 			mu.Lock()
 			batches = append(batches, batch)
@@ -37,6 +38,21 @@ func TestWatcherDebouncesRapidWrites(t *testing.T) {
 	}
 	defer func() { _ = w.Close() }()
 
+	// Creating note.md before Start can still surface as a late event on some
+	// hosts. Drain that window so the rapid writes below are the only burst.
+	time.Sleep(debounce + 50*time.Millisecond)
+	mu.Lock()
+	batches = nil
+	mu.Unlock()
+drain:
+	for {
+		select {
+		case <-applied:
+		default:
+			break drain
+		}
+	}
+
 	if err := writeFile(note, "two\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -46,10 +62,10 @@ func TestWatcherDebouncesRapidWrites(t *testing.T) {
 
 	select {
 	case <-applied:
-	case <-time.After(time.Second):
+	case <-time.After(2 * time.Second):
 		t.Fatal("timed out waiting for debounced apply")
 	}
-	time.Sleep(80 * time.Millisecond)
+	time.Sleep(debounce + 100*time.Millisecond)
 
 	mu.Lock()
 	defer mu.Unlock()

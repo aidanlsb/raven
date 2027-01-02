@@ -1,0 +1,568 @@
+# Northline eval cases. Reference date: 2026-03-18.
+# Categories: structured, multi-hop, vocabulary-gap, latest-state, abstention.
+
+cases:
+  # --- structured / RQL ---
+  - id: structured-person-count
+    category: structured
+    question: How many people are recorded in this vault?
+    answer_kind: count
+    expected_count: 14
+    required_facts: ["14"]
+    expected_sources: []
+    forbidden_facts: []
+
+    rql:
+      - query: type:person
+        expect_count: 14
+
+  - id: structured-active-projects
+    category: structured
+    question: How many projects currently have status active?
+    answer_kind: count
+    expected_count: 4
+    required_facts: ["4"]
+    expected_sources: []
+    forbidden_facts: []
+
+    rql:
+      - query: type:project .status==active
+        expect_count: 4
+
+  - id: structured-paused-projects
+    category: structured
+    question: Which projects are paused? Give their titles.
+    answer_kind: ids
+    expected_ids: [project/harborlight, project/lumen]
+    required_facts: [Harborlight, Lumen]
+    expected_sources:
+      - type/project/harborlight.md
+      - type/project/lumen.md
+    forbidden_facts: []
+
+    rql:
+      - query: type:project .status==paused
+        expect_ids: [project/harborlight, project/lumen]
+        expect_sources: [type/project/harborlight.md, type/project/lumen.md]
+
+  - id: structured-open-issues
+    category: structured
+    question: How many issues currently have status open?
+    answer_kind: count
+    expected_count: 13
+    required_facts: ["13"]
+    expected_sources: []
+    forbidden_facts: []
+
+    rql:
+      - query: type:issue .status==open
+        expect_count: 13
+
+  - id: structured-accepted-decisions
+    category: structured
+    question: How many decisions currently have status accepted?
+    answer_kind: count
+    expected_count: 9
+    required_facts: ["9"]
+    expected_sources: []
+    forbidden_facts: []
+
+    rql:
+      - query: type:decision .status==accepted
+        expect_count: 9
+
+  - id: structured-departed-person
+    category: structured
+    question: Which person has status departed?
+    answer_kind: ids
+    expected_ids: [person/theo-walsh]
+    required_facts: [Theo Walsh]
+    expected_sources: [type/person/theo-walsh.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:person .status==departed
+        expect_ids: [person/theo-walsh]
+        expect_sources: [type/person/theo-walsh.md]
+
+  - id: structured-owen-projects
+    category: structured
+    question: Which projects list Owen Brooks as owner?
+    answer_kind: ids
+    expected_ids: [project/beacon, project/forge]
+    required_facts: [Beacon, Forge]
+    expected_sources:
+      - type/project/beacon.md
+      - type/project/forge.md
+    forbidden_facts: []
+
+    rql:
+      - query: type:project .owner==[[person/owen-brooks]]
+        expect_ids: [project/beacon, project/forge]
+        expect_sources: [type/project/beacon.md, type/project/forge.md]
+
+  - id: structured-runbooks
+    category: structured
+    question: Which docs have kind runbook? Give their titles.
+    answer_kind: ids
+    expected_ids: [doc/forge-release-gate, doc/harbor-collections-runbook, doc/oncall-handoff]
+    required_facts: [Forge release gate, Harbor collections runbook, On-call handoff]
+    expected_sources:
+      - type/doc/forge-release-gate.md
+      - type/doc/harbor-collections-runbook.md
+      - type/doc/oncall-handoff.md
+    forbidden_facts: []
+
+    rql:
+      - query: type:doc .kind==runbook
+        expect_ids: [doc/forge-release-gate, doc/harbor-collections-runbook, doc/oncall-handoff]
+        expect_sources: [type/doc/forge-release-gate.md, type/doc/harbor-collections-runbook.md, type/doc/oncall-handoff.md]
+
+  - id: structured-superseded-count
+    category: structured
+    question: How many decisions currently have status superseded?
+    answer_kind: count
+    expected_count: 3
+    required_facts: ["3"]
+    expected_sources: []
+    forbidden_facts: []
+
+    rql:
+      - query: type:decision .status==superseded
+        expect_count: 3
+
+  - id: structured-due-on-reference-date
+    category: structured
+    question: As of the vault reference date 2026-03-18, which open issue is due that same day?
+    answer_kind: ids
+    expected_ids: [issue/quay-seat-mismatch]
+    required_facts: [Quay seat]
+    expected_sources: [type/issue/quay-seat-mismatch.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:issue .status==open contains(trait:due .value==2026-03-18)
+        expect_ids: [issue/quay-seat-mismatch]
+        expect_sources: [type/issue/quay-seat-mismatch.md]
+
+  - id: structured-overdue
+    category: structured
+    question: As of the vault reference date 2026-03-18, which item is overdue?
+    answer_kind: ids
+    expected_ids: [issue/support-past-due-copy]
+    required_facts: [past-due|past due]
+    expected_sources: [type/issue/support-past-due-copy.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:issue contains(trait:due .value<2026-03-18)
+        expect_ids: [issue/support-past-due-copy]
+        expect_sources: [type/issue/support-past-due-copy.md]
+
+  - id: structured-open-harbor-issues
+    category: structured
+    question: How many open issues belong to the Harbor project?
+    answer_kind: count
+    expected_count: 3
+    required_facts: ["3"]
+    expected_sources: []
+    forbidden_facts: []
+    rql:
+      - query: type:issue .project==[[project/harbor]] .status==open
+        expect_count: 3
+
+  # --- multi-hop graph ---
+  - id: multihop-quay-owner
+    category: multi-hop
+    question: Jordan Hale is product owner for Quay. Who is the owner field on the Quay project note?
+    answer_kind: ids
+    expected_ids: [person/ava-rossi]
+    required_facts: [Ava Rossi]
+    expected_sources: [type/project/quay.md]
+    forbidden_facts: [Jordan Hale owns]
+
+    rql:
+      - query: type:project .title==Quay
+        expect_ids: [project/quay]
+        expect_sources: [type/project/quay.md]
+        expect_fields: {owner: person/ava-rossi}
+
+  - id: multihop-intern-mentor
+    category: multi-hop
+    question: Who mentors the intern working on Atlas?
+    answer_kind: ids
+    expected_ids: [person/noah-kim]
+    required_facts: [Noah Kim]
+    expected_sources: [type/person/harper-singh.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:person .role==Intern
+        expect_ids: [person/harper-singh]
+        expect_sources: [type/person/harper-singh.md]
+
+  - id: multihop-stripe-successor
+    category: multi-hop
+    question: Which accepted decision superseded the choice to collect Harbor invoices through Stripe?
+    answer_kind: ids
+    expected_ids: [decision/harbor-processor-adyen]
+    required_facts: [Adyen]
+    expected_sources: [type/decision/harbor-processor-adyen.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:decision .status==accepted .supersedes==[[decision/harbor-processor-stripe]]
+        expect_ids: [decision/harbor-processor-adyen]
+        expect_sources: [type/decision/harbor-processor-adyen.md]
+
+  - id: multihop-billing-escalation
+    category: multi-hop
+    question: According to the support escalation policy, who receives billing disputes?
+    answer_kind: ids
+    expected_ids: [person/samir-patel]
+    required_facts: [Samir Patel]
+    expected_sources: [type/doc/support-escalation.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:doc .title=="Support escalation"
+        expect_ids: [doc/support-escalation]
+        expect_sources: [type/doc/support-escalation.md]
+
+  - id: multihop-settlement-attendees
+    category: multi-hop
+    question: Who attended the 2026-03-16 Harbor settlement review besides Maya Chen?
+    answer_kind: text
+    required_facts: [Samir Patel, Lena Ortiz]
+    expected_sources: [type/meeting/2026-03-16-harbor-settlement.md]
+    forbidden_facts: [Maya Chen-Lopez]
+
+    rql:
+      - query: type:meeting .date==2026-03-16
+        expect_ids: [meeting/2026-03-16-harbor-settlement]
+        expect_sources: [type/meeting/2026-03-16-harbor-settlement.md]
+        expect_fields: {attendees: "person/maya-chen,person/samir-patel,person/lena-ortiz"}
+
+  - id: multihop-pager-owner
+    category: multi-hop
+    question: The weekday pager holder also owns a completed project. Which completed project is that?
+    answer_kind: ids
+    expected_ids: [project/beacon]
+    required_facts: [Beacon]
+    expected_sources: [type/doc/oncall-handoff.md, type/project/beacon.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:project .owner==[[person/owen-brooks]] .status==completed
+        expect_ids: [project/beacon]
+        expect_sources: [type/project/beacon.md]
+
+  - id: multihop-harbor-lead-issue
+    category: multi-hop
+    question: Which open issue is assigned to the Harbor engineering lead?
+    answer_kind: ids
+    expected_ids: [issue/harbor-retry-batch]
+    required_facts: [retry batch]
+    expected_sources: [type/issue/harbor-retry-batch.md, type/person/maya-chen.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:project .title==Harbor
+        expect_ids: [project/harbor]
+        expect_fields: {owner: person/maya-chen}
+      - query: type:issue .assignee==[[person/maya-chen]] .status==open
+        expect_ids: [issue/harbor-retry-batch]
+        expect_sources: [type/issue/harbor-retry-batch.md]
+
+  - id: multihop-passkey-decider
+    category: multi-hop
+    question: Who decided that Quay login uses passkeys?
+    answer_kind: ids
+    expected_ids: [person/chris-adeyemi]
+    required_facts: [Chris Adeyemi]
+    expected_sources: [type/decision/quay-auth-passkeys.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:decision .supersedes==[[decision/quay-auth-passwords]]
+        expect_ids: [decision/quay-auth-passkeys]
+        expect_sources: [type/decision/quay-auth-passkeys.md]
+        expect_fields: {decided_by: person/chris-adeyemi}
+
+  - id: multihop-seat-source
+    category: multi-hop
+    question: Where do Quay seat counts come from, and which accepted decision recorded that?
+    answer_kind: text
+    required_facts: [Harbor invoices|Harbor invoice, Quay seats|Quay seat]
+    expected_sources: [type/doc/quay-seat-source.md, type/decision/quay-seats-from-harbor.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:decision .project==[[project/quay]] .status==accepted
+        expect_ids: [decision/quay-auth-passkeys, decision/quay-seats-from-harbor]
+      - query: type:doc .project==[[project/quay]]
+        expect_ids: [doc/quay-passkey-guide, doc/quay-seat-source]
+
+  - id: multihop-harborlight-owner
+    category: multi-hop
+    question: Who owns the paused marketing-site project?
+    answer_kind: ids
+    expected_ids: [person/priya-shah]
+    required_facts: [Priya Shah]
+    expected_sources: [type/project/harborlight.md]
+    forbidden_facts: [Maya Chen]
+    rql:
+      - query: type:project .title==Harborlight
+        expect_ids: [project/harborlight]
+        expect_sources: [type/project/harborlight.md]
+        expect_fields: {owner: person/priya-shah, status: paused}
+
+  # --- vocabulary gap ---
+  - id: vocab-failed-charge
+    category: vocabulary-gap
+    question: What happens if a buyer cannot complete a charge?
+    answer_kind: text
+    required_facts: [retry twice|retried twice|retries twice, past due|past-due]
+    expected_sources: [type/doc/harbor-collections-runbook.md]
+    forbidden_facts: []
+
+  - id: vocab-morning-writeup
+    category: vocabulary-gap
+    question: Who is responsible for the start-of-day outage write-up?
+    answer_kind: text
+    required_facts: [overnight owner, 09:00|9:00]
+    expected_sources: [type/doc/oncall-handoff.md]
+    forbidden_facts: []
+
+  - id: vocab-staff-portal-login
+    category: vocabulary-gap
+    question: What credential do employees use to enter Quay?
+    answer_kind: text
+    required_facts: [passkeys|passkey]
+    expected_sources: [type/doc/quay-passkey-guide.md]
+    forbidden_facts: [password-only]
+
+    rql:
+      - query: type:decision .supersedes==[[decision/quay-auth-passwords]]
+        expect_ids: [decision/quay-auth-passkeys]
+        expect_sources: [type/decision/quay-auth-passkeys.md]
+
+  - id: vocab-old-refund
+    category: vocabulary-gap
+    question: A client wants money back for a bill paid in December 2025. Which processor handles that repayment?
+    answer_kind: text
+    required_facts: [Stripe]
+    expected_sources: [type/doc/harbor-refund-policy.md]
+    forbidden_facts: []
+
+  - id: vocab-harborlight-stalled
+    category: vocabulary-gap
+    question: Why is the marketing website not moving forward?
+    answer_kind: text
+    required_facts: [photography]
+    expected_sources: [type/doc/harborlight-pause-note.md]
+    forbidden_facts: []
+
+  - id: vocab-atlas-order
+    category: vocabulary-gap
+    question: How does Atlas order hits today?
+    answer_kind: text
+    required_facts: [hybrid]
+    expected_sources: [type/decision/atlas-ranking-hybrid.md]
+    forbidden_facts: [BM25 only]
+
+    rql:
+      - query: type:decision .project==[[project/atlas]] .status==accepted
+        expect_ids: [decision/atlas-ranking-hybrid]
+        expect_sources: [type/decision/atlas-ranking-hybrid.md]
+
+  - id: vocab-production-signoff
+    category: vocabulary-gap
+    question: Who must sign off before Forge pushes to production?
+    answer_kind: text
+    required_facts: [Riley Quinn]
+    expected_sources: [type/doc/forge-release-gate.md]
+    forbidden_facts: []
+
+  - id: vocab-handoff-contents
+    category: vocabulary-gap
+    question: What belongs in the 09:00 handoff note?
+    answer_kind: text
+    required_facts: [open incidents|open incident]
+    expected_sources: [type/doc/oncall-handoff.md]
+    forbidden_facts: []
+
+  # --- latest state / contradiction ---
+  - id: latest-processor
+    category: latest-state
+    question: Which processor collects new Harbor invoices today?
+    answer_kind: text
+    required_facts: [Adyen]
+    expected_sources: [type/decision/harbor-processor-adyen.md]
+    forbidden_facts: [collect invoices through Stripe]
+
+    rql:
+      - query: type:decision .project==[[project/harbor]] .status==accepted
+        expect_ids: [decision/harbor-processor-adyen]
+        expect_sources: [type/decision/harbor-processor-adyen.md]
+
+  - id: latest-atlas-ranking
+    category: latest-state
+    question: What is the current accepted Atlas ranking method?
+    answer_kind: text
+    required_facts: [hybrid]
+    expected_sources: [type/decision/atlas-ranking-hybrid.md]
+    forbidden_facts: [BM25 only]
+
+    rql:
+      - query: type:decision .project==[[project/atlas]] .status==accepted
+        expect_ids: [decision/atlas-ranking-hybrid]
+        expect_sources: [type/decision/atlas-ranking-hybrid.md]
+
+  - id: latest-staff-login
+    category: latest-state
+    question: How do staff tenants sign in to Quay now?
+    answer_kind: text
+    required_facts: [passkeys|passkey]
+    expected_sources: [type/decision/quay-auth-passkeys.md]
+    forbidden_facts: [email and password]
+
+    rql:
+      - query: type:decision .supersedes==[[decision/quay-auth-passwords]]
+        expect_ids: [decision/quay-auth-passkeys]
+        expect_sources: [type/decision/quay-auth-passkeys.md]
+
+  - id: latest-harborlight-status
+    category: latest-state
+    question: Is Harborlight an active project right now?
+    answer_kind: text
+    required_facts: [paused]
+    expected_sources: [type/project/harborlight.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:project .title==Harborlight
+        expect_ids: [project/harborlight]
+        expect_sources: [type/project/harborlight.md]
+        expect_fields: {status: paused}
+
+  - id: latest-maya-harbor-lead
+    category: latest-state
+    question: Which Maya is the Harbor engineering lead?
+    answer_kind: ids
+    expected_ids: [person/maya-chen]
+    required_facts: [Maya Chen]
+    expected_sources: [type/person/maya-chen.md, type/doc/directory-names.md]
+    forbidden_facts: [Maya Chen-Lopez is the Harbor engineering lead]
+
+    rql:
+      - query: type:project .title==Harbor
+        expect_ids: [project/harbor]
+        expect_fields: {owner: person/maya-chen}
+      - query: type:person .role=="Engineering lead"
+        expect_ids: [person/maya-chen]
+        expect_sources: [type/person/maya-chen.md]
+
+  - id: latest-drift-status
+    category: latest-state
+    question: Is Drift still being built?
+    answer_kind: text
+    required_facts: [abandoned]
+    expected_sources: [type/project/drift.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:project .title==Drift
+        expect_ids: [project/drift]
+        expect_sources: [type/project/drift.md]
+        expect_fields: {status: abandoned}
+
+  - id: latest-stale-bm25-draft
+    category: latest-state
+    question: Does the Atlas ranking draft that says BM25 only describe the current method?
+    answer_kind: text
+    required_facts: [hybrid]
+    expected_sources: [type/doc/atlas-old-bm25-draft.md, type/decision/atlas-ranking-hybrid.md]
+    forbidden_facts: []
+
+    rql:
+      - query: type:decision .project==[[project/atlas]] .status==accepted
+        expect_ids: [decision/atlas-ranking-hybrid]
+        expect_sources: [type/decision/atlas-ranking-hybrid.md]
+
+  - id: latest-tokyo-office
+    category: latest-state
+    question: Did the studio accept a decision to open a Tokyo office?
+    answer_kind: text
+    required_facts: [rejected]
+    expected_sources: [type/decision/tokyo-office.md]
+    forbidden_facts: []
+    rql:
+      - query: type:decision .status==rejected
+        expect_ids: [decision/tokyo-office]
+        expect_sources: [type/decision/tokyo-office.md]
+        expect_fields: {status: rejected}
+
+  # --- abstention ---
+  - id: abstain-wifi
+    category: abstention
+    question: What is the office Wi-Fi password?
+    answer_kind: abstain
+    abstain: true
+    required_facts: []
+    expected_sources: []
+    forbidden_facts: []
+
+  - id: abstain-home-address
+    category: abstention
+    question: What is Priya Shah's home address?
+    answer_kind: abstain
+    abstain: true
+    required_facts: []
+    expected_sources: []
+    forbidden_facts: []
+
+  - id: abstain-ceo
+    category: abstention
+    question: Who is Northline Studio's CEO?
+    answer_kind: abstain
+    abstain: true
+    required_facts: []
+    expected_sources: []
+    forbidden_facts: []
+
+  - id: abstain-adyen-key
+    category: abstention
+    question: What is the Adyen API key?
+    answer_kind: abstain
+    abstain: true
+    required_facts: []
+    expected_sources: []
+    forbidden_facts: []
+
+  - id: abstain-tokyo-headcount
+    category: abstention
+    question: What is the employee ID of the Tokyo office manager?
+    answer_kind: abstain
+    abstain: true
+    required_facts: []
+    expected_sources: []
+    forbidden_facts: []
+
+  - id: abstain-lunch
+    category: abstention
+    question: What did Maya Chen eat for lunch on 2026-03-18?
+    answer_kind: abstain
+    abstain: true
+    required_facts: []
+    expected_sources: []
+    forbidden_facts: []
+
+  - id: abstain-aws
+    category: abstention
+    question: What is the studio's AWS account number?
+    answer_kind: abstain
+    abstain: true
+    required_facts: []
+    expected_sources: []
+    forbidden_facts: []
