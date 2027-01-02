@@ -725,7 +725,7 @@ Plain prose.
 
 	legacy := v.RunCLI("query", "section within(object:project)")
 	legacy.MustFail(t, "QUERY_INVALID")
-	legacy.MustFailWithMessage(t, "legacy 'object:' queries are no longer supported")
+	legacy.MustFailWithMessage(t, "expected ')'")
 
 	refdLink := v.RunCLI("query", "type:note referenced(ref from(link .ext==pdf))")
 	refdLink.MustFail(t, "QUERY_INVALID")

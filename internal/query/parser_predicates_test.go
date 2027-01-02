@@ -210,6 +210,51 @@ func TestParseContainsLinkPredicate(t *testing.T) {
 	}
 }
 
+func TestParseRetiredSyntaxFailsAsUnknownOrInvalid(t *testing.T) {
+	t.Parallel()
+	for _, input := range []string{
+		"type:project notnull(.email)",
+		"type:project isnull(.email)",
+		"type:project {trait:due}",
+		"type:project has({trait:due})",
+		"object:project",
+		"type:project .status==*",
+		"type:project |> count",
+		"type:project has:todo",
+		`type:project content:"search"`,
+		"section within(object:project)",
+	} {
+		_, err := Parse(input)
+		if err == nil {
+			t.Fatalf("Parse(%q) succeeded, want unknown or invalid error", input)
+		}
+		msg := err.Error()
+		for _, banned := range []string{
+			"no longer supported",
+			"use exists(",
+			"use !exists(",
+			"use 'type:'",
+			"use function-call",
+			"write nested queries",
+			"drop braces",
+		} {
+			if strings.Contains(msg, banned) {
+				t.Fatalf("Parse(%q) error = %q, want ordinary unknown or invalid error", input, msg)
+			}
+		}
+	}
+
+	_, notnullErr := Parse("type:project notnull(.email)")
+	_, unknownErr := Parse("type:project notapredicate(.email)")
+	if notnullErr == nil || unknownErr == nil {
+		t.Fatal("expected unknown-predicate errors for notnull() and notapredicate()")
+	}
+	want := strings.Replace(unknownErr.Error(), "notapredicate", "notnull", 1)
+	if notnullErr.Error() != want {
+		t.Fatalf("notnull() error = %q, want %q", notnullErr, want)
+	}
+}
+
 func TestParseRetiredReferencePredicatesFailAsUnknown(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

@@ -38,10 +38,6 @@ func shellPipeQueryError(pos int) error {
 	)
 }
 
-func unsupportedSelfReferenceError() error {
-	return fmt.Errorf("self-reference '_' is no longer supported; write an explicit target or subquery instead")
-}
-
 func looksLikeShellPipeCommand(tok, next Token) bool {
 	if tok.Type != TokenIdent {
 		return false
@@ -76,10 +72,7 @@ func startsQueryRoot(curr, peek Token) bool {
 	switch strings.ToLower(curr.Value) {
 	case "section", "link", "ref":
 		return true
-	case "type", "trait", "object":
-		// `object:` is recognized so nested calls such as within(object:project)
-		// reach parseQuery and emit the legacy-root migration error instead of
-		// a generic "expected ')'" parse failure.
+	case "type", "trait":
 		return peek.Type == TokenColon
 	default:
 		return false
@@ -134,9 +127,6 @@ func (p *Parser) parseQuery() (*Query, error) {
 	}
 
 	queryKind := strings.ToLower(p.curr.Value)
-	if queryKind == "object" {
-		return nil, fmt.Errorf("legacy 'object:' queries are no longer supported; use 'type:'")
-	}
 	p.advance()
 
 	if queryKind == "section" || queryKind == "link" || queryKind == "ref" {
@@ -161,9 +151,6 @@ func (p *Parser) parseQuery() (*Query, error) {
 			return nil, err
 		}
 		query.Predicate = pred
-		if p.curr.Type == TokenPipeline {
-			return nil, fmt.Errorf("pipeline operator '|>' is no longer supported")
-		}
 		return &query, nil
 	}
 
@@ -201,11 +188,6 @@ func (p *Parser) parseQuery() (*Query, error) {
 		return nil, err
 	}
 	query.Predicate = pred
-
-	// Pipeline (|>) was removed from the query language.
-	if p.curr.Type == TokenPipeline {
-		return nil, fmt.Errorf("pipeline operator '|>' is no longer supported")
-	}
 
 	return &query, nil
 }
@@ -385,10 +367,6 @@ func init() {
 
 // parseAtomicPredicate parses a single predicate without boolean composition.
 func (p *Parser) parseAtomicPredicate(negated bool) (Predicate, error) {
-	if p.curr.Type == TokenLBrace {
-		return nil, fmt.Errorf("brace subqueries are no longer supported; write nested queries directly (e.g., has(trait:due .value<today))")
-	}
-
 	if p.curr.Type == TokenDot {
 		p.advance()
 		return p.parseFieldPredicate(negated)
@@ -406,20 +384,10 @@ func (p *Parser) parseAtomicPredicate(negated bool) (Predicate, error) {
 		}
 
 		if p.peek.Type == TokenLParen {
-			if keyword == "notnull" {
-				return nil, fmt.Errorf("notnull() is no longer supported; use exists(.field)")
-			}
-			if keyword == "isnull" {
-				return nil, fmt.Errorf("isnull() is no longer supported; use !exists(.field)")
-			}
 			if parseFn, ok := predicateFuncRegistry[keyword]; ok {
 				p.advance()
 				return parseFn(p, negated)
 			}
-		}
-
-		if p.peek.Type == TokenColon {
-			return nil, fmt.Errorf("keyword-style predicates are invalid; use function-call predicates (e.g., has(...), contains(...), content(...))")
 		}
 
 		if keyword == "sort" {
@@ -524,9 +492,6 @@ func (p *Parser) parseNavFuncArgument(kind string) (navFuncArgument, error) {
 	if err := p.expect(TokenLParen); err != nil {
 		return navFuncArgument{}, err
 	}
-	if p.curr.Type == TokenLBrace {
-		return navFuncArgument{}, fmt.Errorf("brace subqueries are no longer supported; use %s(type:...) or %s([[target]])", kind, kind)
-	}
 
 	if p.curr.Type == TokenRef {
 		target := p.curr.Value
@@ -557,10 +522,6 @@ func (p *Parser) parseNavFuncArgument(kind string) (navFuncArgument, error) {
 			}
 			return navFuncArgument{target: target}, nil
 		}
-	}
-
-	if p.curr.Type == TokenUnderscore {
-		return navFuncArgument{}, unsupportedSelfReferenceError()
 	}
 
 	if p.curr.Type != TokenIdent {
@@ -661,12 +622,6 @@ func (p *Parser) parseAtFuncPredicate(negated bool) (Predicate, error) {
 func (p *Parser) parseQueryOrBindingArg(kind, expectedKind string) (*Query, string, error) {
 	if err := p.expect(TokenLParen); err != nil {
 		return nil, "", err
-	}
-	if p.curr.Type == TokenLBrace {
-		return nil, "", fmt.Errorf("brace subqueries are no longer supported; drop braces and write %s directly", expectedKind)
-	}
-	if p.curr.Type == TokenUnderscore {
-		return nil, "", unsupportedSelfReferenceError()
 	}
 	if p.curr.Type == TokenVar {
 		name, err := p.parseBindingTarget(kind)

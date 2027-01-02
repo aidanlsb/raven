@@ -168,8 +168,6 @@ func (p *Parser) parseFieldPredicateAfterPath(negated bool, path FieldPath) (Pre
 
 func (p *Parser) parseCompareRHS() (CompareRHS, error) {
 	switch {
-	case p.curr.Type == TokenStar:
-		return CompareRHS{}, fmt.Errorf(".field==* is no longer supported; use exists(.field) or !exists(.field) instead")
 	case p.curr.Type == TokenVar:
 		path, err := p.parseVarPath()
 		if err != nil {
@@ -196,7 +194,7 @@ func (p *Parser) parseCompareRHS() (CompareRHS, error) {
 		p.advance()
 		return literalRHS(value, false), nil
 	default:
-		return CompareRHS{}, fmt.Errorf("expected field value, path, binding, or quoted string; for field presence use exists(.field)")
+		return CompareRHS{}, fmt.Errorf("expected field value, path, binding, or quoted string")
 	}
 }
 
