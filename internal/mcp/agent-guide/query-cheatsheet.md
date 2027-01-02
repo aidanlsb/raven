@@ -7,6 +7,7 @@ Quick reference for common Raven Query Language (RQL) patterns.
 - `type:<type> [predicates...]`
 - `section [predicates...]`
 - `trait:<name> [predicates...]`
+- `ref [predicates...]`
 - `link [predicates...]`
 
 ## Predicates
@@ -42,13 +43,16 @@ Quick reference for common Raven Query Language (RQL) patterns.
   - `contains(ref to([[target]]))` (objects/sections that reference target)
   - `at(ref to([[target]]))` (traits whose line references target)
   - `contains(ref to(type:project .status==active))`
+  - `referenced(ref from(...))` (objects/sections pointed at by a matching ref)
   - `contains(link .ext==pdf)` (type/section has a matching non-Raven outgoing link)
   - `at(link .ext==pdf)` (trait line has a matching non-Raven outgoing link)
   - `ref to([[person/x]]) within(type:meeting)`
+  - `ref from(type:task) .field==owner`
   - `ref .resolution==missing` (`resolved`, `ambiguous`, or `missing`)
   - `type:project contains(ref .resolution!=resolved)`
-  - Upward scope (on `trait:`/`section`) — direct: `in([[target]])`, `in(type:...)`, `in(section ...)`
-  - Upward scope (on `trait:`/`section`), plus source scope on `link` — recursive: `within([[target]])`, `within(type:...)`, `within(section ...)`
+  - `link in(type:project)` (direct source scope)
+  - Upward scope (on `trait:`/`section`/`ref`/`link`) — direct: `in([[target]])`, `in(type:...)`, `in(section ...)`
+  - Upward scope (on `trait:`/`section`/`ref`/`link`) — recursive: `within([[target]])`, `within(type:...)`, `within(section ...)`
   - Downward scope (on `type:`/`section`): `has(section ...)`, `has(trait:...)`, `contains(section ...)`, `contains(trait:...)`
   - Same-line trait match (on `trait:` only): `at(trait:priority .value==high)`, or `at($t)` for the line of a bound trait
 

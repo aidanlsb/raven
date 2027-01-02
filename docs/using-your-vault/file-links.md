@@ -34,6 +34,7 @@ directly with the `link` root:
 
 ```bash
 rvn query 'link .ext==pdf' --json
+rvn query 'link in(type:project)' --json
 rvn query 'link .is_image==true within(type:project)' --json
 ```
 

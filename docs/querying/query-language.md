@@ -120,7 +120,7 @@ Lead with the forgiving forms `contains`/`within` unless you specifically want a
 
 ### Naming collision: `in()` vs `oneof()`
 
-`in(...)` is a **scope** predicate (containment) on `trait:`/`section` queries. It has nothing to do with set membership. If you come from SQL and want "field is one of these values," use `oneof(.field, [a,b,c])` instead:
+`in(...)` is a **scope** predicate (containment) on `trait:`, `section`, `ref`, and `link` queries. It has nothing to do with set membership. If you come from SQL and want "field is one of these values," use `oneof(.field, [a,b,c])` instead:
 
 ```text
 trait:todo in(type:project)               # scope: todos directly in a project
@@ -241,7 +241,7 @@ Notes:
 ## Graph paths
 
 Raven stores three relationship kinds. The document tree (`has` / `contains` /
-`in` / `within` / `at`) and external Markdown file/URL links (`contains(link )` and
+`in` / `within` / `at`) and external Markdown file/URL links (`contains(link ...)` and
 the `link` root) are unchanged. The vault graph — frontmatter `ref`/`ref[]`,
 trait `ref`/`ref[]`, and body `[[wikilinks]]` — is queried with paths and
 named bindings, plus untyped `contains(ref to())` / `referenced(ref from())` for “any edge.”

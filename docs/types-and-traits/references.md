@@ -209,12 +209,19 @@ rvn query 'type:project referenced(ref from(type:meeting))'
 
 # Traits on lines that reference a target
 rvn query 'trait:todo at(ref to([[person/freya]]))'
+
+# Reference mentions by field or resolution
+rvn query 'ref from(type:task) .field==owner'
+rvn query 'ref .resolution==missing'
 ```
 
 | Predicate | Meaning |
 |-----------|---------|
-| `contains(ref to(...))` | Item/trait references a target or query match |
+| `contains(ref to(...))` | Object or section references a target or query match |
+| `at(ref to(...))` | Trait line references a target or query match |
 | `referenced(ref from(...))` | Item is referenced by a source or query match (`type:<t>` and `section` roots only; not `trait:` or `link`) |
+| `ref .field==owner` | Reference mention comes from that frontmatter field |
+| `ref .resolution==missing` | Mention did not resolve (`resolved`, `ambiguous`, or `missing`) |
 
 `referenced(ref from(...))` accepts `[[target]]`, `type:...`, `trait:...`, or `section ...` as
 the referencing source, or a binding such as `referenced(ref from($p))`. Section sources

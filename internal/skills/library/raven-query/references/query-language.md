@@ -46,7 +46,7 @@ Scope/structural predicates are root-dependent. Predicates rejected for a root p
 | `content("term")` | yes | yes | yes | no | no |
 | `sort(.field)` / `sort(.field, desc)` (top-level only) | yes (scalar fields; `.date` on `type:date`) | yes (built-in fields) | yes (`.value` only) | yes (built-in fields) | yes (built-in fields) |
 
-Scope shortcuts: downward (`has`/`contains`) live on container roots (`type:`/`section`); upward (`in`/`within`) live on contained roots (`trait:`/`section`). `has`/`in` are direct-only; `contains`/`within` are recursive.
+Scope shortcuts: downward (`has`/`contains`) live on container roots (`type:`/`section`); upward (`in`/`within`) live on contained roots (`trait:`/`section`) and on `ref`/`link` source scope. `has`/`in` are direct-only; `contains`/`within` are recursive.
 
 Traits attach to the nearest section, so lead with the forgiving forms: use `type:project contains(trait:todo ...)` (not `has`) and `trait:todo within(type:project)` (not `in`). `in(...)` is containment scope, not set membership — for value-in-a-set use `oneof(.field, [...])`.
 
@@ -207,6 +207,26 @@ trait:reviewers any(.value, _ == [[person/freya]])
 
 `referenced(ref from(...))`, `has(...)`, downward scope predicates, and arbitrary fields other than `.value` are not valid on trait queries.
 
+## Ref-query predicates
+
+The bare `ref` root returns one indexed Raven reference mention per row: a
+body wikilink or a frontmatter `ref`/`ref[]` field. External URLs and files
+stay on the `link` root. Result fields include `.source_id`, `.source_type`,
+`.file_path`, `.line`, `.position_start`, `.position_end`, `.field`,
+`.raw_target`, `.display`, `.target_id`, `.target_type`, and `.resolution`.
+
+`.field` is the frontmatter field name and is absent on body wikilinks.
+`.resolution` is always present: `resolved`, `ambiguous`, or `missing`.
+`to(...)` filters the target. `from(...)` filters the source. `in(...)` and
+`within(...)` filter source scope.
+
+```text
+ref to([[person/x]]) within(type:meeting)
+ref from(type:task) .field==owner
+ref .resolution==missing
+type:project contains(ref .resolution!=resolved)
+```
+
 ## Outgoing link predicates
 
 Use `contains(link ...)` on type and section roots, and `at(link ...)` on trait
@@ -241,6 +261,7 @@ row. Result fields are `.source_id`, `.source_type`, `.file_path`, `.line`,
 
 ```text
 link .ext==pdf within(type:project)
+link in(type:project)
 link .is_image==true within(section .title==Resources)
 link .scheme==url includes(.display, "documentation")
 ```
@@ -249,7 +270,7 @@ All result fields use the same predicate grammar as `contains(link ...)`; line a
 position fields compare numerically. `within(type:...)` filters the source file
 object; `within(section ...)` filters by the indexed link line in a matching
 section subtree. `in(...)` matches direct source scope. Link rows are
-outgoing-only and do not support `contains(ref to())`, `contains(link )`,
+outgoing-only and do not support `contains(ref to())`, `contains(link ...)`,
 `referenced(ref ...)`, `content()`, structural containment, or arrays.
 `link --ids` projects `source_id` once per matching edge, and link queries do
 not support `--apply`. Use `trait:<name> at(link ...)` to find trait lines with

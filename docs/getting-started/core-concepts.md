@@ -205,8 +205,8 @@ rvn query 'trait:todo within(type:meeting contains(ref to([[project/midgard-secu
 rvn query 'trait:due .value<today'
 ```
 
-A query returns exactly one result kind: objects, sections, traits, or
-outgoing link edges. Queries can nest, and they compose with
+A query returns exactly one result kind: objects, sections, traits,
+reference edges, or outgoing link edges. Queries can nest, and they compose with
 `AND`, `OR`, and `NOT`. Name a row with `as $name` to relate nested queries to
 it, and add `--project` to return related values, such as each todo's due
 date, alongside each result. See
